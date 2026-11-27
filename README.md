@@ -1,2 +1,37 @@
 # OnRecord
-Resume driven chatbot and MCP engine
+
+An engine for a personal career site that answers questions about you: a chatbot for visitors and an MCP server for recruiters' AI tools. It only ever answers from what you have put **on the record**, a folder of reviewed facts, and says plainly when something isn't there.
+
+> Status: early and private. The knowledge format, domain model and lookups exist. The MCP server, chat API and site come next.
+
+## How it fits together
+
+```
+knowledge folder ──► FileKnowledgeStore ──► RecordQueries ──► MCP server tools
+ (yaml + markdown)     (Infrastructure)      (Application)  └► chatbot tools
+```
+
+| Project | Role |
+| --- | --- |
+| `OnRecord.Domain` | The knowledge model (profile, roles, projects, skills, FAQ, disclosure policy) and its validation. No dependencies. |
+| `OnRecord.Application` | Ports such as `IKnowledgeStore`, and `RecordQueries`: deterministic lookups that back every tool. |
+| `OnRecord.Infrastructure` | Adapters. `FileKnowledgeStore` reads and validates a knowledge folder. |
+
+`RecordQueries` provides `GetProfile`, `ListExperience`, `GetProject`, `FindEvidence(skill)` and `MatchRequirements(requirements)`. The last pairs each job requirement with projects that show it, and reports "not on record" instead of guessing.
+
+## Your own knowledge
+
+See [docs/knowledge-format.md](docs/knowledge-format.md) and the made-up example in [examples/jordan-sample](examples/jordan-sample). Keep your real knowledge folder in a separate, private repository; this one stays free of personal data.
+
+## Development
+
+```
+dotnet test OnRecord.slnx
+git config core.hooksPath .githooks      # once per clone: privacy check before each commit
+```
+
+The privacy check blocks commits that contain keys or any term from `.privacy/denylist.txt` (git-ignored) or the `PRIVACY_DENYLIST` CI secret.
+
+## License
+
+MIT

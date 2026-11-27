@@ -1,0 +1,34 @@
+# Each skill lists the projects that show it. A skill with no evidence is allowed
+# but reads weaker; the MCP server reports it as "listed, no project on record".
+skills:
+  - name: C#
+    category: Languages
+    aliases: [csharp, "c sharp", .net, dotnet]
+    evidence: [order-platform-migration, tenant-authorization, reporting-api]
+  - name: Azure SQL
+    category: Data
+    aliases: [sql azure]
+    evidence: [order-platform-migration]
+  - name: SQL Server
+    category: Data
+    aliases: [t-sql, mssql]
+    evidence: [reporting-api, order-platform-migration]
+  - name: Entity Framework Core
+    category: Data
+    aliases: [ef core, entity framework]
+    evidence: [order-platform-migration]
+  - name: Clean Architecture
+    category: Architecture
+    aliases: [domain-driven design, ddd]
+    evidence: [order-platform-migration]
+  - name: OAuth 2.0 / OpenID Connect
+    category: Security
+    aliases: [oauth, openid connect, oidc, entra id]
+    evidence: [tenant-authorization]
+  - name: Technical leadership
+    category: Leadership
+    aliases: [team lead, mentoring, code review]
+    evidence: [order-platform-migration]
+  - name: Kubernetes
+    category: Platform
+    note: Used occasionally; no project on record.

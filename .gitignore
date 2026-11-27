@@ -55,3 +55,6 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Local deny-list for scripts/privacy-check.sh. Never commit it.
+.privacy/

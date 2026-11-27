@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OnRecord.Application/OnRecord.Application.csproj" />
+    <Project Path="src/OnRecord.Domain/OnRecord.Domain.csproj" />
+    <Project Path="src/OnRecord.Infrastructure/OnRecord.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OnRecord.Application.Tests/OnRecord.Application.Tests.csproj" />
+    <Project Path="tests/OnRecord.Domain.Tests/OnRecord.Domain.Tests.csproj" />
+    <Project Path="tests/OnRecord.Infrastructure.Tests/OnRecord.Infrastructure.Tests.csproj" />
+  </Folder>
+</Solution>
