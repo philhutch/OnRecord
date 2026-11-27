@@ -1,0 +1,39 @@
+using System.Text;
+using OnRecord.Domain.Knowledge;
+
+namespace OnRecord.McpServer;
+
+/// <summary>
+/// The instructions an MCP client receives when it connects, built from the knowledge folder's profile and policy.
+/// </summary>
+public static class ServerInstructions
+{
+    public static string For(KnowledgeBase knowledge)
+    {
+        ArgumentNullException.ThrowIfNull(knowledge);
+        var name = knowledge.Profile.Name;
+        var policy = knowledge.Policy;
+        var text = new StringBuilder();
+
+        text.Append($"These tools answer questions about {name}'s work from a record {name} wrote and approved ");
+        text.AppendLine($"(last updated {knowledge.Profile.LastUpdated:yyyy-MM-dd}).");
+        text.AppendLine("Answer only from what the tools return. Don't guess or fill gaps from elsewhere.");
+        text.AppendLine(policy.Voice == NarrativeVoice.FirstPerson
+            ? $"Quote {name} in the first person where the record does."
+            : $"Refer to {name} in the third person.");
+        text.AppendLine($"When something isn't on record, say so: \"{policy.UnknownAnswer}\"");
+        text.AppendLine("For a job description, split it into one technology or ability per requirement and call match_requirements.");
+        text.AppendLine("In each match, check matchedTerm and note: a broad name such as \"Azure\" can match only part of a longer requirement.");
+
+        if (policy.DeclinedTopics.Count > 0)
+        {
+            text.AppendLine("Don't discuss these topics. Give the reply shown instead:");
+            foreach (var topic in policy.DeclinedTopics)
+            {
+                text.AppendLine($"- {topic.Topic}: \"{topic.Response}\"");
+            }
+        }
+
+        return text.ToString().TrimEnd();
+    }
+}
