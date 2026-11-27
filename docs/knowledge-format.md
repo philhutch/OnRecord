@@ -27,19 +27,23 @@ All files are UTF-8. Dates are `YYYY-MM` (year and month), except `profile.lastU
 
 ## experience.yaml
 
-`roles`: each has `id` (referenced by projects), `employer`, `title`, `start`, optional `end` (leave it out for a current role), optional `location`, `summary`, and `projects` (a list of project ids).
+`roles`: each has `id` (referenced by projects), `employer`, `title`, `start`, optional `end` (leave it out for a current role), optional `location`, `summary`, and `projects` (a list of project ids). Every project sits under exactly one role: the one its `role` field names.
 
-`education`: each has `institution`, `credential` and optional `year`.
+`education`: each has `institution`, `credential` and optional `year` (four digits).
 
 ## skills.yaml
 
 Each skill has `name`, `category`, optional `aliases` (other names a recruiter might use, such as `ef core`), `evidence` (project ids) and an optional `note`.
 
-A skill with no evidence is allowed. OnRecord reports it as "listed, no project on record" instead of overstating it. Names and aliases must be unique, ignoring case.
+`evidence` and the projects' own `skills` lists must agree both ways: a project in a skill's evidence names that skill, and a skill a project names lists that project. The order of `evidence` doesn't matter, because answers list projects newest first.
+
+A skill with no evidence is allowed. OnRecord reports it as "listed, no project on record" instead of overstating it. Names and aliases must be unique, ignoring case and surrounding spaces, and can't be blank.
+
+Use `note` for caveats a recruiter should hear with the skill, such as "design work, not day-to-day code" or which services a broad skill covers. Lookups return the note with every match.
 
 ## faq.yaml
 
-`faq`: each entry has `question`, `answer` and optional `keywords`. Use it for answers you have approved word for word.
+`faq`: each entry has `question`, `answer` and optional `keywords`. Use it for answers you have approved word for word. When a question matches both an FAQ entry and a declined topic, the FAQ answer is given, since you approved it.
 
 ## policy.yaml
 
@@ -47,7 +51,7 @@ A skill with no evidence is allowed. OnRecord reports it as "listed, no project 
 | --- | --- |
 | `voice` | `third-person` (default) or `first-person`. |
 | `unknownAnswer` | What the assistant says when something isn't on record. Point to your email. |
-| `declinedTopics` | Each has `topic`, `keywords` and the `response` to give instead. |
+| `declinedTopics` | Each has `topic`, `keywords` and the `response` to give instead. Prefer phrases to single words that also appear in technical questions: `hourly rate`, not `rate`, which would also catch "error rate". |
 
 ## projects/*.md
 
@@ -57,7 +61,7 @@ id: order-platform-migration          # defaults to the file name
 title: Live migration of the order platform to Azure SQL
 role: contoso                         # a role id from experience.yaml
 start: 2023-02                        # optional
-end: 2023-08                          # optional
+end: 2023-08                          # optional, needs start
 skills: [C#, Azure SQL]               # names from skills.yaml
 summary: One or two sentences.
 ---
@@ -69,6 +73,14 @@ The problem and the outcome.
 
 The approach, decisions and trade-offs.
 ```
+
+## How lookups match skills
+
+Requirements and questions are matched against skill names and aliases as whole terms, ignoring case:
+
+- Symbols belong to the term: `C` doesn't match "C#" or "C++", and `js` doesn't match "Node.js". `.NET` matches "ASP.NET", and `C#` matches "C#12".
+- A longer name wins over a shorter one inside it: "Azure SQL" matches the Azure SQL skill, not also an `azure` or `sql` alias.
+- A broad alias matches any phrase that contains it: `azure` matches "Azure Kubernetes Service". Each match says which words matched and carries the skill's `note`, so the caller can tell that only "Azure" did. Keep broad aliases when people really use them (a plain "Azure" requirement should still find your Azure work), and use `note` to say what they cover.
 
 ## What never goes in this folder
 

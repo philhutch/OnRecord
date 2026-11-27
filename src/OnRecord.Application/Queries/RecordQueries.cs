@@ -88,28 +88,64 @@ public sealed class RecordQueries
 
     private RequirementMatch MatchRequirement(string requirement)
     {
-        var skills = _knowledge.Skills
-            .Where(s => s.Names.Any(n => TermMatcher.ContainsTerm(requirement, n)))
-            .ToList();
-
-        if (skills.Count == 0)
+        var matches = MatchSkills(requirement);
+        if (matches.Count == 0)
         {
             return new RequirementMatch(requirement, EvidenceStatus.NotOnRecord, [], []);
         }
 
-        var projects = ProjectsFor(skills);
+        var projects = ProjectsFor(matches.Select(m => m.Skill).ToList());
         var status = projects.Count > 0 ? EvidenceStatus.Evidenced : EvidenceStatus.ListedWithoutEvidence;
-        return new RequirementMatch(requirement, status, skills.Select(s => s.Name).ToList(), projects);
+        return new RequirementMatch(
+            requirement,
+            status,
+            matches.Select(m => new MatchedSkill(m.Skill.Name, m.Term, m.Skill.Note)).ToList(),
+            projects);
     }
 
-    private List<ProjectSummary> ProjectsFor(IEnumerable<Skill> skills) =>
+    /// <summary>
+    /// Skills named in the requirement. A longer name wins over a shorter one inside it, so
+    /// "Azure SQL" matches the Azure SQL skill, not also SQL Server's "sql" alias or "azure".
+    /// </summary>
+    private List<(Skill Skill, string Term)> MatchSkills(string requirement)
+    {
+        var spans = _knowledge.Skills
+            .SelectMany(skill => skill.Names
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Select(name => name.Trim())
+                .SelectMany(name => TermMatcher.IndexesOfTerm(requirement, name)
+                    .Select(start => (Skill: skill, Term: requirement.Substring(start, name.Length), Start: start, End: start + name.Length))))
+            .ToList();
+
+        bool InsideALongerMatch((Skill Skill, string Term, int Start, int End) span) =>
+            spans.Any(other =>
+                !ReferenceEquals(other.Skill, span.Skill)
+                && other.Start <= span.Start
+                && span.End <= other.End
+                && other.End - other.Start > span.End - span.Start);
+
+        return spans
+            .Where(span => !InsideALongerMatch(span))
+            .GroupBy(span => span.Skill)
+            .Select(group => (Skill: group.Key, Term: group.MaxBy(span => span.End - span.Start).Term))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Projects that show the given skills: those showing the most of them first, then ongoing work,
+    /// then the most recently finished, with undated projects last.
+    /// </summary>
+    private List<ProjectSummary> ProjectsFor(IReadOnlyCollection<Skill> skills) =>
         skills
-            .SelectMany(s => s.EvidenceProjectIds)
-            .Distinct(StringComparer.Ordinal)
+            .SelectMany(s => s.EvidenceProjectIds.Distinct(StringComparer.Ordinal))
             .Where(_projectsById.ContainsKey)
-            .Select(id => _projectsById[id])
-            .OrderByDescending(p => p.End ?? p.Start)
-            .Select(Summarize)
+            .GroupBy(id => id, StringComparer.Ordinal)
+            .Select(group => (Project: _projectsById[group.Key], SkillCount: group.Count()))
+            .OrderByDescending(x => x.SkillCount)
+            .ThenByDescending(x => x.Project.Start is not null && x.Project.End is null)
+            .ThenByDescending(x => x.Project.End ?? x.Project.Start)
+            .ThenByDescending(x => x.Project.Start)
+            .Select(x => Summarize(x.Project))
             .ToList();
 
     private ProjectSummary Summarize(Project project)

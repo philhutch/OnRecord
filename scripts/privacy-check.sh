@@ -19,11 +19,12 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 terms="$work/terms"
 : > "$terms"
+# Windows line endings are stripped, or every term would end in a carriage return and never match.
 if [ -f .privacy/denylist.txt ]; then
-  grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' .privacy/denylist.txt >> "$terms" || true
+  tr -d '\r' < .privacy/denylist.txt | grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' >> "$terms" || true
 fi
 if [ -n "${PRIVACY_DENYLIST:-}" ]; then
-  printf '%s\n' "$PRIVACY_DENYLIST" | grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' >> "$terms" || true
+  printf '%s\n' "$PRIVACY_DENYLIST" | tr -d '\r' | grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' >> "$terms" || true
 fi
 
 secrets='sk-ant-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|AccountKey=[A-Za-z0-9+/=]{20,}|SharedAccessSignature=|-----BEGIN [A-Z ]*PRIVATE KEY-----'

@@ -7,7 +7,7 @@ public sealed record ValidationIssue(string Location, string Message)
 
 /// <summary>
 /// Checks that a knowledge base is complete and internally consistent: every reference points at
-/// something that exists, dates run forwards, and required text is present.
+/// something that exists and points back, dates run forwards, and required text is present.
 /// </summary>
 public static class KnowledgeValidator
 {
@@ -20,11 +20,14 @@ public static class KnowledgeValidator
 
         var projectIds = knowledge.Projects.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
         var roleIds = knowledge.Roles.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
-        var skillNames = knowledge.Skills.Select(s => s.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var skillNames = knowledge.Skills.Select(s => s.Name.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         ValidateRoles(knowledge.Roles, projectIds, issues);
+        ValidateEducation(knowledge.Education, issues);
         ValidateProjects(knowledge.Projects, roleIds, skillNames, issues);
         ValidateSkills(knowledge.Skills, projectIds, issues);
+        ValidateRoleLinks(knowledge.Roles, knowledge.Projects, issues);
+        ValidateSkillLinks(knowledge.Skills, knowledge.Projects, issues);
         ValidateFaq(knowledge.Faq, issues);
         ValidatePolicy(knowledge.Policy, issues);
 
@@ -59,10 +62,24 @@ public static class KnowledgeValidator
             Require(issues, $"{at}.title", role.Title);
             Require(issues, $"{at}.summary", role.Summary);
             CheckDateOrder(issues, at, role.Start, role.End);
+            ReportDuplicates(issues, $"{at}.projects", role.ProjectIds, StringComparer.Ordinal);
 
             foreach (var projectId in role.ProjectIds.Where(id => !projectIds.Contains(id)))
             {
                 issues.Add(new($"{at}.projects", $"Project '{projectId}' does not exist."));
+            }
+        }
+    }
+
+    private static void ValidateEducation(IReadOnlyList<Education> education, List<ValidationIssue> issues)
+    {
+        for (var i = 0; i < education.Count; i++)
+        {
+            Require(issues, $"education[{i}].institution", education[i].Institution);
+            Require(issues, $"education[{i}].credential", education[i].Credential);
+            if (education[i].Year is { } year and (< 1900 or > 9999))
+            {
+                issues.Add(new($"education[{i}].year", $"Year {year} is not a four-digit year."));
             }
         }
     }
@@ -92,8 +109,13 @@ public static class KnowledgeValidator
             {
                 CheckDateOrder(issues, at, start, project.End);
             }
+            else if (project.End is not null)
+            {
+                issues.Add(new($"{at}.start", "A project with an end date needs a start date."));
+            }
 
-            foreach (var skill in project.Skills.Where(s => !skillNames.Contains(s)))
+            ReportDuplicates(issues, $"{at}.skills", project.Skills.Select(s => s.Trim()), StringComparer.OrdinalIgnoreCase);
+            foreach (var skill in project.Skills.Where(s => !skillNames.Contains(s.Trim())))
             {
                 issues.Add(new($"{at}.skills", $"Skill '{skill}' is not listed in skills."));
             }
@@ -102,17 +124,77 @@ public static class KnowledgeValidator
 
     private static void ValidateSkills(IReadOnlyList<Skill> skills, HashSet<string> projectIds, List<ValidationIssue> issues)
     {
-        ReportDuplicates(issues, "skills", skills.SelectMany(s => s.Names), StringComparer.OrdinalIgnoreCase);
+        ReportDuplicates(issues, "skills", skills.SelectMany(s => s.Names).Select(n => n.Trim()), StringComparer.OrdinalIgnoreCase);
 
         foreach (var skill in skills)
         {
             var at = $"skills[{skill.Name}]";
             Require(issues, $"{at}.name", skill.Name);
             Require(issues, $"{at}.category", skill.Category);
+            RequireEach(issues, $"{at}.aliases", skill.Aliases);
+            ReportDuplicates(issues, $"{at}.evidence", skill.EvidenceProjectIds, StringComparer.Ordinal);
 
             foreach (var projectId in skill.EvidenceProjectIds.Where(id => !projectIds.Contains(id)))
             {
                 issues.Add(new($"{at}.evidence", $"Project '{projectId}' does not exist."));
+            }
+        }
+    }
+
+    /// <summary>Each project sits under exactly one role: the one its <c>role</c> field names.</summary>
+    private static void ValidateRoleLinks(IReadOnlyList<Role> roles, IReadOnlyList<Project> projects, List<ValidationIssue> issues)
+    {
+        var rolesById = roles.GroupBy(r => r.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var projectsById = projects.GroupBy(p => p.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+        foreach (var role in roles)
+        {
+            foreach (var project in role.ProjectIds.Distinct(StringComparer.Ordinal).Where(projectsById.ContainsKey).Select(id => projectsById[id]))
+            {
+                if (!string.Equals(project.RoleId, role.Id, StringComparison.Ordinal))
+                {
+                    issues.Add(new($"roles[{role.Id}].projects", $"Project '{project.Id}' belongs to role '{project.RoleId}', not '{role.Id}'."));
+                }
+            }
+        }
+
+        foreach (var project in projectsById.Values)
+        {
+            if (rolesById.TryGetValue(project.RoleId, out var role) && !role.ProjectIds.Contains(project.Id, StringComparer.Ordinal))
+            {
+                issues.Add(new($"projects[{project.Id}].role", $"Role '{role.Id}' does not list this project under its projects."));
+            }
+        }
+    }
+
+    /// <summary>A skill's evidence and the projects' own skill lists must agree, both ways.</summary>
+    private static void ValidateSkillLinks(IReadOnlyList<Skill> skills, IReadOnlyList<Project> projects, List<ValidationIssue> issues)
+    {
+        var projectsById = projects.GroupBy(p => p.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+        foreach (var skill in skills)
+        {
+            foreach (var project in skill.EvidenceProjectIds.Distinct(StringComparer.Ordinal).Where(projectsById.ContainsKey).Select(id => projectsById[id]))
+            {
+                if (!project.Skills.Any(s => string.Equals(s.Trim(), skill.Name.Trim(), StringComparison.OrdinalIgnoreCase)))
+                {
+                    issues.Add(new($"skills[{skill.Name}].evidence", $"Project '{project.Id}' does not list '{skill.Name}' in its skills."));
+                }
+            }
+        }
+
+        var skillsByName = skills
+            .GroupBy(s => s.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        foreach (var project in projectsById.Values)
+        {
+            foreach (var name in project.Skills.Select(s => s.Trim()).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (skillsByName.TryGetValue(name, out var skill) && !skill.EvidenceProjectIds.Contains(project.Id, StringComparer.Ordinal))
+                {
+                    issues.Add(new($"projects[{project.Id}].skills", $"Skill '{skill.Name}' does not list this project under its evidence."));
+                }
             }
         }
     }
@@ -123,6 +205,7 @@ public static class KnowledgeValidator
         {
             Require(issues, $"faq[{i}].question", faq[i].Question);
             Require(issues, $"faq[{i}].answer", faq[i].Answer);
+            RequireEach(issues, $"faq[{i}].keywords", faq[i].Keywords);
         }
     }
 
@@ -139,6 +222,16 @@ public static class KnowledgeValidator
             {
                 issues.Add(new($"{at}.keywords", "At least one keyword is required."));
             }
+
+            RequireEach(issues, $"{at}.keywords", topic.Keywords);
+        }
+    }
+
+    private static void RequireEach(List<ValidationIssue> issues, string location, IReadOnlyList<string> values)
+    {
+        if (values.Any(string.IsNullOrWhiteSpace))
+        {
+            issues.Add(new(location, "Blank entries are not allowed."));
         }
     }
 

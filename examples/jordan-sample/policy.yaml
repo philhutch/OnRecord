@@ -4,7 +4,7 @@ unknownAnswer: >
   That isn't on record. Jordan is happy to answer directly at jordan@example.com.
 declinedTopics:
   - topic: Compensation
-    keywords: [salary, compensation, pay, rate, wage]
+    keywords: [salary, compensation, pay, hourly rate, day rate, pay rate, wage]
     response: Jordan is happy to discuss compensation directly at jordan@example.com.
   - topic: Personal life
     keywords: [family, children, kids, married, age, religion]

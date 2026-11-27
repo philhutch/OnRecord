@@ -1,5 +1,6 @@
-# Each skill lists the projects that show it. A skill with no evidence is allowed
-# but reads weaker; the MCP server reports it as "listed, no project on record".
+# Each skill lists the projects that show it, and each of those projects lists the
+# skill back in its front matter. A skill with no evidence is allowed but reads
+# weaker; the MCP server reports it as "listed, no project on record".
 skills:
   - name: C#
     category: Languages
@@ -12,7 +13,7 @@ skills:
   - name: SQL Server
     category: Data
     aliases: [t-sql, mssql]
-    evidence: [reporting-api, order-platform-migration]
+    evidence: [reporting-api]
   - name: Entity Framework Core
     category: Data
     aliases: [ef core, entity framework]
