@@ -2,7 +2,7 @@
 
 An engine for a personal career site that answers questions about you: a chatbot for visitors and an MCP server for recruiters' AI tools. It only ever answers from what you have put **on the record**, a folder of reviewed facts, and says plainly when something isn't there.
 
-> Status: early and private. The knowledge format, domain model and lookups exist. The MCP server, chat API and site come next.
+> Status: early and private.
 
 ## How it fits together
 
