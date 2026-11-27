@@ -1,0 +1,26 @@
+# Roles newest first. Dates are year-month. Leave "end" out for a current role.
+roles:
+  - id: contoso
+    employer: Contoso Ltd.
+    title: Senior Software Developer and Technical Lead
+    start: 2018-04
+    location: Seattle, WA
+    summary: >
+      Backend developer, then technical lead, on Contoso's multi-tenant order
+      management SaaS. Set technical direction for a team of five.
+    projects:
+      - order-platform-migration
+      - tenant-authorization
+  - id: fabrikam
+    employer: Fabrikam, Inc.
+    title: Software Developer
+    start: 2015-06
+    end: 2018-03
+    location: Portland, OR
+    summary: Built internal reporting tools and APIs in C# and SQL Server.
+    projects:
+      - reporting-api
+education:
+  - institution: Example State University
+    credential: B.Sc. Computer Science
+    year: 2015

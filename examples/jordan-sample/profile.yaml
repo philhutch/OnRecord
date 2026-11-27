@@ -1,0 +1,21 @@
+# Made-up example person. Never put real personal data in this repository.
+name: Jordan Sample
+headline: Senior Backend Developer (.NET, Azure)
+location: Seattle, WA
+summary: >
+  Senior C#/.NET backend developer with eight years on a multi-tenant SaaS
+  product at Contoso. Leads architecture and planning for a team of five while
+  staying hands-on in the code.
+workPreferences:
+  targetRoles:
+    - Senior Software Developer
+    - Staff Software Developer
+  workSetup: Hybrid in the Seattle area
+  availability: Available within two weeks
+contact:
+  email: jordan@example.com
+  note: Happy to discuss compensation and anything else directly.
+links:
+  - label: LinkedIn
+    url: https://www.linkedin.com/in/jordan-sample-example
+lastUpdated: 2026-11-27

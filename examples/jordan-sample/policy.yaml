@@ -1,0 +1,11 @@
+# How the chatbot and MCP server behave. Applies on top of the facts above.
+voice: third-person
+unknownAnswer: >
+  That isn't on record. Jordan is happy to answer directly at jordan@example.com.
+declinedTopics:
+  - topic: Compensation
+    keywords: [salary, compensation, pay, hourly rate, day rate, pay rate, wage]
+    response: Jordan is happy to discuss compensation directly at jordan@example.com.
+  - topic: Personal life
+    keywords: [family, children, kids, married, age, religion]
+    response: That's outside what's on record. The focus here is Jordan's work.
