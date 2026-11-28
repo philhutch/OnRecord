@@ -16,8 +16,25 @@ knowledge folder ──► FileKnowledgeStore ──► RecordQueries ──► 
 | `OnRecord.Domain` | The knowledge model (profile, roles, projects, skills, FAQ, disclosure policy) and its validation. No dependencies. |
 | `OnRecord.Application` | Ports such as `IKnowledgeStore`, and `RecordQueries`: deterministic lookups that back every tool. |
 | `OnRecord.Infrastructure` | Adapters. `FileKnowledgeStore` reads and validates a knowledge folder. |
+| `OnRecord.McpServer` | Host. Serves the lookups as MCP tools over Streamable HTTP at `/mcp`. |
 
 `RecordQueries` provides `GetProfile`, `ListExperience`, `GetProject`, `FindEvidence(skill)` and `MatchRequirements(requirements)`. The last pairs each job requirement with projects that show it, and reports "not on record" instead of guessing.
+
+## MCP server
+
+The server loads one knowledge folder at startup and stops if the folder doesn't validate. It has five read-only tools: `get_profile`, `list_experience`, `get_project`, `find_evidence` and `match_requirements`. When a client connects, it gets instructions built from the folder's policy: answer only from the tools, the reply to give when something isn't on record, and the topics to decline. It keeps no sessions (stateless HTTP), so it can run on any host that runs ASP.NET Core.
+
+Run it against the example person:
+
+```
+dotnet run --project src/OnRecord.McpServer
+```
+
+It listens on `http://localhost:5080/mcp`. Try it with the MCP Inspector (`npx @modelcontextprotocol/inspector`), or add it to an MCP client as a Streamable HTTP server. To serve another folder, set `Knowledge__Path`:
+
+```
+Knowledge__Path=/path/to/knowledge dotnet run --project src/OnRecord.McpServer --no-launch-profile
+```
 
 ## Your own knowledge
 
