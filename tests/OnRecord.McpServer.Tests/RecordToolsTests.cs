@@ -65,12 +65,14 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
         var project = await CallAsync("get_project", new() { ["idOrTitle"] = "order-platform-migration" });
         var missing = await CallAsync("get_project", new() { ["idOrTitle"] = "blockchain" });
         var byWords = await CallAsync("get_project", new() { ["idOrTitle"] = "migration live" });
+        var symbol = await CallAsync("get_project", new() { ["idOrTitle"] = "F#" });
 
         Assert.Equal("2023-02", project.GetProperty("start").GetString());
         Assert.StartsWith("## What", project.GetProperty("story").GetString());
         Assert.Equal("NotOnRecord", missing.GetProperty("status").GetString());
         Assert.Contains("jordan@example.com", missing.GetProperty("message").GetString());
         Assert.Equal("order-platform-migration", byWords.GetProperty("id").GetString());
+        Assert.Equal("NotOnRecord", symbol.GetProperty("status").GetString());
     }
 
     [Fact]

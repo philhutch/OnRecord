@@ -30,10 +30,25 @@ public class RecordQueriesTests
     {
         Assert.Equal("migration", _queries.GetProject("order migration")?.Id);
         Assert.Null(_queries.GetProject("migration of the order platform")); // every word must be in the title
-        Assert.Equal("migration", _queries.GetProject("plat order")?.Id);
+        Assert.Equal("migration", _queries.GetProject("migr order")?.Id);
         Assert.Equal("platform", _queries.GetProject("platform tenant")?.Id);
+        Assert.Equal("reports", _queries.GetProject("api reports")?.Id); // "reports" is only in the id
         Assert.Null(_queries.GetProject("order blockchain"));
         Assert.Null(_queries.GetProject(" - "));
+    }
+
+    [Fact]
+    public void GetProject_keeps_short_words_and_symbols_from_matching_by_accident()
+    {
+        Assert.Null(_queries.GetProject("rep api")); // under four letters, "rep" must be a whole word
+        Assert.Null(_queries.GetProject("F#"));
+        Assert.Null(_queries.GetProject("C++ platform"));
+    }
+
+    [Fact]
+    public void GetProject_finds_an_id_in_any_case()
+    {
+        Assert.Equal("reports", _queries.GetProject("REPORTS")?.Id);
     }
 
     [Fact]

@@ -64,8 +64,9 @@ public sealed record RequirementMatch(
 
 /// <summary>
 /// A skill found in a requirement. <see cref="MatchedTerm"/> is the part of the requirement that matched when it differs
-/// from the skill's name, so a caller can see an alias or a partial match (for example "Azure" in "Azure Kubernetes
-/// Service"); it is null when the name itself matched. <see cref="Note"/> is the skill's own caveat, such as how deep
+/// from the skill's name, such as an alias ("Azure" for "Microsoft Azure"); it is null when the name itself matched.
+/// Either way the match can be only part of the requirement ("Kubernetes" in "Kubernetes operators"), so a caller
+/// compares the name or term with the requirement. <see cref="Note"/> is the skill's own caveat, such as how deep
 /// the experience goes.
 /// </summary>
 public sealed record MatchedSkill(string Name, string? MatchedTerm, string? Note);

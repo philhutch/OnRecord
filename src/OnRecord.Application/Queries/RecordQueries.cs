@@ -43,9 +43,11 @@ public sealed class RecordQueries
             .ToList();
 
     /// <summary>
-    /// Finds a project by its id, or failing that by words from its title. The words can come in any order and
-    /// skip words in between, and each may be the start of a longer word, so "offline sync" finds
-    /// "Offline field sync" and "sync offline" does too. A title containing the exact text wins over that.
+    /// Finds a project by its id (in any case), or failing that by a title containing the exact text, or failing that
+    /// by words from its title and id. The words can come in any order and skip words in between, so "order migration"
+    /// and "migration live" both find "Live migration of the order platform to Azure SQL". A word of four or more
+    /// letters may be the start of a longer one ("migr" finds "migration"); a shorter word must match whole. A query
+    /// with symbols such as "#" or "+" (like "F#" or "C++") skips the word search, since stripping them changes its meaning.
     /// </summary>
     public Project? GetProject(string idOrTitle)
     {
@@ -60,10 +62,21 @@ public sealed class RecordQueries
             return byId;
         }
 
+        var byIdIgnoringCase = _knowledge.Projects.FirstOrDefault(p => string.Equals(p.Id, key, StringComparison.OrdinalIgnoreCase));
+        if (byIdIgnoringCase is not null)
+        {
+            return byIdIgnoringCase;
+        }
+
         var byPhrase = _knowledge.Projects.FirstOrDefault(p => p.Title.Contains(key, StringComparison.OrdinalIgnoreCase));
         if (byPhrase is not null)
         {
             return byPhrase;
+        }
+
+        if (key.IndexOfAny(['#', '+']) >= 0)
+        {
+            return null;
         }
 
         var wanted = Words(key);
@@ -72,9 +85,17 @@ public sealed class RecordQueries
             : _knowledge.Projects.FirstOrDefault(p =>
             {
                 var words = Words(p.Title).Concat(Words(p.Id)).ToList();
-                return wanted.All(w => words.Any(word => word.StartsWith(w, StringComparison.Ordinal)));
+                return wanted.All(w => words.Any(word => MatchesWord(word, w)));
             });
     }
+
+    /// <summary>The shortest query word that may match the start of a longer word.</summary>
+    private const int MinimumPrefixLength = 4;
+
+    private static bool MatchesWord(string word, string wanted) =>
+        wanted.Length >= MinimumPrefixLength
+            ? word.StartsWith(wanted, StringComparison.Ordinal)
+            : word == wanted;
 
     /// <summary>Looks up a skill by name or alias, with the projects that show it.</summary>
     public SkillEvidence FindEvidence(string skillName)

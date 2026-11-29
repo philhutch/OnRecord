@@ -23,7 +23,7 @@ public static class ServerInstructions
             : $"Refer to {name} in the third person.");
         text.AppendLine($"When something isn't on record, say so: \"{policy.UnknownAnswer}\"");
         text.AppendLine("For a job description, split it into one technology or ability per requirement and call match_requirements.");
-        text.AppendLine("In each match, check a skill's matchedTerm and note: a broad name such as \"Azure\" can match only part of a longer requirement.");
+        text.AppendLine("In each match, check each skill's name, matchedTerm and note: a broad name such as \"Azure\" can match only part of a longer requirement.");
 
         if (policy.DeclinedTopics.Count > 0)
         {

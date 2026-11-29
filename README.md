@@ -18,7 +18,7 @@ knowledge folder ──► FileKnowledgeStore ──► RecordQueries ──► 
 | `OnRecord.Infrastructure` | Adapters. `FileKnowledgeStore` reads and validates a knowledge folder. |
 | `OnRecord.McpServer` | Host. Serves the lookups as MCP tools over Streamable HTTP at `/mcp`. |
 
-`RecordQueries` provides `GetProfile`, `ListExperience`, `GetProject`, `FindEvidence(skill)` and `MatchRequirements(requirements)`. The last pairs each job requirement with the best projects that show it (three by default), lists each project once for all the requirements, and reports "not on record" instead of guessing. `GetProject` matches title words in any order, so "offline sync" finds "Offline field sync".
+`RecordQueries` provides `GetProfile`, `ListExperience`, `GetProject`, `FindEvidence(skill)` and `MatchRequirements(requirements)`. The last pairs each job requirement with the best projects that show it (three by default), lists each project once for all the requirements, and reports "not on record" instead of guessing. `GetProject` matches title words in any order, so "order migration" finds "Live migration of the order platform to Azure SQL".
 
 ## MCP server
 

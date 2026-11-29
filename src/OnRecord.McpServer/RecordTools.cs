@@ -35,7 +35,7 @@ public sealed class RecordTools(RecordQueries queries, KnowledgeBase knowledge)
         queries.FindEvidence(skill);
 
     [McpServerTool(Name = "match_requirements", Title = "Match job requirements", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Pairs each job requirement with the evidence on record: a status, the skills it matched (each skill's note, and matchedTerm when an alias or only part of the requirement matched) and the ids of the best projects that show them. Each project's details are listed once, under projects. moreProjects counts the projects left out; call find_evidence on a skill to see them all. A requirement with no match comes back NotOnRecord; report that plainly rather than guessing.")]
+    [Description("Pairs each job requirement with the evidence on record: a status, the skills it matched (each skill's name and note, and matchedTerm when an alias matched rather than the skill's name; compare the name or matchedTerm with the requirement, since either can be only part of it) and the ids of the best projects that show them. Each project's details are listed once, under projects. moreProjects counts the projects left out; call find_evidence on a skill to see them all. A requirement with no match comes back NotOnRecord; report that plainly rather than guessing.")]
     public RequirementsMatch MatchRequirements(
         [Description("Job requirements, one technology or ability each. Split \"C# and Azure\" into two requirements.")] string[] requirements,
         [Description("The most projects to cite per requirement, best first. Defaults to 3.")] int maxProjects = RecordQueries.DefaultProjectsPerRequirement) =>
