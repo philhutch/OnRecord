@@ -64,11 +64,13 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
     {
         var project = await CallAsync("get_project", new() { ["idOrTitle"] = "order-platform-migration" });
         var missing = await CallAsync("get_project", new() { ["idOrTitle"] = "blockchain" });
+        var byWords = await CallAsync("get_project", new() { ["idOrTitle"] = "migration live" });
 
         Assert.Equal("2023-02", project.GetProperty("start").GetString());
         Assert.StartsWith("## What", project.GetProperty("story").GetString());
         Assert.Equal("NotOnRecord", missing.GetProperty("status").GetString());
         Assert.Contains("jordan@example.com", missing.GetProperty("message").GetString());
+        Assert.Equal("order-platform-migration", byWords.GetProperty("id").GetString());
     }
 
     [Fact]
@@ -80,17 +82,46 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
         Assert.Equal("Evidenced", evidence.GetProperty("status").GetString());
         Assert.Equal("Entity Framework Core", evidence.GetProperty("skill").GetProperty("name").GetString());
         Assert.False(evidence.GetProperty("skill").TryGetProperty("names", out _));
+        Assert.False(evidence.GetProperty("skill").TryGetProperty("aliases", out _));
+        Assert.False(evidence.GetProperty("skill").TryGetProperty("evidenceProjectIds", out _));
         Assert.Equal("ListedWithoutEvidence", listed.GetProperty("status").GetString());
     }
 
     [Fact]
-    public async Task Match_requirements_pairs_each_requirement_with_evidence()
+    public async Task Match_requirements_cites_projects_by_id_and_lists_each_once()
     {
-        var matches = await CallAsync("match_requirements", new() { ["requirements"] = new[] { "5+ years of C#", "Rust" } });
+        var result = await CallAsync("match_requirements", new() { ["requirements"] = new[] { "5+ years of C#", ".NET", "Rust" } });
+        var requirements = result.GetProperty("requirements");
+        var projects = result.GetProperty("projects");
 
-        Assert.Equal("Evidenced", matches[0].GetProperty("status").GetString());
-        Assert.Equal("C#", matches[0].GetProperty("matchedSkills")[0].GetProperty("matchedTerm").GetString());
-        Assert.Equal("NotOnRecord", matches[1].GetProperty("status").GetString());
+        Assert.Equal("Evidenced", requirements[0].GetProperty("status").GetString());
+        Assert.False(requirements[0].GetProperty("skills")[0].TryGetProperty("matchedTerm", out _));
+        Assert.Equal(".NET", requirements[1].GetProperty("skills")[0].GetProperty("matchedTerm").GetString());
+        Assert.Equal(3, requirements[0].GetProperty("projectIds").GetArrayLength());
+        Assert.Equal("NotOnRecord", requirements[2].GetProperty("status").GetString());
+        Assert.Equal(3, projects.GetArrayLength());
+        Assert.All(projects.EnumerateArray(), p => Assert.True(p.TryGetProperty("title", out _)));
+    }
+
+    [Fact]
+    public async Task Match_requirements_caps_the_projects_per_requirement_on_request()
+    {
+        var result = await CallAsync("match_requirements", new() { ["requirements"] = new[] { "C#" }, ["maxProjects"] = 1 });
+        var match = result.GetProperty("requirements")[0];
+
+        Assert.Equal(1, match.GetProperty("projectIds").GetArrayLength());
+        Assert.Equal(2, match.GetProperty("moreProjects").GetInt32());
+        Assert.Equal(1, result.GetProperty("projects").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Answers_are_compact_json()
+    {
+        var result = await _client.CallToolAsync("list_experience");
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
+
+        Assert.DoesNotContain("\n  ", text);
+        Assert.False(JsonDocument.Parse(text).RootElement[0].GetProperty("projects")[0].TryGetProperty("employer", out _));
     }
 
     [Fact]

@@ -35,10 +35,18 @@ public sealed class RecordQueries
                 FormatPeriod(r.Start, r.End),
                 r.Location,
                 r.Summary,
-                r.ProjectIds.Where(_projectsById.ContainsKey).Select(id => Summarize(_projectsById[id])).ToList()))
+                r.ProjectIds
+                    .Where(_projectsById.ContainsKey)
+                    .Select(id => _projectsById[id])
+                    .Select(p => new RoleProject(p.Id, p.Title, PeriodOf(p), p.Summary))
+                    .ToList()))
             .ToList();
 
-    /// <summary>Finds a project by its id, or failing that by words in its title.</summary>
+    /// <summary>
+    /// Finds a project by its id, or failing that by words from its title. The words can come in any order and
+    /// skip words in between, and each may be the start of a longer word, so "offline sync" finds
+    /// "Offline field sync" and "sync offline" does too. A title containing the exact text wins over that.
+    /// </summary>
     public Project? GetProject(string idOrTitle)
     {
         if (string.IsNullOrWhiteSpace(idOrTitle))
@@ -47,9 +55,25 @@ public sealed class RecordQueries
         }
 
         var key = idOrTitle.Trim();
-        return _projectsById.TryGetValue(key, out var byId)
-            ? byId
-            : _knowledge.Projects.FirstOrDefault(p => p.Title.Contains(key, StringComparison.OrdinalIgnoreCase));
+        if (_projectsById.TryGetValue(key, out var byId))
+        {
+            return byId;
+        }
+
+        var byPhrase = _knowledge.Projects.FirstOrDefault(p => p.Title.Contains(key, StringComparison.OrdinalIgnoreCase));
+        if (byPhrase is not null)
+        {
+            return byPhrase;
+        }
+
+        var wanted = Words(key);
+        return wanted.Count == 0
+            ? null
+            : _knowledge.Projects.FirstOrDefault(p =>
+            {
+                var words = Words(p.Title).Concat(Words(p.Id)).ToList();
+                return wanted.All(w => words.Any(word => word.StartsWith(w, StringComparison.Ordinal)));
+            });
     }
 
     /// <summary>Looks up a skill by name or alias, with the projects that show it.</summary>
@@ -66,41 +90,62 @@ public sealed class RecordQueries
             return new SkillEvidence(query, EvidenceStatus.NotOnRecord, null, []);
         }
 
-        var projects = ProjectsFor([skill]);
+        var projects = RankProjects([skill]).Select(Summarize).ToList();
         var status = projects.Count > 0 ? EvidenceStatus.Evidenced : EvidenceStatus.ListedWithoutEvidence;
-        return new SkillEvidence(query, status, skill, projects);
+        return new SkillEvidence(query, status, new SkillSummary(skill.Name, skill.Category, skill.Note), projects);
     }
+
+    /// <summary>The number of projects <see cref="MatchRequirements"/> cites per requirement unless asked for more.</summary>
+    public const int DefaultProjectsPerRequirement = 3;
 
     /// <summary>
     /// Pairs each job requirement with the evidence on record, and says plainly when there is none.
-    /// The caller (usually another AI) splits the job description into requirements.
+    /// The caller (usually another AI) splits the job description into requirements. Each requirement cites at most
+    /// <paramref name="projectsPerRequirement"/> projects, best first, and the projects are listed once for all of them.
     /// </summary>
-    public IReadOnlyList<RequirementMatch> MatchRequirements(IEnumerable<string> requirements)
+    public RequirementsMatch MatchRequirements(
+        IEnumerable<string> requirements,
+        int projectsPerRequirement = DefaultProjectsPerRequirement)
     {
         ArgumentNullException.ThrowIfNull(requirements);
+        ArgumentOutOfRangeException.ThrowIfLessThan(projectsPerRequirement, 1);
 
-        return requirements
+        var matches = requirements
             .Where(r => !string.IsNullOrWhiteSpace(r))
-            .Select(r => r.Trim())
-            .Select(MatchRequirement)
+            .Select(r => MatchRequirement(r.Trim(), projectsPerRequirement))
             .ToList();
+
+        var projects = matches
+            .SelectMany(m => m.ProjectIds)
+            .Distinct(StringComparer.Ordinal)
+            .Select(id => Summarize(_projectsById[id]))
+            .ToList();
+
+        return new RequirementsMatch(matches, projects);
     }
 
-    private RequirementMatch MatchRequirement(string requirement)
+    private RequirementMatch MatchRequirement(string requirement, int projectsPerRequirement)
     {
         var matches = MatchSkills(requirement);
         if (matches.Count == 0)
         {
-            return new RequirementMatch(requirement, EvidenceStatus.NotOnRecord, [], []);
+            return new RequirementMatch(requirement, EvidenceStatus.NotOnRecord, [], [], null);
         }
 
-        var projects = ProjectsFor(matches.Select(m => m.Skill).ToList());
-        var status = projects.Count > 0 ? EvidenceStatus.Evidenced : EvidenceStatus.ListedWithoutEvidence;
+        var ranked = RankProjects(matches.Select(m => m.Skill).ToList());
+        var status = ranked.Count > 0 ? EvidenceStatus.Evidenced : EvidenceStatus.ListedWithoutEvidence;
+        var left = ranked.Count - projectsPerRequirement;
         return new RequirementMatch(
             requirement,
             status,
-            matches.Select(m => new MatchedSkill(m.Skill.Name, m.Term, m.Skill.Note)).ToList(),
-            projects);
+            matches
+                .Select(m => new MatchedSkill(
+                    m.Skill.Name,
+                    string.Equals(m.Term, m.Skill.Name, StringComparison.OrdinalIgnoreCase) ? null : m.Term,
+                    m.Skill.Note))
+                .ToList(),
+            ranked.Take(projectsPerRequirement).Select(p => p.Id).ToList(),
+            left > 0 ? left : null);
     }
 
     /// <summary>
@@ -135,7 +180,7 @@ public sealed class RecordQueries
     /// Projects that show the given skills: those showing the most of them first, then ongoing work,
     /// then the most recently finished, with undated projects last.
     /// </summary>
-    private List<ProjectSummary> ProjectsFor(IReadOnlyCollection<Skill> skills) =>
+    private List<Project> RankProjects(IReadOnlyCollection<Skill> skills) =>
         skills
             .SelectMany(s => s.EvidenceProjectIds.Distinct(StringComparer.Ordinal))
             .Where(_projectsById.ContainsKey)
@@ -145,15 +190,23 @@ public sealed class RecordQueries
             .ThenByDescending(x => x.Project.Start is not null && x.Project.End is null)
             .ThenByDescending(x => x.Project.End ?? x.Project.Start)
             .ThenByDescending(x => x.Project.Start)
-            .Select(x => Summarize(x.Project))
+            .Select(x => x.Project)
             .ToList();
 
     private ProjectSummary Summarize(Project project)
     {
         var employer = _rolesById.TryGetValue(project.RoleId, out var role) ? role.Employer : project.RoleId;
-        var period = project.Start is { } start ? FormatPeriod(start, project.End) : null;
-        return new ProjectSummary(project.Id, project.Title, employer, period, project.Summary);
+        return new ProjectSummary(project.Id, project.Title, employer, PeriodOf(project), project.Summary);
     }
+
+    private static string? PeriodOf(Project project) =>
+        project.Start is { } start ? FormatPeriod(start, project.End) : null;
+
+    /// <summary>Lowercase runs of letters and digits, so punctuation and hyphens separate words.</summary>
+    private static List<string> Words(string text) =>
+        System.Text.RegularExpressions.Regex.Matches(text.ToLowerInvariant(), @"[\p{L}\p{N}]+")
+            .Select(m => m.Value)
+            .ToList();
 
     private static string FormatPeriod(MonthYear start, MonthYear? end) =>
         end is { } finish ? $"{start} to {finish}" : $"{start} to present";
