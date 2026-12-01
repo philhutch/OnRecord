@@ -145,6 +145,67 @@ public class RecordQueriesTests
         Assert.Equal(["reports", "platform", "migration"], match.ProjectIds);
     }
 
+    [Fact]
+    public void CheckQuestion_returns_an_approved_answer_word_for_word()
+    {
+        var check = _queries.CheckQuestion("Would Jordan RELOCATE for the right role?");
+
+        Assert.Equal(QuestionCheckOutcome.ApprovedAnswer, check.Outcome);
+        Assert.Equal("Jordan prefers hybrid work in the Seattle area.", check.Reply);
+        Assert.Equal("relocate", check.MatchedKeyword);
+        Assert.Equal("Is Jordan open to relocating?", check.FaqQuestion);
+        Assert.Null(check.DeclinedTopic);
+    }
+
+    [Fact]
+    public void CheckQuestion_prefers_an_approved_answer_over_a_declined_topic()
+    {
+        var check = _queries.CheckQuestion("Do Jordan's family commitments rule out evenings?");
+
+        Assert.Equal(QuestionCheckOutcome.ApprovedAnswer, check.Outcome);
+        Assert.Equal("Can Jordan work evenings?", check.FaqQuestion);
+        Assert.Equal("family commitments", check.MatchedKeyword);
+    }
+
+    [Fact]
+    public void CheckQuestion_matches_an_faq_question_without_keywords()
+    {
+        var check = _queries.CheckQuestion("does jordan want to move into management");
+
+        Assert.Equal(QuestionCheckOutcome.ApprovedAnswer, check.Outcome);
+        Assert.Equal("Jordan prefers technical leadership.", check.Reply);
+    }
+
+    [Theory]
+    [InlineData("What salary is Jordan after?", "Compensation", "salary")]
+    [InlineData("What's Jordan's hourly rate?", "Compensation", "hourly rate")]
+    [InlineData("Does Jordan have children?", "Personal life", "children")]
+    public void CheckQuestion_declines_a_declined_topic_with_its_reply(string question, string topic, string keyword)
+    {
+        var check = _queries.CheckQuestion(question);
+
+        Assert.Equal(QuestionCheckOutcome.Declined, check.Outcome);
+        Assert.Equal(topic, check.DeclinedTopic);
+        Assert.Equal(keyword, check.MatchedKeyword);
+        Assert.Null(check.FaqQuestion);
+        Assert.NotNull(check.Reply);
+    }
+
+    [Theory]
+    [InlineData("What error rate did the tenant platform reach?")] // "rate" alone is not a keyword
+    [InlineData("Did Jordan build the payments API?")] // "pay" is not in "payments"
+    [InlineData("Which pages did Jordan design?")] // "age" is not in "pages"
+    [InlineData("Has Jordan used Azure SQL?")]
+    [InlineData("   ")]
+    public void CheckQuestion_returns_no_match_for_questions_the_record_answers(string question)
+    {
+        var check = _queries.CheckQuestion(question);
+
+        Assert.Equal(QuestionCheckOutcome.NoMatch, check.Outcome);
+        Assert.Null(check.Reply);
+        Assert.Null(check.MatchedKeyword);
+    }
+
     private static KnowledgeBase Knowledge() => new(
         new Profile(
             "Jordan Sample",
@@ -172,6 +233,19 @@ public class RecordQueriesTests
             new Skill("Microsoft Azure", "Cloud", ["azure"], ["migration", "platform"], "App Service and Azure SQL only."),
             new Skill("Kubernetes", "Platform", [], [], "No project on record."),
         ],
-        [],
-        new DisclosurePolicy(NarrativeVoice.ThirdPerson, "Not on record.", []));
+        [
+            new FaqEntry("Is Jordan open to relocating?", "Jordan prefers hybrid work in the Seattle area.\n", ["relocate", "relocation"]),
+            new FaqEntry(
+                "Can Jordan work evenings?",
+                "Jordan keeps a few hours of overlap with other time zones; family commitments keep most evenings free.",
+                ["evenings", "family commitments"]),
+            new FaqEntry("Does Jordan want to move into management?", "Jordan prefers technical leadership.", []),
+        ],
+        new DisclosurePolicy(
+            NarrativeVoice.ThirdPerson,
+            "Not on record.",
+            [
+                new DeclinedTopic("Compensation", ["salary", "pay", "hourly rate"], "Jordan is happy to discuss compensation directly."),
+                new DeclinedTopic("Personal life", ["family", "children", "age"], "The focus here is Jordan's work."),
+            ]));
 }

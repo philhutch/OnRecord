@@ -43,7 +43,7 @@ Use `note` for caveats a recruiter should hear with the skill, such as "design w
 
 ## faq.yaml
 
-`faq`: each entry has `question`, `answer` and optional `keywords`. Use it for answers you have approved word for word. When a question matches both an FAQ entry and a declined topic, the FAQ answer is given, since you approved it.
+`faq`: each entry has `question`, `answer` and optional `keywords`. Use it for answers you have approved word for word. When a question matches both an FAQ entry and a declined topic, the FAQ answer is given, since you approved it. A question matches an entry when it contains one of the keywords, or the entry's question without its question mark, as whole words: `pay` matches "What's the pay?" but not "payments API". When several entries match, the longest matched keyword wins, then the order in the file.
 
 ## policy.yaml
 

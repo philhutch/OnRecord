@@ -22,6 +22,7 @@ public static class ServerInstructions
             ? $"Quote {name} in the first person where the record does."
             : $"Refer to {name} in the third person.");
         text.AppendLine($"When something isn't on record, say so: \"{policy.UnknownAnswer}\"");
+        text.AppendLine("Before answering a question, call check_question. Give an approved answer or a declined topic's reply word for word.");
         text.AppendLine("For a job description, split it into one technology or ability per requirement and call match_requirements.");
         text.AppendLine("In each match, check each skill's name, matchedTerm and note: a broad name such as \"Azure\" can match only part of a longer requirement.");
 

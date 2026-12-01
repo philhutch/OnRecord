@@ -70,3 +70,28 @@ public sealed record RequirementMatch(
 /// the experience goes.
 /// </summary>
 public sealed record MatchedSkill(string Name, string? MatchedTerm, string? Note);
+
+public enum QuestionCheckOutcome
+{
+    /// <summary>An approved FAQ answer matches. Give <see cref="QuestionCheck.Reply"/> word for word.</summary>
+    ApprovedAnswer,
+
+    /// <summary>The question is on a declined topic. Give <see cref="QuestionCheck.Reply"/> and nothing more on it.</summary>
+    Declined,
+
+    /// <summary>Neither matches, so answer from the record.</summary>
+    NoMatch,
+}
+
+/// <summary>
+/// What to do with a question before answering it. <see cref="Reply"/> is the approved answer or the declined topic's
+/// response, and is null when nothing matched. <see cref="MatchedKeyword"/> is the keyword (or FAQ question) that matched.
+/// <see cref="FaqQuestion"/> is set for an approved answer and <see cref="DeclinedTopic"/> for a declined one.
+/// </summary>
+public sealed record QuestionCheck(
+    string Question,
+    QuestionCheckOutcome Outcome,
+    string? Reply,
+    string? MatchedKeyword,
+    string? FaqQuestion,
+    string? DeclinedTopic);

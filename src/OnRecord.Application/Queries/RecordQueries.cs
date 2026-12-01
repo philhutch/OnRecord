@@ -198,6 +198,57 @@ public sealed class RecordQueries
     }
 
     /// <summary>
+    /// Checks a question before the bot answers it from the record. An approved FAQ answer comes first, because it was
+    /// approved word for word even when it touches a declined topic: an approved answer about working hours may mention
+    /// family, and a question that matches it gets that answer, not the "Personal life" decline. Failing that, a declined
+    /// topic gives its fixed reply. Failing both, the outcome is <see cref="QuestionCheckOutcome.NoMatch"/> and the bot
+    /// answers from the record.
+    /// </summary>
+    /// <remarks>
+    /// Keywords match whole words and phrases with <see cref="TermMatcher"/>, the same way skills match, so "rate" doesn't
+    /// catch "error rate" and "pay" doesn't catch "payments". An FAQ entry also matches its own question, without the
+    /// question mark. When several entries match, the one with the longest matched keyword wins, then file order.
+    /// </remarks>
+    public QuestionCheck CheckQuestion(string question)
+    {
+        ArgumentNullException.ThrowIfNull(question);
+        var text = question.Trim();
+
+        var faq = BestMatch(_knowledge.Faq, entry => entry.Keywords.Append(entry.Question.Trim().TrimEnd('?', '.', '!')), text);
+        if (faq is { } approved)
+        {
+            return new QuestionCheck(
+                text, QuestionCheckOutcome.ApprovedAnswer, approved.Item.Answer.Trim(), approved.Keyword, approved.Item.Question, null);
+        }
+
+        var declined = BestMatch(_knowledge.Policy.DeclinedTopics, topic => topic.Keywords, text);
+        if (declined is { } topic)
+        {
+            return new QuestionCheck(
+                text, QuestionCheckOutcome.Declined, topic.Item.Response.Trim(), topic.Keyword, null, topic.Item.Topic);
+        }
+
+        return new QuestionCheck(text, QuestionCheckOutcome.NoMatch, null, null, null, null);
+    }
+
+    /// <summary>The entry whose longest keyword appears in the text as a whole term, longest first, then in order.</summary>
+    private static (T Item, string Keyword)? BestMatch<T>(IEnumerable<T> entries, Func<T, IEnumerable<string>> keywords, string text) =>
+        entries
+            .Select((entry, order) => (
+                Entry: entry,
+                Order: order,
+                Keyword: keywords(entry)
+                    .Where(k => !string.IsNullOrWhiteSpace(k))
+                    .Select(k => k.Trim())
+                    .Where(k => TermMatcher.ContainsTerm(text, k))
+                    .MaxBy(k => k.Length)))
+            .Where(x => x.Keyword is not null)
+            .OrderByDescending(x => x.Keyword!.Length)
+            .ThenBy(x => x.Order)
+            .Select(x => ((T Item, string Keyword)?)(x.Entry, x.Keyword!))
+            .FirstOrDefault();
+
+    /// <summary>
     /// Projects that show the given skills: those showing the most of them first, then ongoing work,
     /// then the most recently finished, with undated projects last.
     /// </summary>

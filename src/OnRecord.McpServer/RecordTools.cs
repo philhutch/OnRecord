@@ -41,6 +41,12 @@ public sealed class RecordTools(RecordQueries queries, KnowledgeBase knowledge)
         [Description("The most projects to cite per requirement, best first. Defaults to 3.")] int maxProjects = RecordQueries.DefaultProjectsPerRequirement) =>
         queries.MatchRequirements(requirements, Math.Max(1, maxProjects));
 
+    [McpServerTool(Name = "check_question", Title = "Check a question first", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Call this before answering a question about the person. Outcome ApprovedAnswer: give reply word for word, since the person approved it. Outcome Declined: give reply word for word and say nothing more on that topic. Outcome NoMatch: answer from the other tools.")]
+    public QuestionCheck CheckQuestion(
+        [Description("The question as asked.")] string question) =>
+        queries.CheckQuestion(question);
+
     /// <summary>The answer when a lookup finds nothing.</summary>
     public sealed record NotOnRecord(string Query, EvidenceStatus Status, string Message);
 }
