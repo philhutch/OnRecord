@@ -18,11 +18,11 @@ knowledge folder ──► FileKnowledgeStore ──► RecordQueries ──► 
 | `OnRecord.Infrastructure` | Adapters. `FileKnowledgeStore` reads and validates a knowledge folder. |
 | `OnRecord.McpServer` | Host. Serves the lookups as MCP tools over Streamable HTTP at `/mcp`. |
 
-`RecordQueries` provides `GetProfile`, `ListExperience`, `GetProject`, `FindEvidence(skill)` and `MatchRequirements(requirements)`. The last pairs each job requirement with projects that show it, and reports "not on record" instead of guessing.
+`RecordQueries` provides `GetProfile`, `ListExperience`, `GetProject`, `FindEvidence(skill)` and `MatchRequirements(requirements)`. The last pairs each job requirement with the best projects that show it (three by default), lists each project once for all the requirements, and reports "not on record" instead of guessing. `GetProject` matches title words in any order, so "order migration" finds "Live migration of the order platform to Azure SQL".
 
 ## MCP server
 
-The server loads one knowledge folder at startup and stops if the folder doesn't validate. It has five read-only tools: `get_profile`, `list_experience`, `get_project`, `find_evidence` and `match_requirements`. When a client connects, it gets instructions built from the folder's policy: answer only from the tools, the reply to give when something isn't on record, and the topics to decline. It keeps no sessions (stateless HTTP), so it can run on any host that runs ASP.NET Core.
+The server loads one knowledge folder at startup and stops if the folder doesn't validate. It has five read-only tools: `get_profile`, `list_experience`, `get_project`, `find_evidence` and `match_requirements`. When a client connects, it gets instructions built from the folder's policy: answer only from the tools, the reply to give when something isn't on record, and the topics to decline. Answers are compact JSON with no repeated fields, since every byte costs the calling AI tokens. It keeps no sessions (stateless HTTP), so it can run on any host that runs ASP.NET Core.
 
 Run it against the example person:
 

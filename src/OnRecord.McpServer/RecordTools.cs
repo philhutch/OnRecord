@@ -20,7 +20,7 @@ public sealed class RecordTools(RecordQueries queries, KnowledgeBase knowledge)
     [McpServerTool(Name = "get_project", Title = "Project", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("The full story of one project: what it was, how it was done, its dates and the skills it shows. Returns status NotOnRecord when no project matches.")]
     public object GetProject(
-        [Description("A project id from list_experience or find_evidence, or words from the project's title.")] string idOrTitle)
+        [Description("A project id from another tool's answer, or words from the project's title in any order.")] string idOrTitle)
     {
         var project = queries.GetProject(idOrTitle);
         return project is null
@@ -29,16 +29,17 @@ public sealed class RecordTools(RecordQueries queries, KnowledgeBase knowledge)
     }
 
     [McpServerTool(Name = "find_evidence", Title = "Find evidence for a skill", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Looks up one skill by name or alias. Status is Evidenced (with the projects that show it, best first), ListedWithoutEvidence (listed, but no project shows it) or NotOnRecord. Read the skill's note for caveats.")]
+    [Description("Looks up one skill by name or alias. Status is Evidenced (with every project that shows it, best first), ListedWithoutEvidence (listed, but no project shows it) or NotOnRecord. Read the skill's note for caveats.")]
     public SkillEvidence FindEvidence(
         [Description("One skill or technology, such as \"EF Core\" or \"OAuth\".")] string skill) =>
         queries.FindEvidence(skill);
 
     [McpServerTool(Name = "match_requirements", Title = "Match job requirements", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Pairs each job requirement with the evidence on record: a status, the skills it matched (with the words that matched and each skill's note) and the projects that show them, best first. A requirement with no match comes back NotOnRecord; report that plainly rather than guessing.")]
-    public IReadOnlyList<RequirementMatch> MatchRequirements(
-        [Description("Job requirements, one technology or ability each. Split \"C# and Azure\" into two requirements.")] string[] requirements) =>
-        queries.MatchRequirements(requirements);
+    [Description("Pairs each job requirement with the evidence on record: a status, the skills it matched (each skill's name and note, and matchedTerm when an alias matched rather than the skill's name; compare the name or matchedTerm with the requirement, since either can be only part of it) and the ids of the best projects that show them. Each project's details are listed once, under projects. moreProjects counts the projects left out; call find_evidence on a skill to see them all. A requirement with no match comes back NotOnRecord; report that plainly rather than guessing.")]
+    public RequirementsMatch MatchRequirements(
+        [Description("Job requirements, one technology or ability each. Split \"C# and Azure\" into two requirements.")] string[] requirements,
+        [Description("The most projects to cite per requirement, best first. Defaults to 3.")] int maxProjects = RecordQueries.DefaultProjectsPerRequirement) =>
+        queries.MatchRequirements(requirements, Math.Max(1, maxProjects));
 
     /// <summary>The answer when a lookup finds nothing.</summary>
     public sealed record NotOnRecord(string Query, EvidenceStatus Status, string Message);

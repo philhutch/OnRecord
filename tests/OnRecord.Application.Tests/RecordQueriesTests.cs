@@ -26,12 +26,39 @@ public class RecordQueriesTests
     }
 
     [Fact]
+    public void GetProject_matches_title_words_in_any_order_with_gaps_and_word_starts()
+    {
+        Assert.Equal("migration", _queries.GetProject("order migration")?.Id);
+        Assert.Null(_queries.GetProject("migration of the order platform")); // every word must be in the title
+        Assert.Equal("migration", _queries.GetProject("migr order")?.Id);
+        Assert.Equal("platform", _queries.GetProject("platform tenant")?.Id);
+        Assert.Equal("reports", _queries.GetProject("api reports")?.Id); // "reports" is only in the id
+        Assert.Null(_queries.GetProject("order blockchain"));
+        Assert.Null(_queries.GetProject(" - "));
+    }
+
+    [Fact]
+    public void GetProject_keeps_short_words_and_symbols_from_matching_by_accident()
+    {
+        Assert.Null(_queries.GetProject("rep api")); // under four letters, "rep" must be a whole word
+        Assert.Null(_queries.GetProject("F#"));
+        Assert.Null(_queries.GetProject("C++ platform"));
+    }
+
+    [Fact]
+    public void GetProject_finds_an_id_in_any_case()
+    {
+        Assert.Equal("reports", _queries.GetProject("REPORTS")?.Id);
+    }
+
+    [Fact]
     public void FindEvidence_resolves_aliases_and_lists_ongoing_work_first_then_newest()
     {
         var evidence = _queries.FindEvidence("csharp");
 
         Assert.Equal(EvidenceStatus.Evidenced, evidence.Status);
         Assert.Equal("C#", evidence.Skill?.Name);
+        Assert.Equal("Languages", evidence.Skill?.Category);
         Assert.Equal(["platform", "migration", "reports"], evidence.Projects.Select(p => p.Id));
         Assert.Equal("2024-01 to present", evidence.Projects[0].Period);
     }
@@ -52,33 +79,58 @@ public class RecordQueriesTests
             "Experience running Kubernetes in production",
             "Go or Rust",
             "  ",
-        ]);
+        ]).Requirements;
 
         Assert.Equal(3, matches.Count);
         Assert.Equal(EvidenceStatus.Evidenced, matches[0].Status);
-        Assert.Equal("C#", Assert.Single(matches[0].MatchedSkills).Name);
+        Assert.Equal("C#", Assert.Single(matches[0].Skills).Name);
         Assert.Equal(EvidenceStatus.ListedWithoutEvidence, matches[1].Status);
-        Assert.Equal("No project on record.", Assert.Single(matches[1].MatchedSkills).Note);
+        Assert.Equal("No project on record.", Assert.Single(matches[1].Skills).Note);
         Assert.Equal(EvidenceStatus.NotOnRecord, matches[2].Status);
-        Assert.Empty(matches[2].Projects);
+        Assert.Empty(matches[2].ProjectIds);
+    }
+
+    [Fact]
+    public void MatchRequirements_lists_each_cited_project_once_in_the_order_first_cited()
+    {
+        var result = _queries.MatchRequirements(["SQL Server", "C#", "Azure"]);
+
+        Assert.Equal(["reports"], result.Requirements[0].ProjectIds);
+        Assert.Equal(["platform", "migration", "reports"], result.Requirements[1].ProjectIds);
+        Assert.Equal(["platform", "migration"], result.Requirements[2].ProjectIds);
+        Assert.Equal(["reports", "platform", "migration"], result.Projects.Select(p => p.Id));
+        Assert.Equal("Contoso Ltd.", result.Projects[1].Employer);
+    }
+
+    [Fact]
+    public void MatchRequirements_cites_only_the_best_projects_and_counts_the_rest()
+    {
+        var result = _queries.MatchRequirements(["C#", "SQL Server"], projectsPerRequirement: 1);
+
+        Assert.Equal(["platform"], result.Requirements[0].ProjectIds);
+        Assert.Equal(2, result.Requirements[0].MoreProjects);
+        Assert.Null(result.Requirements[1].MoreProjects);
+        Assert.Equal(["platform", "reports"], result.Projects.Select(p => p.Id));
+        Assert.Null(_queries.MatchRequirements(["C#"]).Requirements[0].MoreProjects);
+        Assert.Throws<ArgumentOutOfRangeException>(() => _queries.MatchRequirements(["C#"], 0));
     }
 
     [Fact]
     public void MatchRequirements_prefers_a_longer_skill_name_over_a_shorter_one_inside_it()
     {
-        var match = Assert.Single(_queries.MatchRequirements(["Azure SQL"]));
+        var match = Assert.Single(_queries.MatchRequirements(["Azure SQL"]).Requirements);
 
-        var skill = Assert.Single(match.MatchedSkills);
+        var skill = Assert.Single(match.Skills);
         Assert.Equal("Azure SQL", skill.Name);
-        Assert.Equal("Azure SQL", skill.MatchedTerm);
+        Assert.Null(skill.MatchedTerm);
     }
 
     [Fact]
     public void MatchRequirements_says_which_term_matched_and_passes_on_the_skill_note()
     {
-        var match = Assert.Single(_queries.MatchRequirements(["Azure Cosmos DB"]));
+        var match = Assert.Single(_queries.MatchRequirements(["Azure Cosmos DB"]).Requirements);
 
-        var skill = Assert.Single(match.MatchedSkills);
+        var skill = Assert.Single(match.Skills);
         Assert.Equal("Microsoft Azure", skill.Name);
         Assert.Equal("Azure", skill.MatchedTerm);
         Assert.Equal("App Service and Azure SQL only.", skill.Note);
@@ -87,10 +139,10 @@ public class RecordQueriesTests
     [Fact]
     public void MatchRequirements_ranks_projects_showing_more_of_the_matched_skills_first()
     {
-        var match = Assert.Single(_queries.MatchRequirements(["C# with SQL Server"]));
+        var match = Assert.Single(_queries.MatchRequirements(["C# with SQL Server"]).Requirements);
 
-        Assert.Equal(["C#", "SQL Server"], match.MatchedSkills.Select(s => s.Name));
-        Assert.Equal(["reports", "platform", "migration"], match.Projects.Select(p => p.Id));
+        Assert.Equal(["C#", "SQL Server"], match.Skills.Select(s => s.Name));
+        Assert.Equal(["reports", "platform", "migration"], match.ProjectIds);
     }
 
     private static KnowledgeBase Knowledge() => new(

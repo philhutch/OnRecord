@@ -14,20 +14,11 @@ public static class ToolJson
 {
     public static JsonSerializerOptions Options { get; } = new(JsonSerializerDefaults.Web)
     {
-        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { LeaveOutDerivedNames } },
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         Converters = { new JsonStringEnumConverter(), new MonthYearConverter() },
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
-
-    /// <summary><see cref="Skill.Names"/> only repeats the name and aliases, so it isn't written.</summary>
-    private static void LeaveOutDerivedNames(JsonTypeInfo info)
-    {
-        if (info.Type == typeof(Skill) && info.Properties.FirstOrDefault(p => p.Name == "names") is { } names)
-        {
-            info.Properties.Remove(names);
-        }
-    }
 
     private sealed class MonthYearConverter : JsonConverter<MonthYear>
     {
