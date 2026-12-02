@@ -43,7 +43,7 @@ Use `note` for caveats a recruiter should hear with the skill, such as "design w
 
 ## faq.yaml
 
-`faq`: each entry has `question`, `answer` and optional `keywords`. Use it for answers you have approved word for word. When a question matches both an FAQ entry and a declined topic, the FAQ answer is given, since you approved it. A question matches an entry when it contains one of the keywords, or the entry's question without its trailing punctuation, as whole words: `relocate` matches "Would you relocate?" but not "relocated the service". When several entries match, the longest matched keyword wins, then the order in the file. Keywords can still match a word used in another sense, so prefer phrases to single words that also appear in technical questions: `relocate`, not `move`, which would also catch "move the database".
+`faq`: each entry has `question`, `answer` and optional `keywords`. Use it for answers you have approved word for word. Keywords find candidates, and the assistant checks that a candidate fits what was asked before giving its answer. When a question fits both an FAQ entry and a declined topic, the FAQ answer is given, since you approved it. A question matches an entry when it contains one of the keywords, or the entry's question without its trailing punctuation, as whole words: `relocate` matches "Would you relocate?" but not "relocated the service". When several entries match, the one with the longest matched keyword comes first, then the order in the file. A keyword used in another sense (`move` in "move the database") only adds a candidate the assistant rejects, so favour catching the questions you mean over avoiding every such word, but prefer `relocate` to `move` where a phrase does the job.
 
 ## policy.yaml
 
@@ -51,7 +51,7 @@ Use `note` for caveats a recruiter should hear with the skill, such as "design w
 | --- | --- |
 | `voice` | `third-person` (default) or `first-person`. |
 | `unknownAnswer` | What the assistant says when something isn't on record. Point to your email. |
-| `declinedTopics` | Each has `topic`, `keywords` and the `response` to give instead. They match the way FAQ keywords do: whole words and phrases, longest match first, then file order (`pay` matches "What's the pay?" but not "payments API"). Prefer phrases to single words that also appear in technical questions: `hourly rate`, not `rate`, which would also catch "error rate". |
+| `declinedTopics` | Each has `topic`, `keywords` and the `response` to give instead. They match the way FAQ keywords do: whole words and phrases, as candidates the assistant confirms, after any FAQ candidates (`pay` matches "What's the pay?" but not "payments API"). Prefer phrases to single words that mostly appear in technical questions: `hourly rate`, not `rate`, which would also catch "error rate". |
 
 ## projects/*.md
 

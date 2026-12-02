@@ -118,21 +118,23 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
     }
 
     [Fact]
-    public async Task Check_question_returns_an_approved_answer_a_decline_or_no_match()
+    public async Task Check_question_returns_candidates_or_none()
     {
         var faq = await CallAsync("check_question", new() { ["question"] = "Is Jordan willing to relocate?" });
         var declined = await CallAsync("check_question", new() { ["question"] = "What salary does Jordan expect?" });
         var record = await CallAsync("check_question", new() { ["question"] = "How did the order migration keep the error rate low?" });
         var move = await CallAsync("check_question", new() { ["question"] = "How did Jordan move the order domain to Azure SQL?" });
 
-        Assert.Equal("ApprovedAnswer", faq.GetProperty("outcome").GetString());
-        Assert.StartsWith("Jordan prefers hybrid work", faq.GetProperty("reply").GetString());
-        Assert.Equal("Declined", declined.GetProperty("outcome").GetString());
-        Assert.Equal("Compensation", declined.GetProperty("declinedTopic").GetString());
-        Assert.Contains("jordan@example.com", declined.GetProperty("reply").GetString());
-        Assert.Equal("NoMatch", record.GetProperty("outcome").GetString());
-        Assert.False(record.TryGetProperty("reply", out _));
-        Assert.Equal("NoMatch", move.GetProperty("outcome").GetString());
+        var approved = faq.GetProperty("candidates")[0];
+        Assert.Equal("ApprovedAnswer", approved.GetProperty("kind").GetString());
+        Assert.StartsWith("Jordan prefers hybrid work", approved.GetProperty("reply").GetString());
+        Assert.False(approved.TryGetProperty("declinedTopic", out _));
+        var decline = declined.GetProperty("candidates")[0];
+        Assert.Equal("DeclinedTopic", decline.GetProperty("kind").GetString());
+        Assert.Equal("Compensation", decline.GetProperty("declinedTopic").GetString());
+        Assert.Contains("jordan@example.com", decline.GetProperty("reply").GetString());
+        Assert.Equal(0, record.GetProperty("candidates").GetArrayLength());
+        Assert.Equal(0, move.GetProperty("candidates").GetArrayLength());
     }
 
     [Fact]

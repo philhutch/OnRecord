@@ -148,75 +148,75 @@ public class RecordQueriesTests
     [Fact]
     public void CheckQuestion_returns_an_approved_answer_word_for_word()
     {
-        var check = _queries.CheckQuestion("Would Jordan RELOCATE for the right role?");
+        var candidate = Assert.Single(_queries.CheckQuestion("Would Jordan RELOCATE for the right role?").Candidates);
 
-        Assert.Equal(QuestionCheckOutcome.ApprovedAnswer, check.Outcome);
-        Assert.Equal("Jordan prefers hybrid work in the Seattle area.", check.Reply);
-        Assert.Equal("relocate", check.MatchedKeyword);
-        Assert.Equal("Is Jordan open to relocating?", check.FaqQuestion);
-        Assert.Null(check.DeclinedTopic);
+        Assert.Equal(QuestionCandidateKind.ApprovedAnswer, candidate.Kind);
+        Assert.Equal("Jordan prefers hybrid work in the Seattle area.", candidate.Reply);
+        Assert.Equal("relocate", candidate.MatchedKeyword);
+        Assert.Equal("Is Jordan open to relocating?", candidate.FaqQuestion);
+        Assert.Null(candidate.DeclinedTopic);
     }
 
     [Fact]
-    public void CheckQuestion_prefers_an_approved_answer_over_a_declined_topic()
+    public void CheckQuestion_lists_approved_answers_before_declined_topics()
     {
-        var check = _queries.CheckQuestion("Do Jordan's family commitments rule out evenings?");
+        var candidates = _queries.CheckQuestion("Do Jordan's family commitments rule out evenings?").Candidates;
 
-        Assert.Equal(QuestionCheckOutcome.ApprovedAnswer, check.Outcome);
-        Assert.Equal("Can Jordan work evenings?", check.FaqQuestion);
-        Assert.Equal("family commitments", check.MatchedKeyword);
+        Assert.Equal(
+            [(QuestionCandidateKind.ApprovedAnswer, "family commitments"), (QuestionCandidateKind.DeclinedTopic, "family")],
+            candidates.Select(c => (c.Kind, c.MatchedKeyword)));
+        Assert.Equal("Personal life", candidates[1].DeclinedTopic);
+    }
+
+    [Fact]
+    public void CheckQuestion_puts_an_approved_answer_ahead_of_a_longer_declined_keyword()
+    {
+        var candidates = _queries.CheckQuestion("Would Jordan relocate for a higher hourly rate?").Candidates;
+
+        Assert.Equal(["relocate", "hourly rate"], candidates.Select(c => c.MatchedKeyword));
+        Assert.Equal(QuestionCandidateKind.ApprovedAnswer, candidates[0].Kind);
     }
 
     [Fact]
     public void CheckQuestion_matches_an_faq_question_without_keywords()
     {
-        var check = _queries.CheckQuestion("does jordan want to move into management");
+        var candidate = Assert.Single(_queries.CheckQuestion("does jordan want to move into management").Candidates);
 
-        Assert.Equal(QuestionCheckOutcome.ApprovedAnswer, check.Outcome);
-        Assert.Equal("Jordan prefers technical leadership.", check.Reply);
-        Assert.Equal("Does Jordan want to move into management?", check.FaqQuestion);
-        Assert.Equal("Does Jordan want to move into management", check.MatchedKeyword);
+        Assert.Equal("Jordan prefers technical leadership.", candidate.Reply);
+        Assert.Equal("Does Jordan want to move into management?", candidate.FaqQuestion);
+        Assert.Equal("Does Jordan want to move into management", candidate.MatchedKeyword);
     }
 
     [Fact]
-    public void CheckQuestion_prefers_the_longest_keyword_across_entries_then_file_order()
+    public void CheckQuestion_orders_each_kind_by_longest_keyword_then_file_order()
     {
-        var longer = _queries.CheckQuestion("Would Jordan relocate given family commitments?");
-        var tie = _queries.CheckQuestion("Would Jordan relocate to work evenings?"); // "relocate" and "evenings" are both 8 letters
+        var longer = _queries.CheckQuestion("Would Jordan relocate given family commitments?").Candidates;
+        var tie = _queries.CheckQuestion("Would Jordan relocate to work evenings?").Candidates; // both keywords are 8 letters
 
-        Assert.Equal("Can Jordan work evenings?", longer.FaqQuestion);
-        Assert.Equal("family commitments", longer.MatchedKeyword);
-        Assert.Equal("Is Jordan open to relocating?", tie.FaqQuestion);
-    }
-
-    [Fact]
-    public void CheckQuestion_puts_an_faq_match_ahead_of_a_longer_declined_keyword()
-    {
-        var check = _queries.CheckQuestion("Would Jordan relocate for a higher hourly rate?");
-
-        Assert.Equal(QuestionCheckOutcome.ApprovedAnswer, check.Outcome);
-        Assert.Equal("relocate", check.MatchedKeyword);
-    }
-
-    [Fact]
-    public void CheckQuestion_rejects_null()
-    {
-        Assert.Throws<ArgumentNullException>(() => _queries.CheckQuestion(null!));
+        Assert.Equal(["Can Jordan work evenings?", "Is Jordan open to relocating?"], longer.Select(c => c.FaqQuestion).Take(2));
+        Assert.Equal(["Is Jordan open to relocating?", "Can Jordan work evenings?"], tie.Select(c => c.FaqQuestion));
     }
 
     [Theory]
     [InlineData("What salary is Jordan after?", "Compensation", "salary")]
     [InlineData("What's Jordan's hourly rate?", "Compensation", "hourly rate")]
     [InlineData("Does Jordan have children?", "Personal life", "children")]
-    public void CheckQuestion_declines_a_declined_topic_with_its_reply(string question, string topic, string keyword)
+    public void CheckQuestion_returns_a_declined_topic_with_its_reply(string question, string topic, string keyword)
     {
-        var check = _queries.CheckQuestion(question);
+        var candidate = Assert.Single(_queries.CheckQuestion(question).Candidates);
 
-        Assert.Equal(QuestionCheckOutcome.Declined, check.Outcome);
-        Assert.Equal(topic, check.DeclinedTopic);
-        Assert.Equal(keyword, check.MatchedKeyword);
-        Assert.Null(check.FaqQuestion);
-        Assert.NotNull(check.Reply);
+        Assert.Equal(QuestionCandidateKind.DeclinedTopic, candidate.Kind);
+        Assert.Equal(topic, candidate.DeclinedTopic);
+        Assert.Equal(keyword, candidate.MatchedKeyword);
+        Assert.Null(candidate.FaqQuestion);
+    }
+
+    [Fact]
+    public void CheckQuestion_returns_a_keyword_used_in_another_sense_for_the_caller_to_reject()
+    {
+        var candidate = Assert.Single(_queries.CheckQuestion("How did the platform report its age of data?").Candidates);
+
+        Assert.Equal("Personal life", candidate.DeclinedTopic); // a candidate, not a verdict
     }
 
     [Theory]
@@ -225,13 +225,15 @@ public class RecordQueriesTests
     [InlineData("Which pages did Jordan design?")] // "age" is not in "pages"
     [InlineData("Has Jordan used Azure SQL?")]
     [InlineData("   ")]
-    public void CheckQuestion_returns_no_match_for_questions_the_record_answers(string question)
+    public void CheckQuestion_returns_no_candidates_for_questions_the_record_answers(string question)
     {
-        var check = _queries.CheckQuestion(question);
+        Assert.Empty(_queries.CheckQuestion(question).Candidates);
+    }
 
-        Assert.Equal(QuestionCheckOutcome.NoMatch, check.Outcome);
-        Assert.Null(check.Reply);
-        Assert.Null(check.MatchedKeyword);
+    [Fact]
+    public void CheckQuestion_rejects_null()
+    {
+        Assert.Throws<ArgumentNullException>(() => _queries.CheckQuestion(null!));
     }
 
     private static KnowledgeBase Knowledge() => new(

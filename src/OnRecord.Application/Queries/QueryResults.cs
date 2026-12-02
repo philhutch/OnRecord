@@ -71,27 +71,29 @@ public sealed record RequirementMatch(
 /// </summary>
 public sealed record MatchedSkill(string Name, string? MatchedTerm, string? Note);
 
-public enum QuestionCheckOutcome
+public enum QuestionCandidateKind
 {
-    /// <summary>An approved FAQ answer matches. Give <see cref="QuestionCheck.Reply"/> word for word.</summary>
+    /// <summary>An approved FAQ answer. If its question is what was asked, give the reply word for word.</summary>
     ApprovedAnswer,
 
-    /// <summary>The question is on a declined topic. Give <see cref="QuestionCheck.Reply"/> and nothing more on it.</summary>
-    Declined,
-
-    /// <summary>Neither matches, so answer from the record.</summary>
-    NoMatch,
+    /// <summary>A declined topic. If the question is really on it, give the reply and nothing more on the topic.</summary>
+    DeclinedTopic,
 }
 
 /// <summary>
-/// What to do with a question before answering it. <see cref="Reply"/> is the approved answer or the declined topic's
-/// response, and is null when nothing matched. <see cref="MatchedKeyword"/> is the keyword (or FAQ question) that matched.
-/// <see cref="FaqQuestion"/> is set for an approved answer and <see cref="DeclinedTopic"/> for a declined one.
+/// The approved answers and declined topics a question's keywords point to, approved answers first. Each is a candidate
+/// that the caller confirms against the question before using it. An empty list means: answer from the record.
 /// </summary>
-public sealed record QuestionCheck(
-    string Question,
-    QuestionCheckOutcome Outcome,
-    string? Reply,
-    string? MatchedKeyword,
+public sealed record QuestionCheck(string Question, IReadOnlyList<QuestionCandidate> Candidates);
+
+/// <summary>
+/// One approved answer or declined topic. <see cref="MatchedKeyword"/> is the keyword (or FAQ question) found in the
+/// question, <see cref="Reply"/> the text to give word for word. <see cref="FaqQuestion"/> is set for an approved answer
+/// and <see cref="DeclinedTopic"/> for a declined one: compare it with what was asked.
+/// </summary>
+public sealed record QuestionCandidate(
+    QuestionCandidateKind Kind,
+    string MatchedKeyword,
+    string Reply,
     string? FaqQuestion,
     string? DeclinedTopic);

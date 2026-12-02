@@ -42,7 +42,7 @@ public sealed class RecordTools(RecordQueries queries, KnowledgeBase knowledge)
         queries.MatchRequirements(requirements, Math.Max(1, maxProjects));
 
     [McpServerTool(Name = "check_question", Title = "Check a question first", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Call this before answering a question about the person. Matching is by keyword, so a word can match in another sense (\"move\" in \"move the database\"). Outcome ApprovedAnswer: first check that faqQuestion asks what was asked; if it does, give reply word for word, even if it touches a declined topic, since the person approved it; if not, treat the outcome as NoMatch. Outcome Declined: give reply word for word and say nothing more on that topic. Outcome NoMatch: answer from the other tools.")]
+    [Description("Call this before answering a question about the person. Returns candidates: approved answers first, then declined topics whose keywords appear in the question. Keywords can match a word used in another sense (\"health\" in \"health checks\"), so check each candidate's faqQuestion or declinedTopic against what was asked. Use the first candidate that really fits: give its reply word for word. An approved answer stands even if it touches a declined topic. If none fits, or there are none, answer from the other tools, but still decline a listed topic the question is clearly about.")]
     public QuestionCheck CheckQuestion(
         [Description("The question as asked.")] string question) =>
         queries.CheckQuestion(question);
