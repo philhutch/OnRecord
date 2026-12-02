@@ -24,7 +24,7 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
         var tools = await _client.ListToolsAsync();
 
         Assert.Equal(
-            ["find_evidence", "get_profile", "get_project", "list_experience", "match_requirements"],
+            ["check_question", "find_evidence", "get_profile", "get_project", "list_experience", "match_requirements"],
             tools.Select(t => t.Name).Order());
         Assert.All(tools, t => Assert.True(t.ProtocolTool.Annotations?.ReadOnlyHint));
     }
@@ -39,6 +39,7 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
         Assert.Contains("third person", instructions);
         Assert.Contains("jordan@example.com", instructions);
         Assert.Contains("- Compensation:", instructions);
+        Assert.Contains("check_question", instructions);
     }
 
     [Fact]
@@ -114,6 +115,26 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
         Assert.Equal(1, match.GetProperty("projectIds").GetArrayLength());
         Assert.Equal(2, match.GetProperty("moreProjects").GetInt32());
         Assert.Equal(1, result.GetProperty("projects").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Check_question_returns_candidates_or_none()
+    {
+        var faq = await CallAsync("check_question", new() { ["question"] = "Is Jordan willing to relocate?" });
+        var declined = await CallAsync("check_question", new() { ["question"] = "What salary does Jordan expect?" });
+        var record = await CallAsync("check_question", new() { ["question"] = "How did the order migration keep the error rate low?" });
+        var move = await CallAsync("check_question", new() { ["question"] = "How did Jordan move the order domain to Azure SQL?" });
+
+        var approved = faq.GetProperty("candidates")[0];
+        Assert.Equal("ApprovedAnswer", approved.GetProperty("kind").GetString());
+        Assert.StartsWith("Jordan prefers hybrid work", approved.GetProperty("reply").GetString());
+        Assert.False(approved.TryGetProperty("declinedTopic", out _));
+        var decline = declined.GetProperty("candidates")[0];
+        Assert.Equal("DeclinedTopic", decline.GetProperty("kind").GetString());
+        Assert.Equal("Compensation", decline.GetProperty("declinedTopic").GetString());
+        Assert.Contains("jordan@example.com", decline.GetProperty("reply").GetString());
+        Assert.Equal(0, record.GetProperty("candidates").GetArrayLength());
+        Assert.Equal(0, move.GetProperty("candidates").GetArrayLength());
     }
 
     [Fact]

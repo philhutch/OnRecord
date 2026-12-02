@@ -41,6 +41,12 @@ public sealed class RecordTools(RecordQueries queries, KnowledgeBase knowledge)
         [Description("The most projects to cite per requirement, best first. Defaults to 3.")] int maxProjects = RecordQueries.DefaultProjectsPerRequirement) =>
         queries.MatchRequirements(requirements, Math.Max(1, maxProjects));
 
+    [McpServerTool(Name = "check_question", Title = "Check a question first", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Call this before answering a question about the person. Returns candidates: approved answers first, then declined topics whose keywords appear in the question. Keywords can match a word used in another sense (\"health\" in \"health checks\"), so check each candidate's faqQuestion or declinedTopic against what was asked. Use the first candidate that really fits: give its reply word for word. An approved answer stands even if it touches a declined topic. If none fits, or there are none, answer from the other tools, but still decline a listed topic the question is clearly about.")]
+    public QuestionCheck CheckQuestion(
+        [Description("The question as asked.")] string question) =>
+        queries.CheckQuestion(question);
+
     /// <summary>The answer when a lookup finds nothing.</summary>
     public sealed record NotOnRecord(string Query, EvidenceStatus Status, string Message);
 }

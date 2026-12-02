@@ -145,6 +145,97 @@ public class RecordQueriesTests
         Assert.Equal(["reports", "platform", "migration"], match.ProjectIds);
     }
 
+    [Fact]
+    public void CheckQuestion_returns_an_approved_answer_word_for_word()
+    {
+        var candidate = Assert.Single(_queries.CheckQuestion("Would Jordan RELOCATE for the right role?").Candidates);
+
+        Assert.Equal(QuestionCandidateKind.ApprovedAnswer, candidate.Kind);
+        Assert.Equal("Jordan prefers hybrid work in the Seattle area.", candidate.Reply);
+        Assert.Equal("relocate", candidate.MatchedKeyword);
+        Assert.Equal("Is Jordan open to relocating?", candidate.FaqQuestion);
+        Assert.Null(candidate.DeclinedTopic);
+    }
+
+    [Fact]
+    public void CheckQuestion_lists_approved_answers_before_declined_topics()
+    {
+        var candidates = _queries.CheckQuestion("Do Jordan's family commitments rule out evenings?").Candidates;
+
+        Assert.Equal(
+            [(QuestionCandidateKind.ApprovedAnswer, "family commitments"), (QuestionCandidateKind.DeclinedTopic, "family")],
+            candidates.Select(c => (c.Kind, c.MatchedKeyword)));
+        Assert.Equal("Personal life", candidates[1].DeclinedTopic);
+    }
+
+    [Fact]
+    public void CheckQuestion_puts_an_approved_answer_ahead_of_a_longer_declined_keyword()
+    {
+        var candidates = _queries.CheckQuestion("Would Jordan relocate for a higher hourly rate?").Candidates;
+
+        Assert.Equal(["relocate", "hourly rate"], candidates.Select(c => c.MatchedKeyword));
+        Assert.Equal(QuestionCandidateKind.ApprovedAnswer, candidates[0].Kind);
+    }
+
+    [Fact]
+    public void CheckQuestion_matches_an_faq_question_without_keywords()
+    {
+        var candidate = Assert.Single(_queries.CheckQuestion("does jordan want to move into management").Candidates);
+
+        Assert.Equal("Jordan prefers technical leadership.", candidate.Reply);
+        Assert.Equal("Does Jordan want to move into management?", candidate.FaqQuestion);
+        Assert.Equal("Does Jordan want to move into management", candidate.MatchedKeyword);
+    }
+
+    [Fact]
+    public void CheckQuestion_orders_each_kind_by_longest_keyword_then_file_order()
+    {
+        var longer = _queries.CheckQuestion("Would Jordan relocate given family commitments?").Candidates;
+        var tie = _queries.CheckQuestion("Would Jordan relocate to work evenings?").Candidates; // both keywords are 8 letters
+
+        Assert.Equal(["Can Jordan work evenings?", "Is Jordan open to relocating?"], longer.Select(c => c.FaqQuestion).Take(2));
+        Assert.Equal(["Is Jordan open to relocating?", "Can Jordan work evenings?"], tie.Select(c => c.FaqQuestion));
+    }
+
+    [Theory]
+    [InlineData("What salary is Jordan after?", "Compensation", "salary")]
+    [InlineData("What's Jordan's hourly rate?", "Compensation", "hourly rate")]
+    [InlineData("Does Jordan have children?", "Personal life", "children")]
+    public void CheckQuestion_returns_a_declined_topic_with_its_reply(string question, string topic, string keyword)
+    {
+        var candidate = Assert.Single(_queries.CheckQuestion(question).Candidates);
+
+        Assert.Equal(QuestionCandidateKind.DeclinedTopic, candidate.Kind);
+        Assert.Equal(topic, candidate.DeclinedTopic);
+        Assert.Equal(keyword, candidate.MatchedKeyword);
+        Assert.Null(candidate.FaqQuestion);
+    }
+
+    [Fact]
+    public void CheckQuestion_returns_a_keyword_used_in_another_sense_for_the_caller_to_reject()
+    {
+        var candidate = Assert.Single(_queries.CheckQuestion("How did the platform report its age of data?").Candidates);
+
+        Assert.Equal("Personal life", candidate.DeclinedTopic); // a candidate, not a verdict
+    }
+
+    [Theory]
+    [InlineData("What error rate did the tenant platform reach?")] // "rate" alone is not a keyword
+    [InlineData("Did Jordan build the payments API?")] // "pay" is not in "payments"
+    [InlineData("Which pages did Jordan design?")] // "age" is not in "pages"
+    [InlineData("Has Jordan used Azure SQL?")]
+    [InlineData("   ")]
+    public void CheckQuestion_returns_no_candidates_for_questions_the_record_answers(string question)
+    {
+        Assert.Empty(_queries.CheckQuestion(question).Candidates);
+    }
+
+    [Fact]
+    public void CheckQuestion_rejects_null()
+    {
+        Assert.Throws<ArgumentNullException>(() => _queries.CheckQuestion(null!));
+    }
+
     private static KnowledgeBase Knowledge() => new(
         new Profile(
             "Jordan Sample",
@@ -172,6 +263,19 @@ public class RecordQueriesTests
             new Skill("Microsoft Azure", "Cloud", ["azure"], ["migration", "platform"], "App Service and Azure SQL only."),
             new Skill("Kubernetes", "Platform", [], [], "No project on record."),
         ],
-        [],
-        new DisclosurePolicy(NarrativeVoice.ThirdPerson, "Not on record.", []));
+        [
+            new FaqEntry("Is Jordan open to relocating?", "Jordan prefers hybrid work in the Seattle area.\n", ["relocate", "relocation"]),
+            new FaqEntry(
+                "Can Jordan work evenings?",
+                "Jordan keeps a few hours of overlap with other time zones; family commitments keep most evenings free.",
+                ["evenings", "family commitments"]),
+            new FaqEntry("Does Jordan want to move into management?", "Jordan prefers technical leadership.", []),
+        ],
+        new DisclosurePolicy(
+            NarrativeVoice.ThirdPerson,
+            "Not on record.",
+            [
+                new DeclinedTopic("Compensation", ["salary", "pay", "hourly rate"], "Jordan is happy to discuss compensation directly."),
+                new DeclinedTopic("Personal life", ["family", "children", "age"], "The focus here is Jordan's work."),
+            ]));
 }
