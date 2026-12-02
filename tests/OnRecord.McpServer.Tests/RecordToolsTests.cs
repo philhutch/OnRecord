@@ -123,6 +123,7 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
         var faq = await CallAsync("check_question", new() { ["question"] = "Is Jordan willing to relocate?" });
         var declined = await CallAsync("check_question", new() { ["question"] = "What salary does Jordan expect?" });
         var record = await CallAsync("check_question", new() { ["question"] = "How did the order migration keep the error rate low?" });
+        var move = await CallAsync("check_question", new() { ["question"] = "How did Jordan move the order domain to Azure SQL?" });
 
         Assert.Equal("ApprovedAnswer", faq.GetProperty("outcome").GetString());
         Assert.StartsWith("Jordan prefers hybrid work", faq.GetProperty("reply").GetString());
@@ -131,6 +132,7 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
         Assert.Contains("jordan@example.com", declined.GetProperty("reply").GetString());
         Assert.Equal("NoMatch", record.GetProperty("outcome").GetString());
         Assert.False(record.TryGetProperty("reply", out _));
+        Assert.Equal("NoMatch", move.GetProperty("outcome").GetString());
     }
 
     [Fact]

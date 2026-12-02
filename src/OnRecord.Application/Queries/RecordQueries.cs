@@ -213,6 +213,10 @@ public sealed class RecordQueries
     {
         ArgumentNullException.ThrowIfNull(question);
         var text = question.Trim();
+        if (text.Length == 0)
+        {
+            return new QuestionCheck(text, QuestionCheckOutcome.NoMatch, null, null, null, null);
+        }
 
         var faq = BestMatch(_knowledge.Faq, entry => entry.Keywords.Append(entry.Question.Trim().TrimEnd('?', '.', '!')), text);
         if (faq is { } approved)

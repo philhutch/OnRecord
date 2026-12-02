@@ -174,6 +174,34 @@ public class RecordQueriesTests
 
         Assert.Equal(QuestionCheckOutcome.ApprovedAnswer, check.Outcome);
         Assert.Equal("Jordan prefers technical leadership.", check.Reply);
+        Assert.Equal("Does Jordan want to move into management?", check.FaqQuestion);
+        Assert.Equal("Does Jordan want to move into management", check.MatchedKeyword);
+    }
+
+    [Fact]
+    public void CheckQuestion_prefers_the_longest_keyword_across_entries_then_file_order()
+    {
+        var longer = _queries.CheckQuestion("Would Jordan relocate given family commitments?");
+        var tie = _queries.CheckQuestion("Would Jordan relocate to work evenings?"); // "relocate" and "evenings" are both 8 letters
+
+        Assert.Equal("Can Jordan work evenings?", longer.FaqQuestion);
+        Assert.Equal("family commitments", longer.MatchedKeyword);
+        Assert.Equal("Is Jordan open to relocating?", tie.FaqQuestion);
+    }
+
+    [Fact]
+    public void CheckQuestion_puts_an_faq_match_ahead_of_a_longer_declined_keyword()
+    {
+        var check = _queries.CheckQuestion("Would Jordan relocate for a higher hourly rate?");
+
+        Assert.Equal(QuestionCheckOutcome.ApprovedAnswer, check.Outcome);
+        Assert.Equal("relocate", check.MatchedKeyword);
+    }
+
+    [Fact]
+    public void CheckQuestion_rejects_null()
+    {
+        Assert.Throws<ArgumentNullException>(() => _queries.CheckQuestion(null!));
     }
 
     [Theory]
