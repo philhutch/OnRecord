@@ -1,6 +1,6 @@
 ## Related issue
 
-<!-- Link the issue, e.g. Closes #15 or Relates to #15 -->
+<!-- Link the issue, e.g. Closes #123 or Relates to #123 -->
 
 ## Summary
 
