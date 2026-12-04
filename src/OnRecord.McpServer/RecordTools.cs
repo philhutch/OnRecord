@@ -25,7 +25,7 @@ public sealed class RecordTools(RecordQueries queries, KnowledgeBase knowledge)
     {
         var project = queries.GetProject(idOrTitle);
         return project is null
-            ? new NotOnRecord(idOrTitle, EvidenceStatus.NotOnRecord, knowledge.Policy.UnknownAnswer)
+            ? new RecordToolbox.NotOnRecord(idOrTitle.Trim(), EvidenceStatus.NotOnRecord, knowledge.Policy.UnknownAnswer)
             : project;
     }
 
@@ -47,7 +47,4 @@ public sealed class RecordTools(RecordQueries queries, KnowledgeBase knowledge)
     public QuestionCheck CheckQuestion(
         [Description(RecordToolText.CheckQuestionQuestion)] string question) =>
         queries.CheckQuestion(question);
-
-    /// <summary>The answer when a lookup finds nothing.</summary>
-    public sealed record NotOnRecord(string Query, EvidenceStatus Status, string Message);
 }

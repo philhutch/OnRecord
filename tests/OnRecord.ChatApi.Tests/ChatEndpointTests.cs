@@ -100,13 +100,29 @@ public sealed class ChatEndpointTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => server.CreateClient());
     }
 
+    [Fact]
+    public void Refuses_to_start_with_an_unknown_effort_level()
+    {
+        using var server = new ExampleServer(replaceModel: false, settings: new() { ["Chat:Model:Model"] = "claude-opus-5-5", ["Chat:Model:Effort"] = "loww", ["Chat:Model:ApiKey"] = "unused" });
+
+        Assert.Throws<ArgumentException>(() => server.CreateClient());
+    }
+
+    [Fact]
+    public void Refuses_to_start_with_a_limit_out_of_range()
+    {
+        using var server = new ExampleServer(settings: new() { ["Chat:MaxToolRounds"] = "0" });
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => server.CreateClient());
+    }
+
     private static ChatModelReply Say(string text) =>
         new([new TextContent(text)], ChatStopReason.Finished, new ChatUsage(10, 5));
 
     private static ChatModelReply Call(string tool, object arguments) =>
         new([new ToolCallContent("c1", tool, JsonSerializer.SerializeToElement(arguments))], ChatStopReason.ToolCalls, new ChatUsage(10, 5));
 
-    private sealed class ExampleServer(bool replaceModel = true) : WebApplicationFactory<Program>
+    private sealed class ExampleServer(bool replaceModel = true, Dictionary<string, string>? settings = null) : WebApplicationFactory<Program>
     {
         private static readonly string Example = Path.Combine(AppContext.BaseDirectory, "examples", "jordan-sample");
 
@@ -117,6 +133,11 @@ public sealed class ChatEndpointTests : IDisposable
             builder.UseEnvironment("Production");
             builder.UseSetting("Knowledge:Path", Example);
             builder.UseSetting("Chat:Limits:QuestionsPerClientPerHour", "2");
+            foreach (var (key, value) in settings ?? [])
+            {
+                builder.UseSetting(key, value);
+            }
+
             if (replaceModel)
             {
                 builder.ConfigureTestServices(services => services.AddSingleton<IChatModel>(Model));

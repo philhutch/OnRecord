@@ -23,4 +23,26 @@ public sealed class ChatOptions
 
     /// <summary>The reply when a usage limit is reached.</summary>
     public string LimitReachedAnswer { get; set; } = "That's all the questions I can take for now. Please try again later.";
+
+    /// <summary>Throws when a setting is out of range, so a bad configuration stops the host at startup.</summary>
+    public void Validate()
+    {
+        static void AtLeast(int value, int minimum, string name)
+        {
+            if (value < minimum)
+            {
+                throw new ArgumentOutOfRangeException(name, value, $"Chat:{name} must be at least {minimum}.");
+            }
+        }
+
+        AtLeast(MaxQuestionLength, 1, nameof(MaxQuestionLength));
+        AtLeast(MaxToolRounds, 1, nameof(MaxToolRounds));
+        AtLeast(MaxTurnsPerConversation, 1, nameof(MaxTurnsPerConversation));
+        AtLeast(HistoryTurns, 0, nameof(HistoryTurns));
+        AtLeast(MaxSuggestions, 0, nameof(MaxSuggestions));
+        if (string.IsNullOrWhiteSpace(LimitReachedAnswer))
+        {
+            throw new ArgumentException("Chat:LimitReachedAnswer can't be blank.", nameof(LimitReachedAnswer));
+        }
+    }
 }

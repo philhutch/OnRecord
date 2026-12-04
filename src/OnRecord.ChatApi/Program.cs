@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json.Serialization;
 using Anthropic;
 using OnRecord.Application.Chat;
@@ -8,6 +9,7 @@ using OnRecord.ChatApi;
 using OnRecord.Domain.Knowledge;
 using OnRecord.Infrastructure.Chat;
 using OnRecord.Infrastructure.Knowledge;
+using Microsoft.AspNetCore.HttpOverrides;
 
 // A thin host: it loads one knowledge folder and answers visitors' questions with a language model that can only
 // call the RecordQueries lookups. Nothing here decides what is true.
@@ -59,6 +61,31 @@ builder.Services.AddSingleton<ClientKeys>();
 builder.Services.ConfigureHttpJsonOptions(json =>
     json.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
+// Behind a reverse proxy the connection comes from the proxy, so every visitor would share one rate limit.
+// Trust X-Forwarded-For only from the proxies listed here (addresses or CIDR ranges).
+var trustedProxies = chatSection.GetSection("TrustedProxies").Get<string[]>() ?? [];
+if (trustedProxies.Length > 0)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(forwarded =>
+    {
+        forwarded.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+        forwarded.ForwardLimit = 1;
+        forwarded.KnownProxies.Clear();
+        forwarded.KnownIPNetworks.Clear();
+        foreach (var proxy in trustedProxies)
+        {
+            if (proxy.Contains('/'))
+            {
+                forwarded.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(proxy));
+            }
+            else
+            {
+                forwarded.KnownProxies.Add(IPAddress.Parse(proxy));
+            }
+        }
+    });
+}
+
 var origins = chatSection.GetSection("AllowedOrigins").Get<string[]>() ?? [];
 if (origins.Length > 0)
 {
@@ -68,8 +95,13 @@ if (origins.Length > 0)
 
 var app = builder.Build();
 
-// Load the folder and check the model settings now, so a broken setup stops the server at startup.
+// Load the folder and check the model, limit and log settings now, so a broken setup stops the server at startup.
 _ = app.Services.GetRequiredService<AnswerVisitorQuestion>();
+
+if (trustedProxies.Length > 0)
+{
+    app.UseForwardedHeaders();
+}
 
 if (origins.Length > 0)
 {

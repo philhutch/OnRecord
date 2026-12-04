@@ -123,8 +123,27 @@ public class AnswerVisitorQuestionTests
 
         Assert.Equal(ChatOutcome.LimitReached, answer.Outcome);
         Assert.Equal(_options.LimitReachedAnswer, answer.Answer);
+        Assert.Null(answer.ConversationId); // never hand back an id that isn't in the log
         Assert.Empty(model.Requests);
         Assert.Empty(_log.Conversations);
+    }
+
+    [Fact]
+    public void Rejects_settings_out_of_range()
+    {
+        _options.MaxToolRounds = 0;
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => Chat(new ScriptedModel()));
+    }
+
+    [Fact]
+    public async Task Records_no_spend_when_the_first_model_call_fails()
+    {
+        var chat = Chat(new ScriptedModel()); // no replies: the first call throws
+
+        await Assert.ThrowsAnyAsync<Exception>(() => chat.AskAsync(Ask("Hi")));
+
+        Assert.Equal(0, _guard.RecordCalls);
     }
 
     [Fact]

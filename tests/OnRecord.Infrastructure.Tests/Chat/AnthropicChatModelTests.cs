@@ -32,6 +32,15 @@ public class AnthropicChatModelTests
         }
         """;
 
+    private const string MaxTokensReply = """
+        {
+          "id": "msg_3", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+          "content": [ { "type": "text", "text": "Jordan led" } ],
+          "stop_reason": "max_tokens", "stop_sequence": null,
+          "usage": { "input_tokens": 5, "output_tokens": 512 }
+        }
+        """;
+
     private static (AnthropicChatModel Model, StubHandler Handler) Create(string reply, string? effort = null)
     {
         var handler = new StubHandler(reply);
@@ -116,6 +125,28 @@ public class AnthropicChatModelTests
 
         Assert.Equal(ChatStopReason.Refused, reply.StopReason);
         Assert.Equal("", reply.Text);
+    }
+
+    [Fact]
+    public async Task Reports_an_answer_cut_off_by_the_output_limit()
+    {
+        var (model, _) = Create(MaxTokensReply);
+
+        var reply = await model.CompleteAsync(Request(ChatMessage.User("Hi")));
+
+        Assert.Equal(ChatStopReason.TooLong, reply.StopReason);
+        Assert.Equal("Jordan led", reply.Text);
+    }
+
+    [Theory]
+    [InlineData("loww", 2048)]
+    [InlineData("", 0)]
+    public void Rejects_bad_settings_when_it_is_created(string effort, int maxOutputTokens)
+    {
+        var client = new AnthropicClient { ApiKey = "test-key" };
+
+        Assert.Throws<ArgumentException>(() => new AnthropicChatModel(
+            client, new AnthropicChatModelOptions { Model = "claude-opus-5-5", Effort = effort, MaxOutputTokens = maxOutputTokens }));
     }
 
     [Fact]

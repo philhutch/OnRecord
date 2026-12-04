@@ -31,12 +31,15 @@ internal sealed class FakeGuard : IUsageGuard
 
     public ChatUsage Recorded { get; private set; } = ChatUsage.None;
 
+    public int RecordCalls { get; private set; }
+
     public Task<UsageDecision> CheckAsync(UsageRequest request, CancellationToken cancellationToken = default) =>
         Task.FromResult(Allow ? UsageDecision.Allow : UsageDecision.Deny("No."));
 
     public Task RecordAsync(UsageRequest request, ChatUsage usage, CancellationToken cancellationToken = default)
     {
         Recorded += usage;
+        RecordCalls++;
         return Task.CompletedTask;
     }
 }

@@ -36,6 +36,15 @@ public class InMemoryUsageGuardTests
         Assert.True((await guard.CheckAsync(From("b"))).Allowed);
     }
 
+    [Theory]
+    [InlineData(0, 1000)]
+    [InlineData(30, -1)]
+    public void Rejects_limits_out_of_range(int questionsPerHour, long dailyBudget)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new InMemoryUsageGuard(
+            new UsageLimits { QuestionsPerClientPerHour = questionsPerHour, DailyTokenBudget = dailyBudget }, _time));
+    }
+
     [Fact]
     public async Task A_zero_budget_means_no_daily_cap()
     {

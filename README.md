@@ -73,8 +73,14 @@ Settings (in `appsettings.json`, or environment variables such as `Chat__Limits_
 | `Chat:MaxToolRounds` | 5 | Most model calls per question. |
 | `Chat:MaxTurnsPerConversation` | 20 | Most questions in one conversation. |
 | `Chat:HistoryTurns` | 6 | Earlier turns sent to the model as context. |
+| `Chat:MaxSuggestions` | 3 | Most follow-up questions suggested with an answer (0 for none). |
 | `Chat:ExtraInstructions` | (none) | Your own style rules, added after the engine's rules. |
 | `Chat:AllowedOrigins` | (none) | Origins allowed to call `/chat` from a browser (CORS). |
+| `Chat:TrustedProxies` | (none) | Addresses or CIDR ranges of your reverse proxy. When set, the visitor's address is read from `X-Forwarded-For` sent by those proxies. |
+
+Behind a reverse proxy (an App Service front end, a gateway, a CDN), every request arrives from the proxy, so without `Chat:TrustedProxies` all visitors share one hourly limit. List only the proxy's own addresses: a header from anyone else is ignored. A CDN that sends the visitor's address in its own header instead needs a small change in the host.
+
+All settings are checked at startup: a missing model id, an unknown effort level or a limit below its minimum stops the server before it takes questions.
 
 The usage guard and conversation log are kept in memory, so they reset when the process restarts and don't work across several instances. A host that scales out, or wants the log to survive restarts, plugs in its own `IUsageGuard` and `IConversationLog`. The log holds no address or other visitor details: only the random id, the questions, the answers and the tool names.
 

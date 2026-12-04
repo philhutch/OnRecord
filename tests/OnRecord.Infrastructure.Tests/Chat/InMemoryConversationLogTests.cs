@@ -36,4 +36,18 @@ public class InMemoryConversationLogTests
         _time.Now = _time.Now.AddDays(2);
         Assert.Null(await log.GetAsync(id));
     }
+
+    [Fact]
+    public async Task An_expired_conversation_is_hidden_even_between_clean_ups()
+    {
+        var log = new InMemoryConversationLog(TimeSpan.FromMinutes(5), _time);
+        var id = ConversationId.New();
+        await log.AppendAsync(id, new ConversationTurn(_time.Now, "Q", "A", []));
+
+        _time.Now = _time.Now.AddSeconds(290);
+        Assert.NotNull(await log.GetAsync(id)); // a clean-up runs here; the chat hasn't expired yet
+
+        _time.Now = _time.Now.AddSeconds(20); // expired, and too soon for another clean-up
+        Assert.Null(await log.GetAsync(id));
+    }
 }

@@ -10,7 +10,10 @@ namespace OnRecord.Infrastructure.Chat;
 /// </summary>
 public sealed class InMemoryConversationLog : IConversationLog
 {
+    private static readonly TimeSpan PruneEvery = TimeSpan.FromMinutes(1);
+
     private readonly ConcurrentDictionary<ConversationId, Conversation> _conversations = new();
+    private long _lastPrunedTicks = DateTimeOffset.MinValue.UtcTicks;
     private readonly TimeSpan _retention;
     private readonly TimeProvider _time;
 
@@ -28,7 +31,10 @@ public sealed class InMemoryConversationLog : IConversationLog
     public Task<Conversation?> GetAsync(ConversationId id, CancellationToken cancellationToken = default)
     {
         Prune();
-        return Task.FromResult(_conversations.TryGetValue(id, out var conversation) ? conversation : null);
+        return Task.FromResult(
+            _conversations.TryGetValue(id, out var conversation) && !IsExpired(conversation, _time.GetUtcNow())
+                ? conversation
+                : null);
     }
 
     public Task AppendAsync(ConversationId id, ConversationTurn turn, CancellationToken cancellationToken = default)
@@ -42,12 +48,22 @@ public sealed class InMemoryConversationLog : IConversationLog
         return Task.CompletedTask;
     }
 
+    private bool IsExpired(Conversation conversation, DateTimeOffset now) => conversation.StartedAt < now - _retention;
+
+    /// <summary>Drops expired conversations, at most once a minute, so reads and writes stay cheap.</summary>
     private void Prune()
     {
-        var cutoff = _time.GetUtcNow() - _retention;
+        var now = _time.GetUtcNow();
+        var last = Interlocked.Read(ref _lastPrunedTicks);
+        if (now.UtcTicks - last < PruneEvery.Ticks
+            || Interlocked.CompareExchange(ref _lastPrunedTicks, now.UtcTicks, last) != last)
+        {
+            return;
+        }
+
         foreach (var (key, conversation) in _conversations)
         {
-            if (conversation.StartedAt < cutoff)
+            if (IsExpired(conversation, now))
             {
                 _conversations.TryRemove(key, out _);
             }

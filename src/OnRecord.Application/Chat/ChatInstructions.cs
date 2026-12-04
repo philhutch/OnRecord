@@ -9,7 +9,7 @@ public static class ChatInstructions
     /// <summary>Lines that start with this marker, at the end of an answer, are follow-up suggestions.</summary>
     public const string SuggestionMarker = ">>";
 
-    public static string For(KnowledgeBase knowledge, string? extraInstructions = null)
+    public static string For(KnowledgeBase knowledge, string? extraInstructions = null, int maxSuggestions = 3)
     {
         ArgumentNullException.ThrowIfNull(knowledge);
         var name = knowledge.Profile.Name;
@@ -39,7 +39,11 @@ public static class ChatInstructions
         }
 
         text.AppendLine("Write plain text without Markdown headings or tables.");
-        text.AppendLine($"After the answer, you may add up to three short questions the visitor could ask next, each on its own line starting with \"{SuggestionMarker} \". Suggest only questions the record can answer.");
+        if (maxSuggestions > 0)
+        {
+            var upTo = maxSuggestions == 1 ? "one short question" : $"up to {maxSuggestions} short questions";
+            text.AppendLine($"After the answer, you may add {upTo} the visitor could ask next, each on its own line starting with \"{SuggestionMarker} \". Suggest only questions the record can answer.");
+        }
 
         if (!string.IsNullOrWhiteSpace(extraInstructions))
         {

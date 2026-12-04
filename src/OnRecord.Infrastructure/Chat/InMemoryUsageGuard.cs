@@ -10,6 +10,7 @@ namespace OnRecord.Infrastructure.Chat;
 public sealed class InMemoryUsageGuard : IUsageGuard
 {
     private static readonly TimeSpan Window = TimeSpan.FromHours(1);
+    private static readonly TimeSpan PruneEvery = TimeSpan.FromMinutes(1);
 
     private readonly UsageLimits _limits;
     private readonly TimeProvider _time;
@@ -17,10 +18,21 @@ public sealed class InMemoryUsageGuard : IUsageGuard
     private readonly Dictionary<string, Queue<DateTimeOffset>> _questions = new(StringComparer.Ordinal);
     private DateOnly _day;
     private long _tokensToday;
+    private DateTimeOffset _lastPruned = DateTimeOffset.MinValue;
 
     public InMemoryUsageGuard(UsageLimits limits, TimeProvider? time = null)
     {
         _limits = limits ?? throw new ArgumentNullException(nameof(limits));
+        if (limits.QuestionsPerClientPerHour < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limits), "Chat:Limits:QuestionsPerClientPerHour must be at least 1.");
+        }
+
+        if (limits.DailyTokenBudget < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limits), "Chat:Limits:DailyTokenBudget can't be negative (0 means no cap).");
+        }
+
         _time = time ?? TimeProvider.System;
     }
 
@@ -82,11 +94,13 @@ public sealed class InMemoryUsageGuard : IUsageGuard
 
     private void PruneIdleClients(DateTimeOffset now)
     {
-        if (_questions.Count < 10_000)
+        // At most once a minute, and only once there are many clients, so a request never pays for a full scan.
+        if (_questions.Count < 10_000 || now - _lastPruned < PruneEvery)
         {
             return;
         }
 
+        _lastPruned = now;
         foreach (var key in _questions.Where(p => p.Value.Count == 0 || now - p.Value.Last() >= Window).Select(p => p.Key).ToList())
         {
             _questions.Remove(key);

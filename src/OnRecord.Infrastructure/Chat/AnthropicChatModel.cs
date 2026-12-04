@@ -15,6 +15,7 @@ public sealed class AnthropicChatModel : IChatModel
 
     private readonly AnthropicClient _client;
     private readonly AnthropicChatModelOptions _options;
+    private readonly Effort? _effort;
 
     public AnthropicChatModel(AnthropicClient client, AnthropicChatModelOptions options)
     {
@@ -24,6 +25,14 @@ public sealed class AnthropicChatModel : IChatModel
         {
             throw new ArgumentException("Set the model id.", nameof(options));
         }
+
+        if (options.MaxOutputTokens < 1)
+        {
+            throw new ArgumentException("MaxOutputTokens must be at least 1.", nameof(options));
+        }
+
+        // Parsed now, so a mistyped setting stops the host at startup rather than failing every question.
+        _effort = string.IsNullOrWhiteSpace(options.Effort) ? null : ParseEffort(options.Effort);
     }
 
     public async Task<ChatModelReply> CompleteAsync(ChatRequest request, CancellationToken cancellationToken = default)
@@ -46,9 +55,9 @@ public sealed class AnthropicChatModel : IChatModel
             CacheControl = new CacheControlEphemeral(),
         };
 
-        if (!string.IsNullOrWhiteSpace(_options.Effort))
+        if (_effort is { } effort)
         {
-            parameters = parameters with { OutputConfig = new OutputConfig { Effort = ParseEffort(_options.Effort) } };
+            parameters = parameters with { OutputConfig = new OutputConfig { Effort = effort } };
         }
 
         return parameters;

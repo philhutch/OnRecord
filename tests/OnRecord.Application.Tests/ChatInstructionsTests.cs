@@ -16,6 +16,16 @@ public class ChatInstructionsTests
     }
 
     [Fact]
+    public void Asks_for_as_many_follow_ups_as_the_settings_allow()
+    {
+        var knowledge = RecordQueriesTests.Knowledge();
+
+        Assert.Contains("up to 2 short questions", ChatInstructions.For(knowledge, maxSuggestions: 2));
+        Assert.Contains("one short question", ChatInstructions.For(knowledge, maxSuggestions: 1));
+        Assert.DoesNotContain(ChatInstructions.SuggestionMarker, ChatInstructions.For(knowledge, maxSuggestions: 0));
+    }
+
+    [Fact]
     public void Splits_marked_follow_ups_from_the_answer()
     {
         var (answer, suggestions) = ChatInstructions.SplitSuggestions(

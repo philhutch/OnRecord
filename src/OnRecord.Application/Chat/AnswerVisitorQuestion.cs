@@ -58,8 +58,9 @@ public sealed class AnswerVisitorQuestion
         _log = log ?? throw new ArgumentNullException(nameof(log));
         ArgumentNullException.ThrowIfNull(knowledge);
         _options = options ?? throw new ArgumentNullException(nameof(options));
+        options.Validate();
         _time = time ?? TimeProvider.System;
-        _instructions = ChatInstructions.For(knowledge, options.ExtraInstructions);
+        _instructions = ChatInstructions.For(knowledge, options.ExtraInstructions, options.MaxSuggestions);
         _unknownAnswer = knowledge.Policy.UnknownAnswer;
     }
 
@@ -93,7 +94,8 @@ public sealed class AnswerVisitorQuestion
         var decision = await _usageGuard.CheckAsync(usageRequest, cancellationToken).ConfigureAwait(false);
         if (!decision.Allowed)
         {
-            return new ChatAnswer(ChatOutcome.LimitReached, id, _options.LimitReachedAnswer, []);
+            // Hand back only an id that is already in the log.
+            return new ChatAnswer(ChatOutcome.LimitReached, conversation?.Id, _options.LimitReachedAnswer, []);
         }
 
         var messages = new List<ChatMessage>();
@@ -115,7 +117,10 @@ public sealed class AnswerVisitorQuestion
         finally
         {
             // Spend counts even when the model call fails part-way.
-            await _usageGuard.RecordAsync(usageRequest, usage, CancellationToken.None).ConfigureAwait(false);
+            if (usage.Total > 0)
+            {
+                await _usageGuard.RecordAsync(usageRequest, usage, CancellationToken.None).ConfigureAwait(false);
+            }
         }
 
         var (answer, suggestions) = ChatInstructions.SplitSuggestions(reply, _options.MaxSuggestions);
