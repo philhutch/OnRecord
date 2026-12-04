@@ -1,0 +1,140 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using OnRecord.Application.Chat;
+using OnRecord.Application.Queries;
+using OnRecord.Domain.Knowledge;
+
+namespace OnRecord.Application.Tools;
+
+/// <summary>
+/// The lookups in <see cref="RecordQueries"/> as tools a chat model can call. Every tool is read-only and
+/// deterministic: the model chooses which to call, but the answers come only from the record.
+/// </summary>
+public sealed class RecordToolbox
+{
+    /// <summary>The most requirements one match_requirements call may take.</summary>
+    public const int MaxRequirements = 20;
+
+    private readonly RecordQueries _queries;
+    private readonly KnowledgeBase _knowledge;
+
+    public RecordToolbox(RecordQueries queries, KnowledgeBase knowledge)
+    {
+        _queries = queries ?? throw new ArgumentNullException(nameof(queries));
+        _knowledge = knowledge ?? throw new ArgumentNullException(nameof(knowledge));
+    }
+
+    public IReadOnlyList<ChatTool> Tools { get; } =
+    [
+        Tool(RecordToolText.CheckQuestion, RecordToolText.CheckQuestionDescription,
+            ("question", StringSchema(RecordToolText.CheckQuestionQuestion), true)),
+        Tool(RecordToolText.GetProfile, RecordToolText.GetProfileDescription),
+        Tool(RecordToolText.ListExperience, RecordToolText.ListExperienceDescription),
+        Tool(RecordToolText.GetProject, RecordToolText.GetProjectDescription,
+            ("idOrTitle", StringSchema(RecordToolText.GetProjectIdOrTitle), true)),
+        Tool(RecordToolText.FindEvidence, RecordToolText.FindEvidenceDescription,
+            ("skill", StringSchema(RecordToolText.FindEvidenceSkill), true)),
+        Tool(RecordToolText.MatchRequirements, RecordToolText.MatchRequirementsDescription,
+            ("requirements", new JsonObject
+            {
+                ["type"] = "array",
+                ["items"] = new JsonObject { ["type"] = "string" },
+                ["maxItems"] = MaxRequirements,
+                ["description"] = RecordToolText.MatchRequirementsRequirements,
+            }, true),
+            ("maxProjects", new JsonObject
+            {
+                ["type"] = "integer",
+                ["minimum"] = 1,
+                ["description"] = RecordToolText.MatchRequirementsMaxProjects,
+            }, false)),
+    ];
+
+    /// <summary>Runs one tool call. Bad input comes back as an error result for the model, never as an exception.</summary>
+    public ToolResultContent Run(ToolCallContent call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        try
+        {
+            object result = call.Name switch
+            {
+                RecordToolText.GetProfile => _queries.GetProfile(),
+                RecordToolText.ListExperience => _queries.ListExperience(),
+                RecordToolText.GetProject => GetProject(RequiredString(call.Arguments, "idOrTitle")),
+                RecordToolText.FindEvidence => _queries.FindEvidence(RequiredString(call.Arguments, "skill")),
+                RecordToolText.MatchRequirements => MatchRequirements(call.Arguments),
+                RecordToolText.CheckQuestion => _queries.CheckQuestion(RequiredString(call.Arguments, "question")),
+                _ => throw new ToolInputException($"There is no tool named '{call.Name}'."),
+            };
+            return new ToolResultContent(call.Id, JsonSerializer.Serialize(result, RecordJson.Options));
+        }
+        catch (ToolInputException ex)
+        {
+            return new ToolResultContent(call.Id, JsonSerializer.Serialize(new { error = ex.Message }, RecordJson.Options), IsError: true);
+        }
+    }
+
+    private object GetProject(string idOrTitle) =>
+        (object?)_queries.GetProject(idOrTitle)
+        ?? new NotOnRecord(idOrTitle.Trim(), EvidenceStatus.NotOnRecord, _knowledge.Policy.UnknownAnswer);
+
+    private RequirementsMatch MatchRequirements(JsonElement arguments)
+    {
+        if (!TryGetProperty(arguments, "requirements", out var list) || list.ValueKind != JsonValueKind.Array)
+        {
+            throw new ToolInputException("'requirements' must be a list of strings.");
+        }
+
+        var requirements = list.EnumerateArray()
+            .Select(e => e.ValueKind == JsonValueKind.String ? e.GetString()! : throw new ToolInputException("Each requirement must be a string."))
+            .ToArray();
+        if (requirements.Length > MaxRequirements)
+        {
+            throw new ToolInputException($"Send at most {MaxRequirements} requirements per call.");
+        }
+
+        var maxProjects = RecordQueries.DefaultProjectsPerRequirement;
+        if (TryGetProperty(arguments, "maxProjects", out var max) && max.ValueKind == JsonValueKind.Number && max.TryGetInt32(out var value))
+        {
+            maxProjects = Math.Max(1, value);
+        }
+
+        return _queries.MatchRequirements(requirements, maxProjects);
+    }
+
+    private static string RequiredString(JsonElement arguments, string name) =>
+        TryGetProperty(arguments, name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()!
+            : throw new ToolInputException($"'{name}' is required and must be a string.");
+
+    private static bool TryGetProperty(JsonElement arguments, string name, out JsonElement value)
+    {
+        value = default;
+        return arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty(name, out value);
+    }
+
+    private static JsonObject StringSchema(string description) => new() { ["type"] = "string", ["description"] = description };
+
+    private static ChatTool Tool(string name, string description, params (string Name, JsonObject Schema, bool Required)[] parameters)
+    {
+        var properties = new JsonObject();
+        foreach (var p in parameters)
+        {
+            properties[p.Name] = p.Schema;
+        }
+
+        var schema = new JsonObject
+        {
+            ["type"] = "object",
+            ["properties"] = properties,
+            ["required"] = new JsonArray(parameters.Where(p => p.Required).Select(p => (JsonNode)p.Name).ToArray()),
+            ["additionalProperties"] = false,
+        };
+        return new ChatTool(name, description, JsonSerializer.SerializeToElement(schema));
+    }
+
+    /// <summary>The answer when a lookup finds nothing.</summary>
+    public sealed record NotOnRecord(string Query, EvidenceStatus Status, string Message);
+
+    private sealed class ToolInputException(string message) : Exception(message);
+}

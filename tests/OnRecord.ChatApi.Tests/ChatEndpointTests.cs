@@ -1,0 +1,148 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using OnRecord.Application.Chat;
+using OnRecord.Application.Ports;
+
+namespace OnRecord.ChatApi.Tests;
+
+/// <summary>Posts to /chat on the real host, with the example person and a scripted model in place of Claude.</summary>
+public sealed class ChatEndpointTests : IDisposable
+{
+    private readonly ExampleServer _server = new();
+
+    public void Dispose() => _server.Dispose();
+
+    [Fact]
+    public async Task Answers_from_the_record_and_returns_a_conversation_id()
+    {
+        _server.Model.Enqueue(Call("find_evidence", new { skill = "Azure SQL" }));
+        _server.Model.Enqueue(Say("Yes, in the order platform migration.\n>> What did the migration involve?"));
+
+        var response = await _server.CreateClient().PostAsJsonAsync("/chat", new { message = "Has Jordan used Azure SQL?" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Yes, in the order platform migration.", body.GetProperty("answer").GetString());
+        Assert.Equal("What did the migration involve?", body.GetProperty("suggestions")[0].GetString());
+        Assert.Equal("Answered", body.GetProperty("outcome").GetString());
+        Assert.True(ConversationId.TryParse(body.GetProperty("conversationId").GetString(), out _));
+
+        // The tool ran against the example person's record.
+        var toolResult = _server.Model.Requests[1].Messages[^1].Content.OfType<ToolResultContent>().Single();
+        Assert.Contains("migration", toolResult.Result);
+    }
+
+    [Fact]
+    public async Task Keeps_the_conversation_when_the_id_is_sent_back()
+    {
+        _server.Model.Enqueue(Say("Jordan is a Senior Developer at Contoso."));
+        _server.Model.Enqueue(Say("Jordan was a Developer at Fabrikam."));
+        var http = _server.CreateClient();
+
+        var first = await (await http.PostAsJsonAsync("/chat", new { message = "Where does Jordan work?" })).Content.ReadFromJsonAsync<JsonElement>();
+        var id = first.GetProperty("conversationId").GetString();
+        var second = await (await http.PostAsJsonAsync("/chat", new { message = "And before?", conversationId = id })).Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.Equal(id, second.GetProperty("conversationId").GetString());
+        Assert.Equal(3, _server.Model.Requests[1].Messages.Count);
+    }
+
+    [Fact]
+    public async Task A_blank_question_is_a_bad_request()
+    {
+        var response = await _server.CreateClient().PostAsJsonAsync("/chat", new { message = "  " });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(_server.Model.Requests);
+    }
+
+    [Fact]
+    public async Task Too_many_questions_get_429()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            _server.Model.Enqueue(Say("Hello."));
+        }
+
+        var http = _server.CreateClient();
+        await http.PostAsJsonAsync("/chat", new { message = "One" });
+        await http.PostAsJsonAsync("/chat", new { message = "Two" });
+        var third = await http.PostAsJsonAsync("/chat", new { message = "Three" });
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
+        var body = await third.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("LimitReached", body.GetProperty("outcome").GetString());
+    }
+
+    [Fact]
+    public async Task A_failing_model_gets_503_with_a_polite_answer()
+    {
+        _server.Model.Fail = true;
+
+        var response = await _server.CreateClient().PostAsJsonAsync("/chat", new { message = "Hi" });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(ChatEndpoint.UnavailableAnswer, body.GetProperty("answer").GetString());
+        Assert.Equal("Unavailable", body.GetProperty("outcome").GetString());
+    }
+
+    [Fact]
+    public void Refuses_to_start_without_a_model_id()
+    {
+        using var server = new ExampleServer(replaceModel: false);
+
+        Assert.Throws<InvalidOperationException>(() => server.CreateClient());
+    }
+
+    private static ChatModelReply Say(string text) =>
+        new([new TextContent(text)], ChatStopReason.Finished, new ChatUsage(10, 5));
+
+    private static ChatModelReply Call(string tool, object arguments) =>
+        new([new ToolCallContent("c1", tool, JsonSerializer.SerializeToElement(arguments))], ChatStopReason.ToolCalls, new ChatUsage(10, 5));
+
+    private sealed class ExampleServer(bool replaceModel = true) : WebApplicationFactory<Program>
+    {
+        private static readonly string Example = Path.Combine(AppContext.BaseDirectory, "examples", "jordan-sample");
+
+        public ScriptedModel Model { get; } = new();
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseEnvironment("Production");
+            builder.UseSetting("Knowledge:Path", Example);
+            builder.UseSetting("Chat:Limits:QuestionsPerClientPerHour", "2");
+            if (replaceModel)
+            {
+                builder.ConfigureTestServices(services => services.AddSingleton<IChatModel>(Model));
+            }
+        }
+    }
+
+    private sealed class ScriptedModel : IChatModel
+    {
+        private readonly Queue<ChatModelReply> _replies = new();
+
+        public List<ChatRequest> Requests { get; } = [];
+
+        public bool Fail { get; set; }
+
+        public void Enqueue(ChatModelReply reply) => _replies.Enqueue(reply);
+
+        public Task<ChatModelReply> CompleteAsync(ChatRequest request, CancellationToken cancellationToken = default)
+        {
+            if (Fail)
+            {
+                throw new HttpRequestException("The model is down.");
+            }
+
+            Requests.Add(request with { Messages = [.. request.Messages] });
+            return Task.FromResult(_replies.Dequeue());
+        }
+    }
+}

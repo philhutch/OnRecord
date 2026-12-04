@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\OnRecord.Application\OnRecord.Application.csproj" />
+    <PackageReference Include="Anthropic" />
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 </Project>

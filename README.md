@@ -8,15 +8,17 @@ An engine for a personal career site that answers questions about you: a chatbot
 
 ```
 knowledge folder ──► FileKnowledgeStore ──► RecordQueries ──► MCP server tools
- (yaml + markdown)     (Infrastructure)      (Application)  └► chatbot tools
+ (yaml + markdown)     (Infrastructure)      (Application)  └► RecordToolbox ──► AnswerVisitorQuestion ──► chat API
+                                                                                 (IChatModel, IUsageGuard, IConversationLog)
 ```
 
 | Project | Role |
 | --- | --- |
 | `OnRecord.Domain` | The knowledge model (profile, roles, projects, skills, FAQ, disclosure policy) and its validation. No dependencies. |
-| `OnRecord.Application` | Ports such as `IKnowledgeStore`, and `RecordQueries`: deterministic lookups that back every tool. |
-| `OnRecord.Infrastructure` | Adapters. `FileKnowledgeStore` reads and validates a knowledge folder. |
+| `OnRecord.Application` | Ports (`IKnowledgeStore`, `IChatModel`, `IUsageGuard`, `IConversationLog`), `RecordQueries`: deterministic lookups that back every tool, `RecordToolbox`: the lookups as model tools, and `AnswerVisitorQuestion`: the chatbot's tool loop. |
+| `OnRecord.Infrastructure` | Adapters. `FileKnowledgeStore` reads and validates a knowledge folder. `AnthropicChatModel` calls Claude through the official Anthropic SDK. `InMemoryUsageGuard` and `InMemoryConversationLog` keep limits and the anonymous log in memory. |
 | `OnRecord.McpServer` | Host. Serves the lookups as MCP tools over Streamable HTTP at `/mcp`. |
+| `OnRecord.ChatApi` | Host. Answers visitors' questions at `POST /chat`. |
 
 `RecordQueries` provides `GetProfile`, `ListExperience`, `GetProject`, `FindEvidence(skill)`, `MatchRequirements(requirements)` and `CheckQuestion(question)`. `MatchRequirements` pairs each job requirement with the best projects that show it (three by default), lists each project once for all the requirements, and reports "not on record" instead of guessing. `CheckQuestion` runs before the bot answers: it returns the approved FAQ answers and declined topics whose keywords appear in the question as whole words and phrases, approved answers first. They are candidates: the bot confirms one fits what was asked before giving its reply word for word. `GetProject` matches title words in any order, so "order migration" finds "Live migration of the order platform to Azure SQL".
 
@@ -35,6 +37,46 @@ It listens on `http://localhost:5080/mcp`. Try it with the MCP Inspector (`npx @
 ```
 Knowledge__Path=/path/to/knowledge dotnet run --project src/OnRecord.McpServer --no-launch-profile
 ```
+
+## Chat API
+
+The chat API answers a website visitor's questions. A language model words each answer, but it can only call the same six lookups the MCP server offers, and its instructions (built from the folder's policy) tell it to answer only from them, to call `check_question` first, and to say plainly when something isn't on record. Tool names and descriptions are shared with the MCP server (`RecordToolText`), so a model sees the same wording through either host.
+
+For each question, `AnswerVisitorQuestion`:
+
+1. rejects a blank or over-long question, and stops when the conversation or the usage guard has reached a limit;
+2. sends the instructions, the last few turns and the question to the model with the lookup tools;
+3. runs every tool call against `RecordQueries` and sends all the results back in one message, up to `MaxToolRounds` model calls (after that, or if the provider declines, the bot gives the policy's "not on record" reply);
+4. splits follow-up suggestions (lines starting `>>`) from the answer, and logs the question, answer and tool names under a random conversation id.
+
+`POST /chat` takes `{ "message": "...", "conversationId": "..." }` (leave the id out for the first question) and returns `{ "conversationId", "answer", "suggestions", "outcome" }`. The status is 200 when answered, 400 for a blank or too-long question, 429 when a limit is reached and 503 when the model can't be reached.
+
+Run it against the example person (it needs a Claude API key: `ant auth login`, or set `ANTHROPIC_API_KEY`):
+
+```
+Chat__Model__Model=claude-opus-5-5 dotnet run --project src/OnRecord.ChatApi
+curl -s localhost:5081/chat -H 'Content-Type: application/json' -d '{"message":"Has Jordan worked with Azure SQL?"}'
+```
+
+Settings (in `appsettings.json`, or environment variables such as `Chat__Limits__DailyTokenBudget`):
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `Chat:Model:Model` | (required) | The Claude model id. Pick one that fits your budget. |
+| `Chat:Model:ApiKey` | `ANTHROPIC_API_KEY` | API key, if not taken from the environment. Keep it in a secret store, never in the repository. |
+| `Chat:Model:MaxOutputTokens` | 2048 | Most tokens in one model reply. |
+| `Chat:Model:Effort` | model default | Optional effort level: `low`, `medium`, `high`, `xhigh` or `max`. `low` usually suits short chat answers. |
+| `Chat:Limits:QuestionsPerClientPerHour` | 30 | Per-visitor limit. Visitors are told apart by a salted hash of their address that changes on every restart. |
+| `Chat:Limits:DailyTokenBudget` | 1,000,000 | Site-wide model tokens per UTC day (0 for no cap). A hard cap on spend. |
+| `Chat:Log:RetentionDays` | 90 | How long conversations are kept. |
+| `Chat:MaxQuestionLength` | 1000 | Longest question, in characters. |
+| `Chat:MaxToolRounds` | 5 | Most model calls per question. |
+| `Chat:MaxTurnsPerConversation` | 20 | Most questions in one conversation. |
+| `Chat:HistoryTurns` | 6 | Earlier turns sent to the model as context. |
+| `Chat:ExtraInstructions` | (none) | Your own style rules, added after the engine's rules. |
+| `Chat:AllowedOrigins` | (none) | Origins allowed to call `/chat` from a browser (CORS). |
+
+The usage guard and conversation log are kept in memory, so they reset when the process restarts and don't work across several instances. A host that scales out, or wants the log to survive restarts, plugs in its own `IUsageGuard` and `IConversationLog`. The log holds no address or other visitor details: only the random id, the questions, the answers and the tool names.
 
 ## Your own knowledge
 

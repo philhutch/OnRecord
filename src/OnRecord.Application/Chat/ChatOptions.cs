@@ -1,0 +1,26 @@
+namespace OnRecord.Application.Chat;
+
+/// <summary>Limits and wording for <see cref="AnswerVisitorQuestion"/>. Owners set these in their host settings.</summary>
+public sealed class ChatOptions
+{
+    /// <summary>Longest question accepted, in characters.</summary>
+    public int MaxQuestionLength { get; set; } = 1000;
+
+    /// <summary>Most model calls for one question. If the model still wants tools after that, the bot says the answer is not on record.</summary>
+    public int MaxToolRounds { get; set; } = 5;
+
+    /// <summary>Most questions in one conversation.</summary>
+    public int MaxTurnsPerConversation { get; set; } = 20;
+
+    /// <summary>How many earlier questions and answers are sent back to the model as context.</summary>
+    public int HistoryTurns { get; set; } = 6;
+
+    /// <summary>Most follow-up suggestions returned with an answer.</summary>
+    public int MaxSuggestions { get; set; } = 3;
+
+    /// <summary>The owner's own style rules, added after the engine's rules (for example, how long answers should be).</summary>
+    public string? ExtraInstructions { get; set; }
+
+    /// <summary>The reply when a usage limit is reached.</summary>
+    public string LimitReachedAnswer { get; set; } = "That's all the questions I can take for now. Please try again later.";
+}

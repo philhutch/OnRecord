@@ -1,0 +1,85 @@
+using System.Text.Json.Serialization;
+using Anthropic;
+using OnRecord.Application.Chat;
+using OnRecord.Application.Ports;
+using OnRecord.Application.Queries;
+using OnRecord.Application.Tools;
+using OnRecord.ChatApi;
+using OnRecord.Domain.Knowledge;
+using OnRecord.Infrastructure.Chat;
+using OnRecord.Infrastructure.Knowledge;
+
+// A thin host: it loads one knowledge folder and answers visitors' questions with a language model that can only
+// call the RecordQueries lookups. Nothing here decides what is true.
+var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = 64 * 1024);
+
+builder.Services.AddSingleton<IKnowledgeStore>(services =>
+{
+    var configured = services.GetRequiredService<IConfiguration>()["Knowledge:Path"];
+    if (string.IsNullOrWhiteSpace(configured))
+    {
+        throw new InvalidOperationException("Set Knowledge:Path (or the Knowledge__Path environment variable) to a knowledge folder.");
+    }
+
+    var root = services.GetRequiredService<IHostEnvironment>().ContentRootPath;
+    return new FileKnowledgeStore(Path.GetFullPath(configured, root));
+});
+builder.Services.AddSingleton<KnowledgeBase>(services =>
+    services.GetRequiredService<IKnowledgeStore>().LoadAsync().GetAwaiter().GetResult());
+builder.Services.AddSingleton(services => new RecordQueries(services.GetRequiredService<KnowledgeBase>()));
+builder.Services.AddSingleton<RecordToolbox>();
+
+var chatSection = builder.Configuration.GetSection("Chat");
+var chatOptions = chatSection.Get<ChatOptions>() ?? new ChatOptions();
+var limits = chatSection.GetSection("Limits").Get<UsageLimits>() ?? new UsageLimits();
+var modelOptions = chatSection.GetSection("Model").Get<AnthropicChatModelOptions>() ?? new AnthropicChatModelOptions();
+var retentionDays = chatSection.GetValue("Log:RetentionDays", 90);
+
+builder.Services.AddSingleton(chatOptions);
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IUsageGuard>(services => new InMemoryUsageGuard(limits, services.GetRequiredService<TimeProvider>()));
+builder.Services.AddSingleton<IConversationLog>(services =>
+    new InMemoryConversationLog(TimeSpan.FromDays(retentionDays), services.GetRequiredService<TimeProvider>()));
+builder.Services.AddSingleton<IChatModel>(services =>
+{
+    if (string.IsNullOrWhiteSpace(modelOptions.Model))
+    {
+        throw new InvalidOperationException("Set Chat:Model:Model (or Chat__Model__Model) to a Claude model id, such as claude-opus-5-5.");
+    }
+
+    // The key comes from Chat:Model:ApiKey when set; otherwise the SDK reads ANTHROPIC_API_KEY.
+    var apiKey = services.GetRequiredService<IConfiguration>()["Chat:Model:ApiKey"];
+    var client = string.IsNullOrWhiteSpace(apiKey) ? new AnthropicClient() : new AnthropicClient { ApiKey = apiKey };
+    return new AnthropicChatModel(client, modelOptions);
+});
+builder.Services.AddSingleton<AnswerVisitorQuestion>();
+builder.Services.AddSingleton<ClientKeys>();
+
+builder.Services.ConfigureHttpJsonOptions(json =>
+    json.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+
+var origins = chatSection.GetSection("AllowedOrigins").Get<string[]>() ?? [];
+if (origins.Length > 0)
+{
+    builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy =>
+        policy.WithOrigins(origins).WithMethods("POST").WithHeaders("Content-Type")));
+}
+
+var app = builder.Build();
+
+// Load the folder and check the model settings now, so a broken setup stops the server at startup.
+_ = app.Services.GetRequiredService<AnswerVisitorQuestion>();
+
+if (origins.Length > 0)
+{
+    app.UseCors();
+}
+
+app.MapGet("/", () => "OnRecord chat API. POST a question to /chat.");
+app.MapPost("/chat", ChatEndpoint.HandleAsync);
+
+app.Run();
+
+/// <summary>Visible to the tests' WebApplicationFactory.</summary>
+public partial class Program;

@@ -1,0 +1,45 @@
+namespace OnRecord.Application.Tools;
+
+/// <summary>
+/// Names and descriptions of the lookup tools, shared by every host (the MCP server and the chat API), so a model
+/// sees the same wording wherever it calls them.
+/// </summary>
+public static class RecordToolText
+{
+    public const string GetProfile = "get_profile";
+    public const string ListExperience = "list_experience";
+    public const string GetProject = "get_project";
+    public const string FindEvidence = "find_evidence";
+    public const string MatchRequirements = "match_requirements";
+    public const string CheckQuestion = "check_question";
+
+    public const string GetProfileDescription =
+        "The person's profile: headline, location, summary, the roles they want, work setup, availability, contact email, links, and when the record was last updated.";
+
+    public const string ListExperienceDescription =
+        "Every role, newest first, with its period and summary, and the projects done in it (id, title, period, one-line summary).";
+
+    public const string GetProjectDescription =
+        "The full story of one project: what it was, how it was done, its dates and the skills it shows. Returns status NotOnRecord when no project matches.";
+
+    public const string GetProjectIdOrTitle =
+        "A project id from another tool's answer, or words from the project's title in any order.";
+
+    public const string FindEvidenceDescription =
+        "Looks up one skill by name or alias. Status is Evidenced (with every project that shows it, best first), ListedWithoutEvidence (listed, but no project shows it) or NotOnRecord. Read the skill's note for caveats.";
+
+    public const string FindEvidenceSkill = "One skill or technology, such as \"EF Core\" or \"OAuth\".";
+
+    public const string MatchRequirementsDescription =
+        "Pairs each job requirement with the evidence on record: a status, the skills it matched (each skill's name and note, and matchedTerm when an alias matched rather than the skill's name; compare the name or matchedTerm with the requirement, since either can be only part of it) and the ids of the best projects that show them. Each project's details are listed once, under projects. moreProjects counts the projects left out; call find_evidence on a skill to see them all. A requirement with no match comes back NotOnRecord; report that plainly rather than guessing.";
+
+    public const string MatchRequirementsRequirements =
+        "Job requirements, one technology or ability each. Split \"C# and Azure\" into two requirements.";
+
+    public const string MatchRequirementsMaxProjects = "The most projects to cite per requirement, best first. Defaults to 3.";
+
+    public const string CheckQuestionDescription =
+        "Call this before answering a question about the person. Returns candidates: approved answers first, then declined topics whose keywords appear in the question. Keywords can match a word used in another sense (\"health\" in \"health checks\"), so check each candidate's faqQuestion or declinedTopic against what was asked. Use the first candidate that really fits: give its reply word for word. An approved answer stands even if it touches a declined topic. If none fits, or there are none, answer from the other tools, but still decline a listed topic the question is clearly about.";
+
+    public const string CheckQuestionQuestion = "The question as asked.";
+}
