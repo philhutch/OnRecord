@@ -23,7 +23,7 @@ public class AnswerVisitorQuestionTests
     public async Task Runs_the_lookup_tools_and_answers_from_their_results()
     {
         var model = new ScriptedModel(
-            ScriptedModel.Call("c1", "find_evidence", new { skill = "Azure SQL" }),
+            ScriptedModel.CheckAnd("Has Jordan worked with Azure SQL?", "find_evidence", new { skill = "Azure SQL" }),
             ScriptedModel.Say("Yes. Jordan used Azure SQL in the order platform migration at Contoso.\n>> What did the migration involve?\n>> Has Jordan used Kubernetes?"));
 
         var answer = await Chat(model).AskAsync(Ask("Has Jordan worked with Azure SQL?"));
@@ -35,8 +35,7 @@ public class AnswerVisitorQuestionTests
         // The second request carries the tool call and its result, read from the record.
         var second = model.Requests[1].Messages;
         Assert.Equal(3, second.Count);
-        var result = Assert.IsType<ToolResultContent>(Assert.Single(second[2].Content));
-        Assert.Equal("c1", result.CallId);
+        var result = second[2].Content.OfType<ToolResultContent>().Single(r => r.CallId == "lookup");
         Assert.False(result.IsError);
         using var json = JsonDocument.Parse(result.Result);
         Assert.Equal("Evidenced", json.RootElement.GetProperty("status").GetString());
@@ -61,8 +60,9 @@ public class AnswerVisitorQuestionTests
     public async Task Logs_each_turn_and_sends_earlier_turns_as_context()
     {
         var model = new ScriptedModel(
-            ScriptedModel.Call("c1", "list_experience", new { }),
+            ScriptedModel.CheckAnd("Where does Jordan work?", "list_experience", new { }),
             ScriptedModel.Say("Jordan is a Senior Developer at Contoso."),
+            ScriptedModel.CheckAnd("And before that?", "list_experience", new { }),
             ScriptedModel.Say("Before that, Jordan was a Developer at Fabrikam."));
         var chat = Chat(model);
 
@@ -72,7 +72,7 @@ public class AnswerVisitorQuestionTests
         Assert.Equal(first.ConversationId, second.ConversationId);
         var conversation = _log.Conversations[first.ConversationId!.Value];
         Assert.Equal(["Where does Jordan work?", "And before that?"], conversation.Turns.Select(t => t.Question));
-        Assert.Equal(["list_experience"], conversation.Turns[0].ToolsCalled);
+        Assert.Equal(["check_question", "list_experience"], conversation.Turns[0].ToolsCalled);
 
         var context = model.Requests[2].Messages;
         Assert.Equal(["Where does Jordan work?", "Jordan is a Senior Developer at Contoso.", "And before that?"],
@@ -137,13 +137,140 @@ public class AnswerVisitorQuestionTests
     }
 
     [Fact]
-    public async Task Records_no_spend_when_the_first_model_call_fails()
+    public async Task Keeps_the_reservation_when_a_model_call_fails()
     {
         var chat = Chat(new ScriptedModel()); // no replies: the first call throws
 
         await Assert.ThrowsAnyAsync<Exception>(() => chat.AskAsync(Ask("Hi")));
 
-        Assert.Equal(0, _guard.RecordCalls);
+        Assert.Single(_guard.Reservations);
+        Assert.Equal(0, _guard.SettleCalls); // the provider may have billed it, so it stays spent
+    }
+
+    [Fact]
+    public async Task Reserves_budget_before_every_model_call_and_stops_when_it_runs_out()
+    {
+        _guard.CallsAllowed = 1;
+        var model = new ScriptedModel(
+            ScriptedModel.CheckAnd("Who is Jordan?", "get_profile", new { }),
+            ScriptedModel.Say("Jordan is a developer."));
+
+        var answer = await Chat(model).AskAsync(Ask("Who is Jordan?"));
+
+        Assert.Equal(ChatOutcome.LimitReached, answer.Outcome);
+        Assert.Equal(_options.LimitReachedAnswer, answer.Answer);
+        Assert.Single(model.Requests); // the second round never ran
+        Assert.Equal(1, _guard.SettleCalls);
+        Assert.Empty(_log.Conversations);
+    }
+
+    [Fact]
+    public async Task Reserves_at_least_the_full_output_allowance()
+    {
+        var model = new ScriptedModel(ScriptedModel.Say("Hello."));
+
+        await Chat(model).AskAsync(Ask("Hi"));
+
+        var request = Assert.Single(model.Requests);
+        Assert.True(_guard.Reservations[0] >= model.MaxOutputTokens + request.Instructions.Length / 4);
+    }
+
+    [Fact]
+    public async Task An_answer_given_without_checking_the_question_gets_the_fallback()
+    {
+        var model = new ScriptedModel(
+            ScriptedModel.Call("c1", "list_experience", new { }),
+            ScriptedModel.Say("Jordan works at Contoso."));
+
+        var answer = await Chat(model).AskAsync(Ask("Where does Jordan work?"));
+
+        Assert.Equal("Not on record.", answer.Answer);
+    }
+
+    [Fact]
+    public async Task An_answer_from_no_lookup_at_all_gets_the_fallback()
+    {
+        var model = new ScriptedModel(ScriptedModel.Say("Jordan works at Contoso."));
+
+        var answer = await Chat(model).AskAsync(Ask("Where does Jordan work?"));
+
+        Assert.Equal("Not on record.", answer.Answer);
+        Assert.Equal("Not on record.", Assert.Single(_log.Conversations.Values.Single().Turns).Answer);
+    }
+
+    [Fact]
+    public async Task A_check_with_no_candidates_and_a_failed_lookup_is_not_evidence()
+    {
+        var model = new ScriptedModel(
+            ScriptedModel.CheckAnd("Kubernetes?", "find_evidence", new { }), // missing 'skill': an error result
+            ScriptedModel.Say("Jordan knows Kubernetes well."));
+
+        var answer = await Chat(model).AskAsync(Ask("Kubernetes?"));
+
+        Assert.Equal("Not on record.", answer.Answer);
+    }
+
+    [Fact]
+    public async Task An_approved_answer_or_declined_topic_from_the_check_is_enough()
+    {
+        var model = new ScriptedModel(
+            ScriptedModel.Call("c1", "check_question", new { question = "What's Jordan's salary?" }),
+            ScriptedModel.Say("Jordan is happy to discuss compensation directly."));
+
+        var answer = await Chat(model).AskAsync(Ask("What's Jordan's salary?"));
+
+        Assert.Equal("Jordan is happy to discuss compensation directly.", answer.Answer);
+    }
+
+    [Fact]
+    public async Task A_cut_off_answer_is_replaced_and_never_logged_as_complete()
+    {
+        var model = new ScriptedModel(
+            ScriptedModel.CheckAnd("Tell me about the migration", "get_project", new { idOrTitle = "migration" }),
+            new ChatModelReply([new TextContent("Jordan led")], ChatStopReason.TooLong, new ChatUsage(10, 100)));
+
+        var answer = await Chat(model).AskAsync(Ask("Tell me about the migration"));
+
+        Assert.Equal(ChatOutcome.Answered, answer.Outcome);
+        Assert.Equal(_options.TooLongAnswer, answer.Answer);
+        Assert.Equal(_options.TooLongAnswer, _log.Conversations.Values.Single().Turns.Single().Answer);
+    }
+
+    [Fact]
+    public async Task Overlapping_follow_ups_in_one_conversation_take_turns()
+    {
+        _options.MaxTurnsPerConversation = 2;
+        var release = new TaskCompletionSource();
+        var model = new ScriptedModel(ScriptedModel.Say("First."), ScriptedModel.Say("Second."), ScriptedModel.Say("Third."))
+        {
+            Hold = (1, release),
+        };
+        var chat = Chat(model);
+        var first = await chat.AskAsync(Ask("One?"));
+
+        var second = chat.AskAsync(Ask("Two?", first.ConversationId));
+        var third = chat.AskAsync(Ask("Three?", first.ConversationId));
+        await Task.Delay(50);
+        Assert.False(third.IsCompleted || model.Requests.Count > 2); // waiting its turn, model not called
+        release.SetResult();
+
+        Assert.Equal(ChatOutcome.Answered, (await second).Outcome);
+        Assert.Equal(ChatOutcome.LimitReached, (await third).Outcome); // saw the second turn in the log
+        Assert.Equal(2, model.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Masks_emails_and_phone_numbers_in_the_log_only()
+    {
+        var model = new ScriptedModel(
+            ScriptedModel.Call("c1", "check_question", new { question = "salary" }),
+            ScriptedModel.Say("Jordan is happy to discuss compensation directly."));
+
+        await Chat(model).AskAsync(Ask("I'm at sam@contoso.com or +1 (555) 010-2030. What's the salary?"));
+
+        Assert.Contains("sam@contoso.com", ((TextContent)model.Requests[0].Messages[^1].Content[0]).Text);
+        var logged = _log.Conversations.Values.Single().Turns.Single().Question;
+        Assert.Equal("I'm at [email] or [phone]. What's the salary?", logged);
     }
 
     [Fact]
@@ -188,12 +315,13 @@ public class AnswerVisitorQuestionTests
     public async Task Records_the_spend_of_every_model_call()
     {
         var model = new ScriptedModel(
-            ScriptedModel.Call("c1", "get_profile", new { }),
+            ScriptedModel.CheckAnd("Who is Jordan?", "get_profile", new { }),
             ScriptedModel.Say("Done."));
 
         await Chat(model).AskAsync(Ask("Who is Jordan?"));
 
         Assert.Equal(new ChatUsage(200, 30), _guard.Recorded);
+        Assert.Equal(2, _guard.Reservations.Count);
     }
 
     [Fact]

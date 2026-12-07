@@ -25,15 +25,53 @@ public class InMemoryUsageGuardTests
     }
 
     [Fact]
-    public async Task Stops_everyone_once_the_daily_budget_is_spent_until_the_next_utc_day()
+    public async Task Refuses_a_reservation_the_budget_cannot_cover_until_the_next_utc_day()
     {
         var guard = new InMemoryUsageGuard(new UsageLimits { DailyTokenBudget = 1000 }, _time);
 
-        await guard.RecordAsync(From("a"), new ChatUsage(900, 100));
-        Assert.False((await guard.CheckAsync(From("b"))).Allowed);
+        var held = await guard.ReserveAsync(From("a"), 600);
+        Assert.NotNull(held);
+        Assert.Null(await guard.ReserveAsync(From("b"), 500)); // open reservations count, so concurrent calls can't overspend
+        Assert.NotNull(await guard.ReserveAsync(From("b"), 400));
 
         _time.Now = _time.Now.AddHours(3); // past midnight UTC
-        Assert.True((await guard.CheckAsync(From("b"))).Allowed);
+        Assert.NotNull(await guard.ReserveAsync(From("b"), 1000));
+    }
+
+    [Fact]
+    public async Task Settling_replaces_the_reservation_with_real_usage()
+    {
+        var guard = new InMemoryUsageGuard(new UsageLimits { DailyTokenBudget = 1000 }, _time);
+
+        var held = await guard.ReserveAsync(From("a"), 900);
+        await guard.SettleAsync(held!, new ChatUsage(150, 50));
+
+        Assert.NotNull(await guard.ReserveAsync(From("b"), 800)); // 200 used, 800 free
+        Assert.Null(await guard.ReserveAsync(From("b"), 1));
+    }
+
+    [Fact]
+    public async Task A_spent_budget_also_stops_new_questions()
+    {
+        var guard = new InMemoryUsageGuard(new UsageLimits { DailyTokenBudget = 1000 }, _time);
+
+        var held = await guard.ReserveAsync(From("a"), 1000);
+        await guard.SettleAsync(held!, new ChatUsage(900, 100));
+
+        Assert.False((await guard.CheckAsync(From("b"))).Allowed);
+    }
+
+    [Fact]
+    public async Task Usage_settled_after_midnight_counts_for_the_new_day()
+    {
+        var guard = new InMemoryUsageGuard(new UsageLimits { DailyTokenBudget = 1000 }, _time);
+        var held = await guard.ReserveAsync(From("a"), 900);
+
+        _time.Now = _time.Now.AddHours(3);
+        await guard.SettleAsync(held!, new ChatUsage(300, 0));
+
+        Assert.Null(await guard.ReserveAsync(From("b"), 701));
+        Assert.NotNull(await guard.ReserveAsync(From("b"), 700));
     }
 
     [Theory]
@@ -50,8 +88,7 @@ public class InMemoryUsageGuardTests
     {
         var guard = new InMemoryUsageGuard(new UsageLimits { DailyTokenBudget = 0 }, _time);
 
-        await guard.RecordAsync(From("a"), new ChatUsage(10_000_000, 0));
-
+        Assert.NotNull(await guard.ReserveAsync(From("a"), 10_000_000));
         Assert.True((await guard.CheckAsync(From("a"))).Allowed);
     }
 }

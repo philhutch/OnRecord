@@ -35,6 +35,8 @@ public sealed class AnthropicChatModel : IChatModel
         _effort = string.IsNullOrWhiteSpace(options.Effort) ? null : ParseEffort(options.Effort);
     }
 
+    public int MaxOutputTokens => _options.MaxOutputTokens;
+
     public async Task<ChatModelReply> CompleteAsync(ChatRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);

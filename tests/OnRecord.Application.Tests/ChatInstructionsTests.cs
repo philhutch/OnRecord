@@ -44,6 +44,14 @@ public class ChatInstructionsTests
         Assert.Empty(suggestions);
     }
 
+    [Theory]
+    [InlineData("Write to jordan.sample@example.com today", "Write to [email] today")]
+    [InlineData("Call 604-555-0199 or +44 20 7946 0958", "Call [phone] or [phone]")]
+    [InlineData("From 2018 to 2023, about 100+ clients and 15 modules", "From 2018 to 2023, about 100+ clients and 15 modules")]
+    [InlineData("Order 2023-08-31", "Order 2023-08-31")]
+    public void Redacts_only_emails_and_phone_numbers(string text, string expected) =>
+        Assert.Equal(expected, TranscriptRedactor.Redact(text));
+
     [Fact]
     public void Conversation_ids_only_parse_in_their_own_form()
     {

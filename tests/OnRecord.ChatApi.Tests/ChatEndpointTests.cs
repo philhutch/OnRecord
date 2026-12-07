@@ -20,7 +20,13 @@ public sealed class ChatEndpointTests : IDisposable
     [Fact]
     public async Task Answers_from_the_record_and_returns_a_conversation_id()
     {
-        _server.Model.Enqueue(Call("find_evidence", new { skill = "Azure SQL" }));
+        _server.Model.Enqueue(new ChatModelReply(
+            [
+                new ToolCallContent("c0", "check_question", JsonSerializer.SerializeToElement(new { question = "Has Jordan used Azure SQL?" })),
+                new ToolCallContent("c1", "find_evidence", JsonSerializer.SerializeToElement(new { skill = "Azure SQL" })),
+            ],
+            ChatStopReason.ToolCalls,
+            new ChatUsage(10, 5)));
         _server.Model.Enqueue(Say("Yes, in the order platform migration.\n>> What did the migration involve?"));
 
         var response = await _server.CreateClient().PostAsJsonAsync("/chat", new { message = "Has Jordan used Azure SQL?" });
@@ -33,7 +39,7 @@ public sealed class ChatEndpointTests : IDisposable
         Assert.True(ConversationId.TryParse(body.GetProperty("conversationId").GetString(), out _));
 
         // The tool ran against the example person's record.
-        var toolResult = _server.Model.Requests[1].Messages[^1].Content.OfType<ToolResultContent>().Single();
+        var toolResult = _server.Model.Requests[1].Messages[^1].Content.OfType<ToolResultContent>().Single(r => r.CallId == "c1");
         Assert.Contains("migration", toolResult.Result);
     }
 
@@ -119,9 +125,6 @@ public sealed class ChatEndpointTests : IDisposable
     private static ChatModelReply Say(string text) =>
         new([new TextContent(text)], ChatStopReason.Finished, new ChatUsage(10, 5));
 
-    private static ChatModelReply Call(string tool, object arguments) =>
-        new([new ToolCallContent("c1", tool, JsonSerializer.SerializeToElement(arguments))], ChatStopReason.ToolCalls, new ChatUsage(10, 5));
-
     private sealed class ExampleServer(bool replaceModel = true, Dictionary<string, string>? settings = null) : WebApplicationFactory<Program>
     {
         private static readonly string Example = Path.Combine(AppContext.BaseDirectory, "examples", "jordan-sample");
@@ -152,6 +155,8 @@ public sealed class ChatEndpointTests : IDisposable
         public List<ChatRequest> Requests { get; } = [];
 
         public bool Fail { get; set; }
+
+        public int MaxOutputTokens => 100;
 
         public void Enqueue(ChatModelReply reply) => _replies.Enqueue(reply);
 

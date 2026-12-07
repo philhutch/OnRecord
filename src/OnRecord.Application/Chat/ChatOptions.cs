@@ -24,6 +24,9 @@ public sealed class ChatOptions
     /// <summary>The reply when a usage limit is reached.</summary>
     public string LimitReachedAnswer { get; set; } = "That's all the questions I can take for now. Please try again later.";
 
+    /// <summary>The reply when the model's answer is cut off by its output limit.</summary>
+    public string TooLongAnswer { get; set; } = "That answer ran too long to show here. Please ask about one part of it at a time.";
+
     /// <summary>Throws when a setting is out of range, so a bad configuration stops the host at startup.</summary>
     public void Validate()
     {
@@ -43,6 +46,11 @@ public sealed class ChatOptions
         if (string.IsNullOrWhiteSpace(LimitReachedAnswer))
         {
             throw new ArgumentException("Chat:LimitReachedAnswer can't be blank.", nameof(LimitReachedAnswer));
+        }
+
+        if (string.IsNullOrWhiteSpace(TooLongAnswer))
+        {
+            throw new ArgumentException("Chat:TooLongAnswer can't be blank.", nameof(TooLongAnswer));
         }
     }
 }

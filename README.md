@@ -16,7 +16,7 @@ knowledge folder ──► FileKnowledgeStore ──► RecordQueries ──► 
 | --- | --- |
 | `OnRecord.Domain` | The knowledge model (profile, roles, projects, skills, FAQ, disclosure policy) and its validation. No dependencies. |
 | `OnRecord.Application` | Ports (`IKnowledgeStore`, `IChatModel`, `IUsageGuard`, `IConversationLog`), `RecordQueries`: deterministic lookups that back every tool, `RecordToolbox`: the lookups as model tools, and `AnswerVisitorQuestion`: the chatbot's tool loop. |
-| `OnRecord.Infrastructure` | Adapters. `FileKnowledgeStore` reads and validates a knowledge folder. `AnthropicChatModel` calls Claude through the official Anthropic SDK. `InMemoryUsageGuard` and `InMemoryConversationLog` keep limits and the anonymous log in memory. |
+| `OnRecord.Infrastructure` | Adapters. `FileKnowledgeStore` reads and validates a knowledge folder. `AnthropicChatModel` calls Claude through the official Anthropic SDK. `InMemoryUsageGuard` and `InMemoryConversationLog` keep limits and the conversation log in memory. |
 | `OnRecord.McpServer` | Host. Serves the lookups as MCP tools over Streamable HTTP at `/mcp`. |
 | `OnRecord.ChatApi` | Host. Answers visitors' questions at `POST /chat`. |
 
@@ -40,14 +40,15 @@ Knowledge__Path=/path/to/knowledge dotnet run --project src/OnRecord.McpServer -
 
 ## Chat API
 
-The chat API answers a website visitor's questions. A language model words each answer, but it can only call the same six lookups the MCP server offers, and its instructions (built from the folder's policy) tell it to answer only from them, to call `check_question` first, and to say plainly when something isn't on record. Tool names and descriptions are shared with the MCP server (`RecordToolText`), so a model sees the same wording through either host.
+The chat API answers a website visitor's questions. A language model words each answer, but it can only call the same six lookups the MCP server offers, and its instructions (built from the folder's policy) tell it to answer only from them, to call `check_question` first, and to say plainly when something isn't on record. The engine also enforces the first two: an answer only reaches the visitor if `check_question` ran for that question and either returned a candidate or another lookup succeeded; otherwise the visitor gets the policy's "not on record" reply. (It can check that a lookup ran, not that the answer matches it.) Tool names and descriptions are shared with the MCP server (`RecordToolText`), so a model sees the same wording through either host.
 
 For each question, `AnswerVisitorQuestion`:
 
 1. rejects a blank or over-long question, and stops when the conversation or the usage guard has reached a limit;
-2. sends the instructions, the last few turns and the question to the model with the lookup tools;
-3. runs every tool call against `RecordQueries` and sends all the results back in one message, up to `MaxToolRounds` model calls (after that, or if the provider declines, the bot gives the policy's "not on record" reply);
-4. splits follow-up suggestions (lines starting `>>`) from the answer, and logs the question, answer and tool names under a random conversation id.
+2. takes questions in one conversation one at a time, so overlapping follow-ups each see the other's turn;
+3. sends the instructions, the last few turns and the question to the model with the lookup tools, reserving tokens against the daily budget before every model call and settling them with the real usage after;
+4. runs every tool call against `RecordQueries` and sends all the results back in one message, up to `MaxToolRounds` model calls (after that, if the provider declines, or if the answer has no lookup behind it, the bot gives the policy's "not on record" reply; an answer cut off by the output limit is replaced by `TooLongAnswer`);
+5. splits follow-up suggestions (lines starting `>>`) from the answer, and logs the question, answer and tool names under a random conversation id, with email addresses and phone numbers masked.
 
 `POST /chat` takes `{ "message": "...", "conversationId": "..." }` (leave the id out for the first question) and returns `{ "conversationId", "answer", "suggestions", "outcome" }`. The status is 200 when answered, 400 for a blank or too-long question, 429 when a limit is reached and 503 when the model can't be reached.
 
@@ -67,11 +68,12 @@ Settings (in `appsettings.json`, or environment variables such as `Chat__Limits_
 | `Chat:Model:MaxOutputTokens` | 2048 | Most tokens in one model reply. |
 | `Chat:Model:Effort` | model default | Optional effort level: `low`, `medium`, `high`, `xhigh` or `max`. `low` usually suits short chat answers. |
 | `Chat:Limits:QuestionsPerClientPerHour` | 30 | Per-visitor limit. Visitors are told apart by a salted hash of their address that changes on every restart. |
-| `Chat:Limits:DailyTokenBudget` | 1,000,000 | Site-wide model tokens per UTC day (0 for no cap). A hard cap on spend. |
+| `Chat:Limits:DailyTokenBudget` | 1,000,000 | Site-wide model tokens per UTC day (0 for no cap). Every model call first reserves a generous estimate (its input at about three characters a token, plus `MaxOutputTokens`), so the cap holds across rounds and concurrent questions. Cache reads count as full input tokens here, so the cap is in tokens, not dollars. |
 | `Chat:Log:RetentionDays` | 90 | How long conversations are kept. |
 | `Chat:MaxQuestionLength` | 1000 | Longest question, in characters. |
 | `Chat:MaxToolRounds` | 5 | Most model calls per question. |
 | `Chat:MaxTurnsPerConversation` | 20 | Most questions in one conversation. |
+| `Chat:TooLongAnswer` | (a short apology) | The reply when an answer hits `MaxOutputTokens`. |
 | `Chat:HistoryTurns` | 6 | Earlier turns sent to the model as context. |
 | `Chat:MaxSuggestions` | 3 | Most follow-up questions suggested with an answer (0 for none). |
 | `Chat:ExtraInstructions` | (none) | Your own style rules, added after the engine's rules. |
@@ -82,7 +84,9 @@ Behind a reverse proxy (an App Service front end, a gateway, a CDN), every reque
 
 All settings are checked at startup: a missing model id, an unknown effort level or a limit below its minimum stops the server before it takes questions.
 
-The usage guard and conversation log are kept in memory, so they reset when the process restarts and don't work across several instances. A host that scales out, or wants the log to survive restarts, plugs in its own `IUsageGuard` and `IConversationLog`. The log holds no address or other visitor details: only the random id, the questions, the answers and the tool names.
+The usage guard and conversation log are kept in memory, so they reset when the process restarts and don't work across several instances. A host that scales out, or wants the log to survive restarts, plugs in its own `IUsageGuard` and `IConversationLog`. **What the log keeps.** For each turn: the time, the question and answer text, and the names of the tools called, under the random conversation id, for `Chat:Log:RetentionDays`. Email addresses and phone numbers are masked as `[email]` and `[phone]` before saving. No address or client key is stored. Anything else a visitor types stays in the text as typed, so a question like "I'm Sam from Contoso" identifies them. Say so in the notice by the chat box. A host that needs more than this should add its own redaction in its `IConversationLog`.
+
+One question at a time per conversation is enforced inside one process. A host running several instances needs an `IConversationLog` that rejects an append made from stale history.
 
 ## Your own knowledge
 

@@ -4,8 +4,9 @@ using OnRecord.Application.Ports;
 namespace OnRecord.Infrastructure.Chat;
 
 /// <summary>
-/// Per-client hourly question limits and a site-wide daily token budget, kept in memory. Fits one server
-/// process; a host that scales out needs a shared store instead.
+/// Per-client hourly question limits and a site-wide daily token budget, kept in memory. The budget counts
+/// settled usage plus every open reservation, so concurrent calls can't overspend it. Fits one server process;
+/// a host that scales out needs a shared store instead.
 /// </summary>
 public sealed class InMemoryUsageGuard : IUsageGuard
 {
@@ -70,13 +71,33 @@ public sealed class InMemoryUsageGuard : IUsageGuard
         }
     }
 
-    public Task RecordAsync(UsageRequest request, ChatUsage usage, CancellationToken cancellationToken = default)
+    public Task<UsageReservation?> ReserveAsync(UsageRequest request, long tokens, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(usage);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentOutOfRangeException.ThrowIfNegative(tokens);
         lock (_gate)
         {
             RollDay(_time.GetUtcNow());
-            _tokensToday += usage.Total;
+            if (_limits.DailyTokenBudget > 0 && _tokensToday + tokens > _limits.DailyTokenBudget)
+            {
+                return Task.FromResult<UsageReservation?>(null);
+            }
+
+            _tokensToday += tokens;
+            return Task.FromResult<UsageReservation?>(new UsageReservation(request, tokens, _day));
+        }
+    }
+
+    public Task SettleAsync(UsageReservation reservation, ChatUsage actual, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(reservation);
+        ArgumentNullException.ThrowIfNull(actual);
+        lock (_gate)
+        {
+            RollDay(_time.GetUtcNow());
+
+            // A reservation from before midnight was cleared with the old day; charge the real usage to today.
+            _tokensToday += reservation.Day == _day ? actual.Total - reservation.Tokens : actual.Total;
         }
 
         return Task.CompletedTask;
