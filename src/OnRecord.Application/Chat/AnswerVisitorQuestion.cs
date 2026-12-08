@@ -1,4 +1,5 @@
 using OnRecord.Application.Ports;
+using OnRecord.Application.Queries;
 using OnRecord.Application.Tools;
 using OnRecord.Domain.Knowledge;
 
@@ -137,7 +138,7 @@ public sealed class AnswerVisitorQuestion
 
         messages.Add(ChatMessage.User(text));
 
-        var loop = await RunToolLoopAsync(usageRequest, messages, cancellationToken).ConfigureAwait(false);
+        var loop = await RunToolLoopAsync(usageRequest, messages, new EvidenceCheck(_toolbox, text), cancellationToken).ConfigureAwait(false);
         if (loop.BudgetSpent)
         {
             return new ChatAnswer(ChatOutcome.LimitReached, conversation?.Id, _options.LimitReachedAnswer, []);
@@ -157,10 +158,10 @@ public sealed class AnswerVisitorQuestion
 
     private sealed record LoopResult(string Text, IReadOnlyList<string> ToolsCalled, bool BudgetSpent = false);
 
-    private async Task<LoopResult> RunToolLoopAsync(UsageRequest usageRequest, List<ChatMessage> messages, CancellationToken cancellationToken)
+    private async Task<LoopResult> RunToolLoopAsync(
+        UsageRequest usageRequest, List<ChatMessage> messages, EvidenceCheck evidence, CancellationToken cancellationToken)
     {
         var toolsCalled = new List<string>();
-        var evidence = new EvidenceCheck();
         for (var round = 0; ; round++)
         {
             var request = new ChatRequest(_instructions, messages, _toolbox.Tools);
@@ -182,7 +183,9 @@ public sealed class AnswerVisitorQuestion
                     break;
                 default:
                     // Only an answer backed by the record goes to the visitor; otherwise the policy's fallback.
-                    return new LoopResult(evidence.Satisfied || IsApprovedReply(reply.Text) ? reply.Text : _unknownAnswer, toolsCalled);
+                    var body = Normalize(ChatInstructions.SplitSuggestions(reply.Text, 0).Answer);
+                    var accepted = evidence.Accepts(body) || _approvedReplies.Contains(body);
+                    return new LoopResult(accepted ? reply.Text : _unknownAnswer, toolsCalled);
             }
 
             if (round + 1 >= _options.MaxToolRounds)
@@ -220,56 +223,75 @@ public sealed class AnswerVisitorQuestion
         return reply;
     }
 
+    /// <summary>Tokens reserved per call for the provider's own framing: its tool-use prompt, roles and tool schemas.</summary>
+    internal const int CallOverheadTokens = 1_000;
+
+    /// <summary>Tokens reserved per content block for its framing.</summary>
+    internal const int BlockOverheadTokens = 16;
+
     /// <summary>
-    /// A generous estimate of one call's tokens: about three characters per input token (real text runs closer to
-    /// four) plus the model's full output allowance.
+    /// An upper bound on one call's tokens, not an average: one input token per UTF-8 byte (a byte-level tokenizer
+    /// never needs more), framing overheads, and the model's full output allowance (which includes its reasoning).
+    /// Settling then swaps this for the real, much smaller, usage.
     /// </summary>
-    private long EstimateTokens(ChatRequest request)
+    internal long EstimateTokens(ChatRequest request)
     {
-        long chars = request.Instructions.Length;
+        static long Bytes(string text) => System.Text.Encoding.UTF8.GetByteCount(text);
+
+        long tokens = CallOverheadTokens + Bytes(request.Instructions);
         foreach (var tool in request.Tools)
         {
-            chars += tool.Name.Length + tool.Description.Length + tool.InputSchema.GetRawText().Length;
+            tokens += BlockOverheadTokens + Bytes(tool.Name) + Bytes(tool.Description) + Bytes(tool.InputSchema.GetRawText());
         }
 
         foreach (var message in request.Messages)
         {
             foreach (var content in message.Content)
             {
-                chars += content switch
+                tokens += BlockOverheadTokens + content switch
                 {
-                    TextContent t => t.Text.Length,
-                    ToolCallContent c => c.Name.Length + c.Arguments.GetRawText().Length,
-                    ToolResultContent r => r.Result.Length,
-                    ProviderContent p => p.Data.Length,
+                    TextContent t => Bytes(t.Text),
+                    ToolCallContent c => Bytes(c.Id) + Bytes(c.Name) + Bytes(c.Arguments.GetRawText()),
+                    ToolResultContent r => Bytes(r.CallId) + Bytes(r.Result),
+                    ProviderContent p => Bytes(p.Data),
                     _ => 0,
                 };
             }
         }
 
-        return (chars + 2) / 3 + _model.MaxOutputTokens;
+        return tokens + _model.MaxOutputTokens;
     }
-
-    private bool IsApprovedReply(string text) =>
-        _approvedReplies.Contains(Normalize(ChatInstructions.SplitSuggestions(text, 0).Answer));
-
-    private static string Normalize(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private SemaphoreSlim GateFor(ConversationId id) =>
         _gates[(int)((uint)StringComparer.Ordinal.GetHashCode(id.Value) % (uint)_gates.Length)];
 
     private static ChatAnswer Rejected(ConversationId? id, string message) => new(ChatOutcome.Rejected, id, message, []);
 
+    internal static string Normalize(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
     /// <summary>
-    /// Tracks whether this question's answer is backed by the record: check_question must have run, and either it
-    /// returned a candidate (an approved answer or a declined topic) or another lookup succeeded.
+    /// Decides whether a final answer is backed by the record. The engine runs the policy check on the visitor's own
+    /// words, so a model that paraphrases the question can't drop a keyword. An answer is accepted when:
+    /// <list type="bullet">
+    /// <item>the model's check_question calls returned every candidate the visitor's own question triggers, and</item>
+    /// <item>another lookup succeeded, or, when the check is the only evidence, the answer is one of the candidate
+    /// replies word for word.</item>
+    /// </list>
     /// </summary>
     private sealed class EvidenceCheck
     {
+        private readonly RecordToolbox _toolbox;
+        private readonly HashSet<string> _required;
+        private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _candidateReplies = new(StringComparer.Ordinal);
         private bool _checked;
-        private bool _found;
+        private bool _lookedUp;
 
-        public bool Satisfied => _checked && _found;
+        public EvidenceCheck(RecordToolbox toolbox, string question)
+        {
+            _toolbox = toolbox;
+            _required = Keys(toolbox.CheckQuestion(question)).ToHashSet(StringComparer.Ordinal);
+        }
 
         public void Add(ToolCallContent call, ToolResultContent result)
         {
@@ -278,23 +300,29 @@ public sealed class AnswerVisitorQuestion
                 return;
             }
 
-            if (call.Name == RecordToolText.CheckQuestion)
+            if (call.Name != RecordToolText.CheckQuestion)
             {
-                _checked = true;
-                _found |= HasCandidates(result.Result);
+                _lookedUp = true;
+                return;
             }
-            else
+
+            if (call.Arguments.ValueKind == System.Text.Json.JsonValueKind.Object
+                && call.Arguments.TryGetProperty("question", out var asked)
+                && asked.ValueKind == System.Text.Json.JsonValueKind.String)
             {
-                _found = true;
+                var check = _toolbox.CheckQuestion(asked.GetString()!);
+                _checked = true;
+                _seen.UnionWith(Keys(check));
+                _candidateReplies.UnionWith(check.Candidates.Select(c => Normalize(c.Reply)));
             }
         }
 
-        private static bool HasCandidates(string json)
-        {
-            using var document = System.Text.Json.JsonDocument.Parse(json);
-            return document.RootElement.TryGetProperty("candidates", out var candidates)
-                && candidates.ValueKind == System.Text.Json.JsonValueKind.Array
-                && candidates.GetArrayLength() > 0;
-        }
+        public bool Accepts(string normalizedAnswer) =>
+            _checked
+            && _required.IsSubsetOf(_seen)
+            && (_lookedUp || _candidateReplies.Contains(normalizedAnswer));
+
+        private static IEnumerable<string> Keys(QuestionCheck check) =>
+            check.Candidates.Select(c => $"{c.Kind}:{c.FaqQuestion ?? c.DeclinedTopic}");
     }
 }

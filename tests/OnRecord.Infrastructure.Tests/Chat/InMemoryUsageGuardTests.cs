@@ -32,9 +32,12 @@ public class InMemoryUsageGuardTests
         var held = await guard.ReserveAsync(From("a"), 600);
         Assert.NotNull(held);
         Assert.Null(await guard.ReserveAsync(From("b"), 500)); // open reservations count, so concurrent calls can't overspend
-        Assert.NotNull(await guard.ReserveAsync(From("b"), 400));
+        var other = await guard.ReserveAsync(From("b"), 400);
+        Assert.NotNull(other);
+        await guard.SettleAsync(held, new ChatUsage(500, 100));
+        await guard.SettleAsync(other!, new ChatUsage(300, 100));
 
-        _time.Now = _time.Now.AddHours(3); // past midnight UTC
+        _time.Now = _time.Now.AddHours(3); // past midnight UTC, nothing in flight
         Assert.NotNull(await guard.ReserveAsync(From("b"), 1000));
     }
 
@@ -62,16 +65,21 @@ public class InMemoryUsageGuardTests
     }
 
     [Fact]
-    public async Task Usage_settled_after_midnight_counts_for_the_new_day()
+    public async Task A_call_in_flight_over_midnight_keeps_its_reservation_and_counts_against_its_own_day()
     {
         var guard = new InMemoryUsageGuard(new UsageLimits { DailyTokenBudget = 1000 }, _time);
-        var held = await guard.ReserveAsync(From("a"), 900);
+        var late = await guard.ReserveAsync(From("a"), 900); // 22:00 UTC
 
-        _time.Now = _time.Now.AddHours(3);
-        await guard.SettleAsync(held!, new ChatUsage(300, 0));
+        _time.Now = _time.Now.AddHours(3); // past midnight, the late call still running
+        Assert.Null(await guard.ReserveAsync(From("b"), 1000)); // its 900 still held
+        var early = await guard.ReserveAsync(From("b"), 100);
+        Assert.NotNull(early);
 
-        Assert.Null(await guard.ReserveAsync(From("b"), 701));
-        Assert.NotNull(await guard.ReserveAsync(From("b"), 700));
+        await guard.SettleAsync(late!, new ChatUsage(850, 50)); // charged to yesterday, not today
+        await guard.SettleAsync(early!, new ChatUsage(80, 20));
+
+        Assert.NotNull(await guard.ReserveAsync(From("c"), 900)); // today: 100 used, 900 free
+        Assert.Null(await guard.ReserveAsync(From("c"), 1));
     }
 
     [Theory]

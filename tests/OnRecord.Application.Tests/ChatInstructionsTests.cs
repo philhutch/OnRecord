@@ -50,6 +50,9 @@ public class ChatInstructionsTests
     [InlineData("From 2018 to 2023, about 100+ clients and 15 modules", "From 2018 to 2023, about 100+ clients and 15 modules")]
     [InlineData("Order 2023-08-31", "Order 2023-08-31")]
     [InlineData("At Contoso 2020-2025, then 2018 - 2020", "At Contoso 2020-2025, then 2018 - 2020")]
+    [InlineData("At Contoso 2020\u20132025", "At Contoso 2020\u20132025")]
+    [InlineData("Call 202\u2011555\u20110100 or 604\u2013555\u20130199", "Call [phone] or [phone]")]
+    [InlineData("Call +1\u00A0202\u00A0555\u00A00100", "Call [phone]")]
     public void Redacts_only_emails_and_phone_numbers(string text, string expected) =>
         Assert.Equal(expected, TranscriptRedactor.Redact(text));
 

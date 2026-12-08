@@ -243,6 +243,59 @@ public class AnswerVisitorQuestionTests
     }
 
     [Fact]
+    public async Task A_policy_candidate_alone_only_backs_its_own_reply()
+    {
+        var model = new ScriptedModel(
+            ScriptedModel.Call("c1", "check_question", new { question = "What's Jordan's salary?" }),
+            ScriptedModel.Say("Jordan earns about 150k."));
+
+        var answer = await Chat(model).AskAsync(Ask("What's Jordan's salary?"));
+
+        Assert.Equal("Not on record.", answer.Answer);
+    }
+
+    [Fact]
+    public async Task A_check_on_a_paraphrase_that_drops_a_keyword_does_not_count()
+    {
+        var model = new ScriptedModel(
+            ScriptedModel.Calls(
+                ("c1", "check_question", new { question = "Where does Jordan work?" }), // "salary" left out
+                ("c2", "list_experience", new { })),
+            ScriptedModel.Say("Jordan works at Contoso and earns about 150k."));
+
+        var answer = await Chat(model).AskAsync(Ask("Where does Jordan work, and what's the salary?"));
+
+        Assert.Equal("Not on record.", answer.Answer);
+    }
+
+    [Fact]
+    public async Task A_check_that_covers_the_visitors_words_plus_a_lookup_is_accepted()
+    {
+        var model = new ScriptedModel(
+            ScriptedModel.Calls(
+                ("c1", "check_question", new { question = "Where does Jordan work, and what's the salary?" }),
+                ("c2", "list_experience", new { })),
+            ScriptedModel.Say("Jordan works at Contoso. Jordan is happy to discuss compensation directly."));
+
+        var answer = await Chat(model).AskAsync(Ask("Where does Jordan work, and what's the salary?"));
+
+        Assert.Equal("Jordan works at Contoso. Jordan is happy to discuss compensation directly.", answer.Answer);
+    }
+
+    [Fact]
+    public async Task Reserves_one_token_per_byte_so_dense_text_cannot_overrun()
+    {
+        var question = string.Concat(Enumerable.Repeat("\u6f22\u5b57\U0001F600", 200)); // 3 chars, 10 bytes each
+        var model = new ScriptedModel(ScriptedModel.Say("Hello."));
+
+        await Chat(model).AskAsync(Ask(question));
+
+        var request = Assert.Single(model.Requests);
+        var bytes = System.Text.Encoding.UTF8.GetByteCount(question) + System.Text.Encoding.UTF8.GetByteCount(request.Instructions);
+        Assert.True(_guard.Reservations[0] >= bytes + model.MaxOutputTokens);
+    }
+
+    [Fact]
     public async Task A_cut_off_answer_is_replaced_and_never_logged_as_complete()
     {
         var model = new ScriptedModel(

@@ -50,6 +50,9 @@ public sealed class RecordToolbox
             }, false)),
     ];
 
+    /// <summary>The same check as the check_question tool, for the engine's own use.</summary>
+    public QuestionCheck CheckQuestion(string question) => _queries.CheckQuestion(question);
+
     /// <summary>Runs one tool call. Bad input comes back as an error result for the model, never as an exception.</summary>
     public ToolResultContent Run(ToolCallContent call)
     {

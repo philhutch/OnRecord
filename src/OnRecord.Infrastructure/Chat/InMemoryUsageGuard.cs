@@ -18,7 +18,8 @@ public sealed class InMemoryUsageGuard : IUsageGuard
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Queue<DateTimeOffset>> _questions = new(StringComparer.Ordinal);
     private DateOnly _day;
-    private long _tokensToday;
+    private long _settledToday;
+    private long _outstanding;
     private DateTimeOffset _lastPruned = DateTimeOffset.MinValue;
 
     public InMemoryUsageGuard(UsageLimits limits, TimeProvider? time = null)
@@ -44,7 +45,7 @@ public sealed class InMemoryUsageGuard : IUsageGuard
         lock (_gate)
         {
             RollDay(now);
-            if (_limits.DailyTokenBudget > 0 && _tokensToday >= _limits.DailyTokenBudget)
+            if (_limits.DailyTokenBudget > 0 && Committed >= _limits.DailyTokenBudget)
             {
                 return Task.FromResult(UsageDecision.Deny("The daily budget is used up."));
             }
@@ -78,12 +79,12 @@ public sealed class InMemoryUsageGuard : IUsageGuard
         lock (_gate)
         {
             RollDay(_time.GetUtcNow());
-            if (_limits.DailyTokenBudget > 0 && _tokensToday + tokens > _limits.DailyTokenBudget)
+            if (_limits.DailyTokenBudget > 0 && Committed + tokens > _limits.DailyTokenBudget)
             {
                 return Task.FromResult<UsageReservation?>(null);
             }
 
-            _tokensToday += tokens;
+            _outstanding += tokens;
             return Task.FromResult<UsageReservation?>(new UsageReservation(request, tokens, _day));
         }
     }
@@ -95,13 +96,21 @@ public sealed class InMemoryUsageGuard : IUsageGuard
         lock (_gate)
         {
             RollDay(_time.GetUtcNow());
+            _outstanding -= reservation.Tokens;
 
-            // A reservation from before midnight was cleared with the old day; charge the real usage to today.
-            _tokensToday += reservation.Day == _day ? actual.Total - reservation.Tokens : actual.Total;
+            // A call counts against the day it reserved on. One from before midnight was already covered by that
+            // day's budget, so its usage is not charged again to today.
+            if (reservation.Day == _day)
+            {
+                _settledToday += actual.Total;
+            }
         }
 
         return Task.CompletedTask;
     }
+
+    /// <summary>Today's settled usage plus every open reservation, whichever day it was made.</summary>
+    private long Committed => _settledToday + _outstanding;
 
     private void RollDay(DateTimeOffset now)
     {
@@ -109,7 +118,8 @@ public sealed class InMemoryUsageGuard : IUsageGuard
         if (today != _day)
         {
             _day = today;
-            _tokensToday = 0;
+            // Calls still in flight keep their reservations, so new work can't use the same tokens twice.
+            _settledToday = 0;
         }
     }
 
