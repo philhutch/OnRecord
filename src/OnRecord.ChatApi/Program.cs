@@ -61,16 +61,22 @@ builder.Services.AddSingleton<AnswerVisitorQuestion>();
 builder.Services.AddSingleton<ClientKeys>();
 
 // An OpenAPI document and a Swagger page for trying /chat by hand. Only served in Development (see below).
-builder.Services.AddOpenApi(openApi => openApi.AddOperationTransformer((operation, _, _) =>
+if (builder.Environment.IsDevelopment())
 {
-    // Prefill the Swagger form with a first question rather than a blank body.
-    if (operation.RequestBody?.Content?.TryGetValue("application/json", out var json) == true && json is OpenApiMediaType media)
+    builder.Services.AddOpenApi(openApi => openApi.AddOperationTransformer((operation, context, _) =>
     {
-        media.Example = new JsonObject { ["message"] = "What has this person built with Azure?" };
-    }
+        // Prefill the POST /chat form with a first question rather than a blank body.
+        if (HttpMethods.IsPost(context.Description.HttpMethod ?? "")
+            && string.Equals(context.Description.RelativePath, "chat", StringComparison.OrdinalIgnoreCase)
+            && operation.RequestBody?.Content?.TryGetValue("application/json", out var json) == true
+            && json is OpenApiMediaType media)
+        {
+            media.Example = new JsonObject { ["message"] = "What has this person built with Azure?" };
+        }
 
-    return Task.CompletedTask;
-}));
+        return Task.CompletedTask;
+    }));
+}
 
 builder.Services.ConfigureHttpJsonOptions(json =>
     json.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));

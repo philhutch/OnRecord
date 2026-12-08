@@ -128,20 +128,29 @@ public sealed class ChatEndpointTests : IDisposable
         using var server = new ExampleServer(environment: "Development");
         using var client = server.CreateClient();
 
-        var document = await client.GetStringAsync("/openapi/v1.json");
-        Assert.Contains("\"/chat\"", document, StringComparison.Ordinal);
-        Assert.Contains("What has this person built with Azure?", document, StringComparison.Ordinal);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/swagger/index.html")).StatusCode);
+        using var document = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json"));
+        var paths = document.RootElement.GetProperty("paths");
+        Assert.False(paths.TryGetProperty("/", out _));
+        var chat = paths.GetProperty("/chat").GetProperty("post");
+        Assert.Equal(["200", "400", "429", "503"], chat.GetProperty("responses").EnumerateObject().Select(response => response.Name).Order());
+        Assert.Equal(
+            "What has this person built with Azure?",
+            chat.GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("example").GetProperty("message").GetString());
+
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/swagger")).StatusCode);
+        Assert.Contains("\"/openapi/v1.json\"", await client.GetStringAsync("/swagger/index.js"), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task Hides_the_swagger_page_in_production()
+    [Theory]
+    [InlineData("/openapi/v1.json")]
+    [InlineData("/swagger")]
+    [InlineData("/swagger/index.html")]
+    public async Task Hides_the_swagger_page_in_production(string path)
     {
         using var server = new ExampleServer();
         using var client = server.CreateClient();
 
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/openapi/v1.json")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/swagger/index.html")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(path)).StatusCode);
     }
 
     private static ChatModelReply Say(string text) =>
