@@ -7,6 +7,36 @@
 ##
 ## Get latest from https://github.com/github/gitignore/blob/main/Dotnet.gitignore
 
+# Visual Studio local settings and caches
+.vs/
+*.user
+*.suo
+*.rsuser
+*.userosscache
+*.sln.docstates
+*.vspscc
+
+# Visual Studio profiler and diagnostics sessions
+*.diagsession
+*.vspx
+*.vsp
+*.psess
+*.sap
+
+# Test results and code coverage outside TestResults/
+*.trx
+*.coverage
+*.coveragexml
+coverage*.json
+coverage*.xml
+coverage*.info
+
+# Local secrets and settings
+.env.*
+!.env.example
+appsettings.*.local.json
+local.settings.json
+
 # Build results
 [Dd]ebug/
 [Dd]ebugPublic/
