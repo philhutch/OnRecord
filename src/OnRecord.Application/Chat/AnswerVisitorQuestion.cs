@@ -42,6 +42,7 @@ public sealed class AnswerVisitorQuestion
     private readonly TimeProvider _time;
     private readonly string _instructions;
     private readonly string _unknownAnswer;
+    private readonly HashSet<string> _approvedReplies;
     private readonly SemaphoreSlim[] _gates = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
 
     public AnswerVisitorQuestion(
@@ -63,6 +64,13 @@ public sealed class AnswerVisitorQuestion
         _time = time ?? TimeProvider.System;
         _instructions = ChatInstructions.For(knowledge, options.ExtraInstructions, options.MaxSuggestions);
         _unknownAnswer = knowledge.Policy.UnknownAnswer;
+
+        // Replies the owner wrote word for word. One of these can go out even when no lookup matched the question,
+        // for example a declined topic asked about in words its keywords don't cover.
+        _approvedReplies = knowledge.Policy.DeclinedTopics.Select(t => t.Response)
+            .Concat(knowledge.Faq.Select(f => f.Answer))
+            .Select(Normalize)
+            .ToHashSet(StringComparer.Ordinal);
     }
 
     public async Task<ChatAnswer> AskAsync(VisitorQuestion question, CancellationToken cancellationToken = default)
@@ -174,7 +182,7 @@ public sealed class AnswerVisitorQuestion
                     break;
                 default:
                     // Only an answer backed by the record goes to the visitor; otherwise the policy's fallback.
-                    return new LoopResult(evidence.Satisfied ? reply.Text : _unknownAnswer, toolsCalled);
+                    return new LoopResult(evidence.Satisfied || IsApprovedReply(reply.Text) ? reply.Text : _unknownAnswer, toolsCalled);
             }
 
             if (round + 1 >= _options.MaxToolRounds)
@@ -241,6 +249,11 @@ public sealed class AnswerVisitorQuestion
 
         return (chars + 2) / 3 + _model.MaxOutputTokens;
     }
+
+    private bool IsApprovedReply(string text) =>
+        _approvedReplies.Contains(Normalize(ChatInstructions.SplitSuggestions(text, 0).Answer));
+
+    private static string Normalize(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private SemaphoreSlim GateFor(ConversationId id) =>
         _gates[(int)((uint)StringComparer.Ordinal.GetHashCode(id.Value) % (uint)_gates.Length)];

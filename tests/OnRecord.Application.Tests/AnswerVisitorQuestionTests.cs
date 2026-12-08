@@ -223,6 +223,26 @@ public class AnswerVisitorQuestionTests
     }
 
     [Fact]
+    public async Task A_declined_topic_reply_word_for_word_needs_no_lookup()
+    {
+        var model = new ScriptedModel(ScriptedModel.Say("Jordan is happy to discuss compensation directly.\n>> What does Jordan work on?"));
+
+        var answer = await Chat(model).AskAsync(Ask("How much does Jordan make a year?")); // no keyword hit
+
+        Assert.Equal("Jordan is happy to discuss compensation directly.", answer.Answer);
+    }
+
+    [Fact]
+    public async Task A_reply_that_only_starts_like_an_approved_one_still_needs_a_lookup()
+    {
+        var model = new ScriptedModel(ScriptedModel.Say("Jordan is happy to discuss compensation directly. It's about 200k."));
+
+        var answer = await Chat(model).AskAsync(Ask("How much does Jordan make a year?"));
+
+        Assert.Equal("Not on record.", answer.Answer);
+    }
+
+    [Fact]
     public async Task A_cut_off_answer_is_replaced_and_never_logged_as_complete()
     {
         var model = new ScriptedModel(
