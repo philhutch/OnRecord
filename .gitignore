@@ -9,6 +9,12 @@
 
 # Visual Studio local settings and caches
 .vs/
+*.user
+*.suo
+*.rsuser
+*.userosscache
+*.sln.docstates
+*.vspscc
 
 # Build results
 [Dd]ebug/
