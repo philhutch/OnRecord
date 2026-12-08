@@ -1,0 +1,81 @@
+using System.Text.Json;
+using OnRecord.Application.Chat;
+using OnRecord.Application.Queries;
+using OnRecord.Application.Tools;
+
+namespace OnRecord.Application.Tests;
+
+public class RecordToolboxTests
+{
+    private readonly RecordToolbox _toolbox;
+
+    public RecordToolboxTests()
+    {
+        var knowledge = RecordQueriesTests.Knowledge();
+        _toolbox = new RecordToolbox(new RecordQueries(knowledge), knowledge);
+    }
+
+    private ToolResultContent Run(string tool, object arguments) =>
+        _toolbox.Run(new ToolCallContent("id", tool, JsonSerializer.SerializeToElement(arguments)));
+
+    [Fact]
+    public void Offers_one_tool_per_lookup_with_an_object_schema()
+    {
+        Assert.Equal(
+            ["check_question", "find_evidence", "get_profile", "get_project", "list_experience", "match_requirements"],
+            _toolbox.Tools.Select(t => t.Name).Order());
+        Assert.All(_toolbox.Tools, t => Assert.Equal("object", t.InputSchema.GetProperty("type").GetString()));
+    }
+
+    [Fact]
+    public void Get_project_reports_not_on_record()
+    {
+        var result = Run("get_project", new { idOrTitle = " blockchain " });
+
+        Assert.False(result.IsError);
+        Assert.Contains("\"status\":\"NotOnRecord\"", result.Result);
+        Assert.Contains("\"query\":\"blockchain\"", result.Result);
+    }
+
+    [Fact]
+    public void Match_requirements_reads_the_list_and_the_project_cap()
+    {
+        var result = Run("match_requirements", new { requirements = new[] { "Azure SQL", "Kubernetes" }, maxProjects = 1 });
+
+        Assert.False(result.IsError);
+        using var json = JsonDocument.Parse(result.Result);
+        var matches = json.RootElement.GetProperty("requirements");
+        Assert.Equal("Evidenced", matches[0].GetProperty("status").GetString());
+        Assert.Equal("ListedWithoutEvidence", matches[1].GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public void Too_many_requirements_is_an_error_for_the_model()
+    {
+        var result = Run("match_requirements", new { requirements = Enumerable.Repeat("C#", RecordToolbox.MaxRequirements + 1) });
+
+        Assert.True(result.IsError);
+    }
+
+    [Theory]
+    [InlineData("find_evidence")]
+    [InlineData("get_project")]
+    [InlineData("check_question")]
+    [InlineData("match_requirements")]
+    public void Missing_arguments_are_errors_for_the_model(string tool)
+    {
+        var result = Run(tool, new { });
+
+        Assert.True(result.IsError);
+        Assert.Contains("error", result.Result);
+    }
+
+    [Fact]
+    public void An_unknown_tool_is_an_error_for_the_model()
+    {
+        var result = Run("delete_everything", new { });
+
+        Assert.True(result.IsError);
+        Assert.Contains("delete_everything", result.Result);
+    }
+}

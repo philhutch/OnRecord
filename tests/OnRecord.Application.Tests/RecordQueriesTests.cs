@@ -236,7 +236,7 @@ public class RecordQueriesTests
         Assert.Throws<ArgumentNullException>(() => _queries.CheckQuestion(null!));
     }
 
-    private static KnowledgeBase Knowledge() => new(
+    internal static KnowledgeBase Knowledge() => new(
         new Profile(
             "Jordan Sample",
             "Senior Backend Developer",

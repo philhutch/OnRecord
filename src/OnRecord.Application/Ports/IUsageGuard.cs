@@ -1,0 +1,36 @@
+using OnRecord.Application.Chat;
+
+namespace OnRecord.Application.Ports;
+
+/// <summary>
+/// Who is asking, for limits only. <see cref="ClientKey"/> is an opaque key the host derives (for example a
+/// salted hash of the caller's address); it is never written to the conversation log.
+/// </summary>
+public sealed record UsageRequest(string ClientKey, ConversationId ConversationId);
+
+public sealed record UsageDecision(bool Allowed, string? Reason)
+{
+    public static UsageDecision Allow { get; } = new(true, null);
+
+    public static UsageDecision Deny(string reason) => new(false, reason);
+}
+
+/// <summary>Tokens held against the shared budget for one model call, until the call's real usage is known.</summary>
+public sealed record UsageReservation(UsageRequest Request, long Tokens, DateOnly Day);
+
+/// <summary>
+/// Keeps spending and abuse in check. Each question is admitted once (per-client limits), and every model call
+/// first reserves tokens against the shared budget, then settles the reservation with what the call really used.
+/// Reserving before each call is what makes the budget a hard cap, also across concurrent questions.
+/// </summary>
+public interface IUsageGuard
+{
+    /// <summary>Counts one question against the caller's limits.</summary>
+    Task<UsageDecision> CheckAsync(UsageRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>Holds <paramref name="tokens"/> for one model call, or returns null when the budget can't cover it.</summary>
+    Task<UsageReservation?> ReserveAsync(UsageRequest request, long tokens, CancellationToken cancellationToken = default);
+
+    /// <summary>Replaces a reservation with the call's real usage.</summary>
+    Task SettleAsync(UsageReservation reservation, ChatUsage actual, CancellationToken cancellationToken = default);
+}
