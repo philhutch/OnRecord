@@ -59,6 +59,8 @@ Chat__Model__Model=claude-opus-5-5 dotnet run --project src/OnRecord.ChatApi
 curl -s localhost:5081/chat -H 'Content-Type: application/json' -d '{"message":"Has Jordan worked with Azure SQL?"}'
 ```
 
+In the Development environment (the default when you run it from Visual Studio or with `dotnet run`), the API also serves a Swagger page at http://localhost:5081/swagger. Open `POST /chat`, choose **Try it out**, edit the question and choose **Execute**. To ask a follow-up, add the `conversationId` from the reply to the next request. The page and its OpenAPI document (`/openapi/v1.json`) are not served in Production.
+
 Settings (in `appsettings.json`, or environment variables such as `Chat__Limits__DailyTokenBudget`):
 
 | Setting | Default | What it does |

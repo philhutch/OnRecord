@@ -122,10 +122,32 @@ public sealed class ChatEndpointTests : IDisposable
         Assert.Throws<ArgumentOutOfRangeException>(() => server.CreateClient());
     }
 
+    [Fact]
+    public async Task Serves_a_swagger_page_in_development()
+    {
+        using var server = new ExampleServer(environment: "Development");
+        using var client = server.CreateClient();
+
+        var document = await client.GetStringAsync("/openapi/v1.json");
+        Assert.Contains("\"/chat\"", document, StringComparison.Ordinal);
+        Assert.Contains("What has this person built with Azure?", document, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/swagger/index.html")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Hides_the_swagger_page_in_production()
+    {
+        using var server = new ExampleServer();
+        using var client = server.CreateClient();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/openapi/v1.json")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/swagger/index.html")).StatusCode);
+    }
+
     private static ChatModelReply Say(string text) =>
         new([new TextContent(text)], ChatStopReason.Finished, new ChatUsage(10, 5));
 
-    private sealed class ExampleServer(bool replaceModel = true, Dictionary<string, string>? settings = null) : WebApplicationFactory<Program>
+    private sealed class ExampleServer(bool replaceModel = true, Dictionary<string, string>? settings = null, string environment = "Production") : WebApplicationFactory<Program>
     {
         private static readonly string Example = Path.Combine(AppContext.BaseDirectory, "examples", "jordan-sample");
 
@@ -133,7 +155,7 @@ public sealed class ChatEndpointTests : IDisposable
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseEnvironment("Production");
+            builder.UseEnvironment(environment);
             builder.UseSetting("Knowledge:Path", Example);
             builder.UseSetting("Chat:Limits:QuestionsPerClientPerHour", "2");
             foreach (var (key, value) in settings ?? [])

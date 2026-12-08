@@ -10,6 +10,8 @@ using OnRecord.Domain.Knowledge;
 using OnRecord.Infrastructure.Chat;
 using OnRecord.Infrastructure.Knowledge;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.OpenApi;
+using System.Text.Json.Nodes;
 
 // A thin host: it loads one knowledge folder and answers visitors' questions with a language model that can only
 // call the RecordQueries lookups. Nothing here decides what is true.
@@ -57,6 +59,18 @@ builder.Services.AddSingleton<IChatModel>(services =>
 });
 builder.Services.AddSingleton<AnswerVisitorQuestion>();
 builder.Services.AddSingleton<ClientKeys>();
+
+// An OpenAPI document and a Swagger page for trying /chat by hand. Only served in Development (see below).
+builder.Services.AddOpenApi(openApi => openApi.AddOperationTransformer((operation, _, _) =>
+{
+    // Prefill the Swagger form with a first question rather than a blank body.
+    if (operation.RequestBody?.Content?.TryGetValue("application/json", out var json) == true && json is OpenApiMediaType media)
+    {
+        media.Example = new JsonObject { ["message"] = "What has this person built with Azure?" };
+    }
+
+    return Task.CompletedTask;
+}));
 
 builder.Services.ConfigureHttpJsonOptions(json =>
     json.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -108,8 +122,27 @@ if (origins.Length > 0)
     app.UseCors();
 }
 
-app.MapGet("/", () => "OnRecord chat API. POST a question to /chat.");
-app.MapPost("/chat", ChatEndpoint.HandleAsync);
+if (app.Environment.IsDevelopment())
+{
+    // Local testing only: open /swagger, pick POST /chat and send a question.
+    app.MapOpenApi();
+    app.UseSwaggerUI(swagger =>
+    {
+        swagger.SwaggerEndpoint("/openapi/v1.json", "OnRecord chat API");
+        swagger.DocumentTitle = "OnRecord chat API";
+    });
+}
+
+app.MapGet("/", () => "OnRecord chat API. POST a question to /chat.").ExcludeFromDescription();
+app.MapPost("/chat", ChatEndpoint.HandleAsync)
+    .WithTags("Chat")
+    .WithSummary("Ask a question about the person on record.")
+    .WithDescription("Leave conversationId out for the first question, then send back the one from the reply. "
+        + "Small talk such as \"hi\" gets the \"not on record\" reply, because every answer needs a lookup behind it.")
+    .Produces<ChatResponseBody>(StatusCodes.Status200OK)
+    .Produces<ChatResponseBody>(StatusCodes.Status400BadRequest)
+    .Produces<ChatResponseBody>(StatusCodes.Status429TooManyRequests)
+    .Produces<ChatResponseBody>(StatusCodes.Status503ServiceUnavailable);
 
 app.Run();
 
