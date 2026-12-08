@@ -33,6 +33,7 @@ coverage*.info
 
 # Local secrets and settings
 .env.*
+!.env.example
 appsettings.*.local.json
 local.settings.json
 
