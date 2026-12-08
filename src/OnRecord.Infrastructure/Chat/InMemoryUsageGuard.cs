@@ -41,9 +41,10 @@ public sealed class InMemoryUsageGuard : IUsageGuard
     public Task<UsageDecision> CheckAsync(UsageRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var now = _time.GetUtcNow();
         lock (_gate)
         {
+            // Read the clock under the lock, so a stale sample can't be applied after a newer one.
+            var now = _time.GetUtcNow();
             RollDay(now);
             if (_limits.DailyTokenBudget > 0 && Committed >= _limits.DailyTokenBudget)
             {
@@ -115,7 +116,8 @@ public sealed class InMemoryUsageGuard : IUsageGuard
     private void RollDay(DateTimeOffset now)
     {
         var today = DateOnly.FromDateTime(now.UtcDateTime);
-        if (today != _day)
+        // Only ever moves forward: an earlier time (a clock step back) never reopens a past day.
+        if (today > _day)
         {
             _day = today;
             // Calls still in flight keep their reservations, so new work can't use the same tokens twice.

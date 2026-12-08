@@ -217,8 +217,20 @@ public sealed class AnswerVisitorQuestion
             return null;
         }
 
-        // If the call throws, the reservation is left in place: the provider may have billed part of it.
-        var reply = await _model.CompleteAsync(request, cancellationToken).ConfigureAwait(false);
+        ChatModelReply reply;
+        try
+        {
+            reply = await _model.CompleteAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Failed or cancelled: the provider may still have billed it, so settle the full reservation on its own
+            // day. Settling (rather than leaving it open) keeps a failure from holding budget forever.
+            await _usageGuard.SettleAsync(reservation, new ChatUsage(reservation.Tokens, 0), CancellationToken.None)
+                .ConfigureAwait(false);
+            throw;
+        }
+
         await _usageGuard.SettleAsync(reservation, reply.Usage, CancellationToken.None).ConfigureAwait(false);
         return reply;
     }

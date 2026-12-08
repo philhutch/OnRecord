@@ -137,14 +137,31 @@ public class AnswerVisitorQuestionTests
     }
 
     [Fact]
-    public async Task Keeps_the_reservation_when_a_model_call_fails()
+    public async Task Settles_a_failed_model_call_for_its_full_reservation()
     {
         var chat = Chat(new ScriptedModel()); // no replies: the first call throws
 
         await Assert.ThrowsAnyAsync<Exception>(() => chat.AskAsync(Ask("Hi")));
 
-        Assert.Single(_guard.Reservations);
-        Assert.Equal(0, _guard.SettleCalls); // the provider may have billed it, so it stays spent
+        var reserved = Assert.Single(_guard.Reservations);
+        Assert.Equal(1, _guard.SettleCalls);
+        Assert.Equal(new ChatUsage(reserved, 0), _guard.Recorded); // charged in full, then closed
+    }
+
+    [Fact]
+    public async Task Settles_a_cancelled_model_call_and_lets_the_cancellation_through()
+    {
+        using var cancel = new CancellationTokenSource();
+        var release = new TaskCompletionSource();
+        var model = new ScriptedModel(ScriptedModel.Say("Hello.")) { Hold = (0, release) };
+        var chat = Chat(model);
+
+        var asking = chat.AskAsync(Ask("Hi"), cancel.Token);
+        cancel.Cancel();
+        release.SetException(new OperationCanceledException(cancel.Token));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => asking);
+        Assert.Equal(1, _guard.SettleCalls);
     }
 
     [Fact]

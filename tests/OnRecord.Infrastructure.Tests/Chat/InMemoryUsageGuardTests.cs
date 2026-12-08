@@ -82,6 +82,31 @@ public class InMemoryUsageGuardTests
         Assert.Null(await guard.ReserveAsync(From("c"), 1));
     }
 
+    [Fact]
+    public async Task A_failed_call_settled_in_full_does_not_hold_the_next_days_budget()
+    {
+        var guard = new InMemoryUsageGuard(new UsageLimits { DailyTokenBudget = 1000 }, _time);
+        var failed = await guard.ReserveAsync(From("a"), 700);
+        await guard.SettleAsync(failed!, new ChatUsage(700, 0)); // what the use case does when a call throws
+
+        Assert.Null(await guard.ReserveAsync(From("b"), 301)); // charged in full today
+        _time.Now = _time.Now.AddHours(3);
+        Assert.NotNull(await guard.ReserveAsync(From("b"), 1000)); // nothing carried into tomorrow
+    }
+
+    [Fact]
+    public async Task A_clock_step_back_never_reopens_the_previous_day()
+    {
+        var guard = new InMemoryUsageGuard(new UsageLimits { DailyTokenBudget = 1000 }, _time);
+        _time.Now = _time.Now.AddHours(3); // new day
+        var today = await guard.ReserveAsync(From("a"), 600);
+        await guard.SettleAsync(today!, new ChatUsage(600, 0));
+
+        _time.Now = _time.Now.AddHours(-3); // a stale or stepped-back reading from yesterday
+        Assert.True((await guard.CheckAsync(From("b"))).Allowed);
+        Assert.Null(await guard.ReserveAsync(From("b"), 401)); // today's 600 still counted
+    }
+
     [Theory]
     [InlineData(0, 1000)]
     [InlineData(30, -1)]
