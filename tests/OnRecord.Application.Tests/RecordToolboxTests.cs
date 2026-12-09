@@ -41,6 +41,19 @@ public class RecordToolboxTests
     }
 
     [Fact]
+    public void List_education_leaves_out_a_missing_year()
+    {
+        var result = Run("list_education", new { });
+
+        Assert.False(result.IsError);
+        using var json = JsonDocument.Parse(result.Result);
+        var entries = json.RootElement;
+        Assert.Equal(2021, entries[0].GetProperty("year").GetInt32());
+        Assert.Equal("Example Community College", entries[2].GetProperty("institution").GetString());
+        Assert.False(entries[2].TryGetProperty("year", out _));
+    }
+
+    [Fact]
     public void Get_project_reports_not_on_record()
     {
         var result = Run("get_project", new { idOrTitle = " blockchain " });

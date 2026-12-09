@@ -49,6 +49,44 @@ public class RecordQueriesTests
     }
 
     [Fact]
+    public void ListSkills_merges_categories_that_differ_only_in_case_or_spaces()
+    {
+        var knowledge = Knowledge() with
+        {
+            Skills =
+            [
+                new Skill("C#", "Languages", [], [], null),
+                new Skill("Azure SQL", "Data", [], [], null),
+                new Skill("F#", " languages ", [], [], null),
+            ],
+        };
+
+        var categories = new RecordQueries(knowledge).ListSkills();
+
+        Assert.Equal(["Languages", "Data"], categories.Select(c => c.Category));
+        Assert.Equal(["C#", "F#"], categories[0].Skills.Select(s => s.Name));
+    }
+
+    [Fact]
+    public void ListEducation_keeps_file_order_for_the_same_year_and_for_undated_entries()
+    {
+        var knowledge = Knowledge() with
+        {
+            Education =
+            [
+                new Education("Undated A", "Course", null),
+                new Education("Same year A", "Course", 2020),
+                new Education("Undated B", "Course", null),
+                new Education("Same year B", "Course", 2020),
+            ],
+        };
+
+        var education = new RecordQueries(knowledge).ListEducation();
+
+        Assert.Equal(["Same year A", "Same year B", "Undated A", "Undated B"], education.Select(e => e.Institution));
+    }
+
+    [Fact]
     public void ListEducation_puts_the_most_recent_first_and_undated_last()
     {
         var education = _queries.ListEducation();

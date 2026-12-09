@@ -75,7 +75,7 @@ Settings (in `appsettings.json`, or environment variables such as `Chat__Limits_
 | `Chat:Limits:DailyTokenBudget` | 1,000,000 | Site-wide model tokens per UTC day (0 for no cap). Every model call first reserves an upper bound: one input token per UTF-8 byte (a byte-level tokenizer never needs more), a fixed allowance for the provider's framing, and the full `MaxOutputTokens`, which includes reasoning. The reservation is then settled to the real usage. Open reservations count, also across UTC midnight, and a call counts against the day it reserved on, so the cap holds across rounds, concurrent questions and the day change. The bound is several times typical usage, so set the budget with headroom. Cache reads count as full input tokens here, so the cap is in tokens, not dollars. |
 | `Chat:Log:RetentionDays` | 90 | How long conversations are kept. |
 | `Chat:MaxQuestionLength` | 1000 | Longest question, in characters. |
-| `Chat:MaxToolRounds` | 5 | Most model calls per question. |
+| `Chat:MaxToolRounds` | 6 | Most model calls per question. |
 | `Chat:MaxTurnsPerConversation` | 20 | Most questions in one conversation. |
 | `Chat:TooLongAnswer` | (a short apology) | The reply when an answer hits `MaxOutputTokens`. |
 | `Chat:HistoryTurns` | 6 | Earlier turns sent to the model as context. |

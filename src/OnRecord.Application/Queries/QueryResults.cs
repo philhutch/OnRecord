@@ -42,7 +42,7 @@ public sealed record SkillEvidence(
 public sealed record SkillSummary(string Name, string Category, string? Note);
 
 /// <summary>
-/// One category of skills, in the order the skills file first uses it. <see cref="ListSkills"/> groups by category so
+/// One category of skills, in the order the skills file first uses it. <see cref="RecordQueries.ListSkills"/> groups by category so
 /// the category isn't repeated on every skill.
 /// </summary>
 public sealed record SkillCategory(string Category, IReadOnlyList<SkillListing> Skills);
