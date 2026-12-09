@@ -110,8 +110,9 @@ public sealed record DeclinedTopic(string Topic, IReadOnlyList<string> Keywords,
 public sealed record SmallTalkReply(string Name, IReadOnlyList<string> Phrases, string Reply)
 {
     /// <summary>
-    /// Lowercase words, with punctuation and symbols dropped and spaces collapsed: "Hi!", "hi :)" and " HI " all become
-    /// "hi", and "Thank you." becomes "thank you". Apostrophes are dropped too, so "that's all" becomes "thats all".
+    /// Lowercase words separated by single spaces. Spaces, punctuation and symbols all separate words: "Hi!", "hi :)" and
+    /// " HI " all become "hi", and "bye-bye" becomes "bye bye". Apostrophes are dropped without a break, so "that's all"
+    /// becomes "thats all".
     /// </summary>
     public static string NormalizePhrase(string text)
     {
@@ -130,8 +131,9 @@ public sealed record SmallTalkReply(string Name, IReadOnlyList<string> Phrases, 
                 builder.Append(char.ToLowerInvariant(c));
                 space = false;
             }
-            else if (char.IsWhiteSpace(c))
+            else if (c is not ('\'' or '\u2018' or '\u2019'))
             {
+                // Spaces and other punctuation separate words ("bye-bye" is "bye bye"); apostrophes don't ("that's").
                 space = true;
             }
         }

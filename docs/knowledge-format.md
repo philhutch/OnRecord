@@ -63,7 +63,7 @@ Use `note` for caveats a recruiter should hear with the skill, such as "design w
 
 ### Small talk
 
-A chat that checks every answer against the record would otherwise answer "hi" with the "not on record" reply. A message gets a small-talk `reply` only when the whole message is one of its `phrases`, ignoring case, punctuation and spacing: "Hi!", " hi " and "HI :)" all match `hi`, but "Hi, has Jordan used Azure?" doesn't, and goes to the model as a question. Apostrophes are ignored too, so `that's all` and `thats all` match the same messages. The reply is given word for word, never sent to the model, and still logged with the conversation. A phrase can belong to only one reply, and needs at least one letter or digit.
+A chat that checks every answer against the record would otherwise answer "hi" with the "not on record" reply. A message gets a small-talk `reply` only when the whole message is one of its `phrases`, ignoring case, punctuation and spacing: "Hi!", " hi " and "HI :)" all match `hi`, but "Hi, has Jordan used Azure?" doesn't, and goes to the model as a question. Punctuation between words counts as a space, so "bye-bye" matches `bye bye`, but apostrophes are dropped, so `that's all` and `thats all` match the same messages. The reply is given word for word, never sent to the model, and still logged with the conversation. A phrase can belong to only one reply, and needs at least one letter or digit.
 
 ```yaml
 smallTalk:

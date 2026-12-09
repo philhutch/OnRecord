@@ -24,6 +24,8 @@ public class RecordQueriesTests
     [InlineData("Hey   there :)", "greeting")]
     [InlineData("Thank you.", "thanks")]
     [InlineData("bye!", "goodbye")]
+    [InlineData("hey-there", "greeting")] // punctuation separates words
+    [InlineData("hey,there", "greeting")]
     public void MatchSmallTalk_ignores_case_punctuation_and_spacing(string message, string name)
     {
         Assert.Equal(name, _queries.MatchSmallTalk(message)?.Name);
