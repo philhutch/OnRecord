@@ -10,13 +10,13 @@ Mostly recruiters and hiring managers. They arrive from a link on a resume or a 
 
 ## Visitor journey
 
-1. **Land.** A chat-first page, like opening a new chat: the person's name, one line (headline, location, availability), a large ask box and four starter chips. Top links: Full resume, profile link, Contact.
+1. **Land.** A chat-first page, like opening a new chat: the person's name, one line (headline, location, availability), a large ask box and four starter chips, one of them "Match [name] to my job posting". The ask box is a two-row text area that grows, so the placeholder wraps on phones and a pasted job posting stays readable before sending. Top links: Full resume, profile link, Contact, and "New chat" once a chat has started.
 2. **Get the overview.** The first chip, "Give me the quick overview", shows a cued-up overview card (below). Follow-up chips sit under it.
 3. **Ask or tap.** A typed question or a pasted job requirement gets a short answer (two or three sentences, one concrete example), one follow-up offer and two or three tap-to-ask suggestions from `POST /chat`.
-4. **Small talk.** "Hi", "thanks", "bye" and similar get approved replies, matched exactly and never sent to the model (#27).
+4. **Small talk.** "Hi", "thanks", "bye" and similar get approved replies, matched exactly and never sent to the model (#27). They are still added to the conversation log, so "Include this chat" sends the whole thread.
 5. **Edges.** When the record is silent, the "not on record" reply points to Contact. When the rate limit is hit (429) or the model is down (503), the chat says so plainly and keeps what the visitor typed; the overview card, resume page and contact form still work.
 6. **Contact.** A short form (name, email, message, "Include this chat" ticked by default) sends to the site owner only (#17).
-7. **Come back.** The chat stays in the visitor's browser for a set number of days (default 7), so closing the tab by mistake doesn't lose their place. "New chat" clears it.
+7. **Come back.** The chat stays in the visitor's browser for a set number of days (default 7), so closing the tab by mistake doesn't lose their place. "New chat", in the header once a chat has started, clears it.
 
 ## Mockups
 
