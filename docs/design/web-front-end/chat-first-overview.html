@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat-first: after the overview</title>
+<style>
+body{margin:0;background:#f7f7f5;color:#1c1f23;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+a{color:#1f5fae}a:hover{color:#174a88}
+.chip{display:inline-block;padding:8px 14px;min-height:44px;box-sizing:border-box;border:1px solid #c9d6ea;border-radius:999px;background:#fff;color:#1f5fae;font-weight:600;font-size:14px;line-height:1.9;text-decoration:none}
+.hdr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px}
+.hdr .nav{display:flex;flex-wrap:wrap;gap:0 4px;margin-left:auto}
+.hdr .nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 8px}
+.hdr .new{order:3}
+@media (max-width:600px){.hdr .new{order:0;margin-left:auto}.hdr .nav{order:2;width:100%;margin-left:-8px}}
+</style>
+</head>
+<body>
+<div style="width:100%;display:flex;flex-direction:column">
+  <header class="hdr" style="padding:12px 28px;border-bottom:1px solid #e3e5e8;background:#fff">
+    <a href="#" style="font-weight:700;color:#1c1f23;text-decoration:none">Jordan Sample</a>
+    <nav aria-label="Links" class="nav" style="font-size:15px">
+      <a href="#">Full resume</a>
+      <a href="#">LinkedIn</a>
+      <a href="#">Contact Jordan</a>
+    </nav>
+    <button type="button" class="new" style="min-height:44px;padding:0 14px;border:1px solid #1f5fae;border-radius:8px;background:#fff;color:#1f5fae;font:inherit;font-weight:600;font-size:15px">New chat</button>
+  </header>
+
+  <main style="width:100%;max-width:760px;margin:0 auto;padding:28px 20px 0;box-sizing:border-box;display:flex;flex-direction:column;gap:18px">
+    <div style="display:flex;justify-content:flex-end">
+      <p style="margin:0;background:#1f5fae;color:#fff;padding:10px 14px;border-radius:14px 14px 4px 14px">Give me the quick overview</p>
+    </div>
+
+    <article aria-label="Resume overview" style="background:#fff;border:1px solid #e3e5e8;border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:16px">
+      <div style="display:flex;gap:16px;align-items:center"><div role="img" aria-label="Photo" style="width:64px;height:64px;border-radius:50%;flex-shrink:0;background:#dfe7f3;color:#1f5fae;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:21px;">JS</div><div><h2 style="margin:0;font-size:22px">Jordan Sample</h2>
+        <p style="margin:2px 0 0;color:#1f5fae;font-weight:600">Senior Backend Developer (.NET, Azure)</p>
+        <p style="margin:6px 0 0;color:#5b6470;font-size:15px">Hybrid in the Seattle area · Available within two weeks</p>
+      </div></div>
+      <p style="margin:0">Senior C#/.NET backend developer with eight years on a multi-tenant SaaS product at Contoso. Leads architecture and planning for a team of five while staying hands-on in the code.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">
+        <div style="background:#f7f7f5;border-radius:10px;padding:14px">
+          <p style="margin:0;font-weight:700">Live migration to Azure SQL</p>
+          <p style="margin:2px 0 0;color:#5b6470;font-size:14px">Moved the order domain off a legacy shared database over six months while customers kept using the product.</p>
+        </div>
+        <div style="background:#f7f7f5;border-radius:10px;padding:14px">
+          <p style="margin:0;font-weight:700">Multi-tenant sign-in</p>
+          <p style="margin:2px 0 0;color:#5b6470;font-size:14px">Enterprise single sign-on per customer tenant and a resource-based permission model.</p>
+        </div>
+        <div style="background:#f7f7f5;border-radius:10px;padding:14px">
+          <p style="margin:0;font-weight:700">Reporting API</p>
+          <p style="margin:2px 0 0;color:#5b6470;font-size:14px">Replaced hand-run SQL reports for a finance team with a REST API.</p>
+        </div>
+      </div>
+      <div>
+        <p style="margin:0 0 4px;font-weight:600;font-size:15px">Core skills</p>
+        <p style="margin:0;color:#5b6470;font-size:15px">C#, Azure SQL, SQL Server, Entity Framework Core, Clean Architecture, OAuth 2.0 / OpenID Connect, Technical leadership</p>
+      </div>
+      <div style="border-top:1px solid #eef0f2;padding-top:12px">
+        <p style="margin:0;font-weight:600;font-size:15px">Experience</p>
+        <p style="margin:2px 0 0;color:#5b6470;font-size:15px">Senior Software Developer and Technical Lead, Contoso Ltd., 2018–now · Software Developer, Fabrikam, Inc., 2015–2018</p>
+      </div>
+      <p style="margin:0;color:#5b6470;font-size:13px">Built straight from Jordan's knowledge folder, not written by the AI.</p>
+    </article>
+
+    <p style="margin:0;color:#5b6470">Where would you like to go next?</p>
+    <div style="display:flex;flex-wrap:wrap;gap:8px">
+      <a class="chip" href="#">The Azure SQL migration</a>
+      <a class="chip" href="#">Jordan's leadership style</a>
+      <a class="chip" href="#">Is Jordan available, and where?</a>
+    </div>
+  </main>
+
+  <div style="width:100%;max-width:760px;margin:28px auto 0;padding:0 20px 28px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px">
+    <form style="display:flex;gap:8px;background:#fff;border:1px solid #c4c9cf;border-radius:16px;padding:6px">
+      <label for="q2" style="position:absolute;left:-9999px">Your question</label>
+      <textarea id="q2" rows="1" placeholder="Ask a follow-up" style="flex:1;min-width:0;padding:12px;border:0;font:inherit;line-height:1.4;background:transparent;resize:none"></textarea>
+      <button type="submit" aria-label="Ask" style="width:46px;height:46px;border:0;border-radius:12px;background:#1f5fae;color:#fff;display:flex;align-items:center;justify-content:center">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"></path><path d="M5 12l7-7 7 7"></path></svg>
+      </button>
+    </form>
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
+      <p style="margin:0;color:#5b6470;font-size:13px;max-width:52ch">AI assistant, can be wrong. What you type is kept 90 days, emails and phones masked. This chat stays in your browser for 7 days.</p>
+      <a href="#" style="padding:10px 16px;border:1px solid #1f5fae;border-radius:8px;font-weight:600;text-decoration:none">Contact Jordan with this chat</a>
+    </div>
+  </div>
+</div>
+</body>
+</html>

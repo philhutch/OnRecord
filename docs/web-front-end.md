@@ -1,0 +1,86 @@
+# Web front end design
+
+How a visitor uses an OnRecord site, and why it is built this way. Written with the made-up example person in `examples/jordan-sample/`. Each site restyles it and writes its own copy in its private site repository.
+
+Tracking issue: #31.
+
+## Who it's for
+
+Mostly recruiters and hiring managers. They arrive from a link on a resume or a professional profile, often with a job posting open in another tab. They give the page seconds, not minutes, and many are on a phone.
+
+## Visitor journey
+
+1. **Land.** A chat-first page, like opening a new chat: the person's name, one line (headline, location, availability), a large ask box and four starter chips, one of them "Match [name] to my job posting". The ask box is a two-row text area that grows, so the placeholder wraps on phones and a pasted job posting stays readable before sending. Top links: Full resume, profile link, Contact, and "New chat" once a chat has started.
+2. **Get the overview.** The first chip, "Give me the quick overview", shows a cued-up overview card (below). Follow-up chips sit under it.
+3. **Ask or tap.** A typed question or a pasted job requirement gets a short answer (two or three sentences, one concrete example), one follow-up offer and two or three tap-to-ask suggestions from `POST /chat`.
+4. **Small talk.** "Hi", "thanks", "bye" and similar get approved replies, matched exactly and never sent to the model (#27). They are still added to the conversation log, so "Include this chat" sends the whole thread.
+5. **Edges.** When the record is silent, the "not on record" reply points to Contact. When the rate limit is hit (429) or the model is down (503), the chat says so plainly and keeps what the visitor typed; the overview card, resume page and contact form still work.
+6. **Contact.** A short form (name, email, message, "Include this chat" ticked by default) sends to the site owner only (#17).
+7. **Come back.** The chat stays in the visitor's browser for a set number of days (default 7), so closing the tab by mistake doesn't lose their place. "New chat", in the header once a chat has started, clears it.
+
+## Mockups
+
+Standalone HTML and screenshots are in [`design/web-front-end/`](design/web-front-end/).
+
+| Landing | After "Give me the quick overview" |
+| --- | --- |
+| ![Chat-first landing, desktop](design/web-front-end/chat-first-landing-desktop.png) | ![Overview card, desktop](design/web-front-end/chat-first-overview-desktop.png) |
+| ![Chat-first landing, phone](design/web-front-end/chat-first-landing-phone.png) | ![Overview card, phone](design/web-front-end/chat-first-overview-phone.png) |
+
+## Choices and reasons
+
+| Choice | Why | Considered instead |
+| --- | --- | --- |
+| Chat-first landing | The chat is what makes the site more than a PDF resume. A blank, familiar chat layout invites a question. | The classic resume page with a chat section under the header. Easier to skim, but the chat reads as an add-on. |
+| Overview card built from the knowledge folder (#28, #29) | Instant, no model cost, doesn't count against the visitor's rate limit, always the same approved facts, works when the chat is down. Updated by editing the knowledge folder, not a prompt. | A model-written overview: reads more naturally, but varies per visitor and spends the rate limit on the most common question. |
+| `/resume` page generated from the knowledge folder, printed to PDF (#29) | One source of truth, so no drift. No separately kept file that might carry private details (a phone number) or document metadata (author, edit history, file paths). Indexable, and works without JavaScript. | Linking a hand-made PDF. |
+| Approved small-talk replies (#27) | A strict evidence check otherwise answers "hi" with "not on record", a poor first impression. Exact matching keeps them outside the model and the evidence rules. | Letting the model answer greetings, which weakens the evidence gate. |
+| Contact form sends to the owner only (#17) | A form that emails any typed address can be abused to send mail to other people. The visitor gets an on-screen confirmation and "Copy chat". | Emailing the visitor a copy. |
+| Contact form spam checks without third-party scripts (#17) | A hidden trap field, a minimum time before sending, and the per-visitor rate limit stop simple bots with nothing loaded from another company. The check sits behind a port so a site can add more. | Self-hosted proof-of-work (ALTCHA) as the next step if spam gets through; hosted checks (Cloudflare Turnstile, Friendly Captcha, hCaptcha, reCAPTCHA) load another company's script. |
+| "Include this chat" ticked by default | The owner sees the conversation that led to the message, and the visitor can see and untick it. | Always attaching it silently. |
+| Job postings go to a separate job-match flow (#33), not the chat | Matching a posting is a different job from chatting. A structured, requirement-by-requirement match is cheaper, keeps a long block of untrusted text out of the chat prompt, has its own length and rate limits, and is easier for a recruiter to scan. | Raising the chat question limit to 3,000 to 4,000 characters so postings are pasted into the chat. |
+| Chat kept in the browser for 7 days, with "New chat" (#30) | A visitor who closes the tab by mistake keeps their place. The limit and the button stop it lingering on a shared computer. The notice says so. | Only until the tab closes (safer on shared computers, but loses work), or forever. |
+
+## Notice
+
+Under the ask box: an AI assistant that answers only from the person's public record and can be wrong; what visitors type is kept for the site's log period with emails and phone numbers masked; the chat stays in this browser for the set number of days. The site sets the exact wording and periods.
+
+## Quality bar
+
+- Works at 390 px wide; touch targets at least 44 px; the ask box stays reachable on phones.
+- Keyboard and screen-reader friendly: labelled input, a live region for new answers, visible focus.
+- Text contrast at least 4.5:1, in light and dark themes.
+- No third-party scripts, trackers or fonts.
+- A loading state while waiting; errors never lose what the visitor typed.
+- In-page actions (chips, "New chat", "Copy chat") are `<button type="button">`; only navigation (Full resume, profile link) is `<a>`.
+- Colours come from CSS custom properties, so the dark theme swaps the accent for a lighter one that keeps 4.5:1.
+
+## Behaviour separate from look
+
+A site must be able to change its style and layout without touching code.
+
+- **Behaviour** (sending questions, chips, saved chat, contact form, job match) lives in one script that finds elements by `data-` attributes, never by class names, tag order or position.
+- **Markup** is plain semantic HTML templates (landing, thread, overview card, contact form) that a site can copy and rearrange, as long as the `data-` hooks stay.
+- **Look** lives only in CSS: a small set of custom properties (colours, fonts, spacing, radius) plus a default stylesheet. A site restyles by overriding the properties or replacing the stylesheet.
+- No inline styles or styling from the script. The contact form's validation and states are shown with attributes (`aria-invalid`, `data-state`) that CSS styles.
+- The default look is deliberately simple: system fonts, one accent colour, light and dark.
+
+## Profile photo
+
+An optional photo of the person sits next to their name on the landing page, the overview card and the resume page. It is set in the knowledge folder (`profile.yaml`: an image path and alt text), so the build step (#29) and the overview lookup (#28) pick it up. With no photo set, the layout simply leaves it out.
+
+## Interaction details
+
+- **Job-posting chip** is handled in the page, like the overview chip, with no call to `POST /chat`. It opens a paste box for the job-match flow (#33), which takes a whole posting and shows one row per requirement: on record with evidence, listed without a project, or not on record. Until that exists, it focuses the ask box with the placeholder "Paste the key requirements from the job posting".
+- **Ask box:** grows up to a maximum height, then scrolls. Enter sends and Shift+Enter adds a line on desktop. The send button sits at the bottom right. A character counter appears near the question length limit (`Chat:MaxQuestionLength`, 1,000 by default). Chat questions stay short on purpose: long postings go to job match instead.
+- **Waiting:** answers are not streamed and can take several seconds, so show "Checking [name]'s record…" and disable sending until the answer arrives, which also prevents double sends.
+- **Contact form** opens as an in-page dialog over the chat, so the visitor keeps their place and can review the thread. "Include this chat" only appears once there has been at least one real chat turn (the overview card alone creates no conversation on the server).
+- **Resume page** has "Back to chat" (which restores the saved chat) and "Print / Save as PDF" (hidden when printing).
+- **Light and dark:** on first visit the page follows the device setting (`prefers-color-scheme`). A toggle in the header switches it; the choice is stored in the browser and applied before the page paints, so there is no flash of the wrong theme. The toggle sets a `data-theme` attribute that the CSS custom properties key off.
+- **Phone header:** name and "New chat" on the first row, site links on the second, each at least 44 px tall.
+
+## Engine and site split
+
+| In OnRecord (this repo) | In each person's private site repository |
+| --- | --- |
+| Reference chat front end (#30), job match (#33), the static build step (#29), the overview lookup (#28), small-talk replies in the knowledge format (#27), the chat API and contact message (#17). | The knowledge folder, copy (landing line, starter chips, notice wording), styling, settings (retention days, log period), and the deploy workflow that pulls a tagged OnRecord version and publishes the built output. |

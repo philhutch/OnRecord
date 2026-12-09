@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat-first landing</title>
+<style>
+body{margin:0;background:#f7f7f5;color:#1c1f23;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+a{color:#1f5fae}a:hover{color:#174a88}
+.chip{display:inline-block;padding:10px 16px;min-height:44px;box-sizing:border-box;border:1px solid #d5dbe3;border-radius:999px;background:#fff;color:#1c1f23;font-weight:600;font-size:15px;line-height:1.5;text-decoration:none}
+.chip.main{background:#1f5fae;border-color:#1f5fae;color:#fff}
+</style>
+</head>
+<body>
+<div style="width:100%;min-height:820px;display:flex;flex-direction:column">
+  <header style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding:18px 28px">
+    <span style="font-weight:700">jordan.example</span>
+    <nav aria-label="Links" style="display:flex;flex-wrap:wrap;gap:20px;font-size:15px">
+      <a href="#">Full resume</a>
+      <a href="#">LinkedIn</a>
+      <a href="#">Contact Jordan</a>
+    </nav>
+  </header>
+
+  <main style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 20px 24px">
+    <div style="width:100%;max-width:720px;display:flex;flex-direction:column;align-items:center;gap:22px;text-align:center">
+      <div>
+        <div style="display:flex;justify-content:center;margin-bottom:14px"><div role="img" aria-label="Photo" style="width:88px;height:88px;border-radius:50%;flex-shrink:0;background:#dfe7f3;color:#1f5fae;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:29px;">JS</div></div>
+        <h1 style="margin:0;font-size:44px;line-height:1.1;letter-spacing:-.02em">Jordan Sample</h1>
+        <p style="margin:10px 0 0;color:#5b6470;font-size:18px">Senior backend developer (.NET, Azure) · Seattle area · available within two weeks</p>
+      </div>
+
+      <form style="width:100%;display:flex;gap:8px;background:#fff;border:1px solid #c4c9cf;border-radius:18px;padding:8px;box-shadow:0 2px 10px rgba(0,0,0,.05)">
+        <label for="q" style="position:absolute;left:-9999px">Your question</label>
+        <textarea id="q" rows="2" placeholder="Ask about Jordan's experience, or paste a job requirement" style="flex:1;min-width:0;padding:10px 12px;border:0;font:inherit;font-size:17px;line-height:1.4;background:transparent;resize:none"></textarea>
+        <button type="submit" aria-label="Ask" style="width:48px;height:48px;border:0;border-radius:12px;background:#1f5fae;color:#fff;display:flex;align-items:center;justify-content:center">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"></path><path d="M5 12l7-7 7 7"></path></svg>
+        </button>
+      </form>
+
+      <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px">
+        <a class="chip main" href="#">Give me the quick overview</a>
+        <a class="chip" href="#">What has Jordan built on Azure?</a>
+        <a class="chip" href="#">Has Jordan led a team?</a>
+        <a class="chip" href="#">Match Jordan to my job posting</a>
+      </div>
+    </div>
+  </main>
+
+  <footer style="padding:16px 20px 28px;text-align:center;color:#5b6470;font-size:13px">
+    An AI assistant that answers only from Jordan's public record and can be wrong. What you type is kept for 90 days, with emails and phone numbers masked. Your chat stays in this browser for 7 days.
+  </footer>
+</div>
+</body>
+</html>
