@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <UserSecretsId>4b763edd-1981-43a6-a255-d86ddf95bc5e</UserSecretsId>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\OnRecord.Infrastructure\OnRecord.Infrastructure.csproj" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
