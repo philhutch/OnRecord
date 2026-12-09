@@ -76,6 +76,7 @@ An optional photo of the person sits next to their name on the landing page, the
 - **Waiting:** answers are not streamed and can take several seconds, so show "Checking [name]'s record…" and disable sending until the answer arrives, which also prevents double sends.
 - **Contact form** opens as an in-page dialog over the chat, so the visitor keeps their place and can review the thread. "Include this chat" only appears once there has been at least one real chat turn (the overview card alone creates no conversation on the server).
 - **Resume page** has "Back to chat" (which restores the saved chat) and "Print / Save as PDF" (hidden when printing).
+- **Light and dark:** on first visit the page follows the device setting (`prefers-color-scheme`). A toggle in the header switches it; the choice is stored in the browser and applied before the page paints, so there is no flash of the wrong theme. The toggle sets a `data-theme` attribute that the CSS custom properties key off.
 - **Phone header:** name and "New chat" on the first row, site links on the second, each at least 44 px tall.
 
 ## Engine and site split
