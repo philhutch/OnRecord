@@ -1,6 +1,6 @@
 # Copilot instructions
 
-Follow [AGENTS.md](../AGENTS.md) for all changes and pull request reviews in this repository.
+Follow [AGENTS.md](../AGENTS.md) for all changes and pull request reviews in this repository, including its **Review style** section (label, verdict, Blocking / Should fix / Nit).
 
 Key checks for every review and contribution:
 
