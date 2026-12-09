@@ -7,6 +7,7 @@ namespace OnRecord.Application.Tools;
 public static class RecordToolText
 {
     public const string GetProfile = "get_profile";
+    public const string GetOverview = "get_overview";
     public const string ListExperience = "list_experience";
     public const string GetProject = "get_project";
     public const string ListSkills = "list_skills";
@@ -17,6 +18,9 @@ public static class RecordToolText
 
     public const string GetProfileDescription =
         "The person's profile: headline, location, summary, the roles they want, work setup, availability, contact email, links, and when the record was last updated.";
+
+    public const string GetOverviewDescription =
+        "A quick overview of the person: headline, location, work setup, availability, summary, the projects they chose to highlight (id, title, employer, period, one-line summary), core skills and a one-line history of their roles, newest first. Use it for broad questions such as \"tell me about them\", then go deeper with get_project.";
 
     public const string ListExperienceDescription =
         "Every role, newest first, with its period and summary, and the projects done in it (id, title, period, one-line summary).";

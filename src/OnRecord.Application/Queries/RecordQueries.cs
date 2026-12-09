@@ -22,12 +22,80 @@ public sealed class RecordQueries
 
     public Profile GetProfile() => _knowledge.Profile;
 
-    /// <summary>Roles, newest first, each with its projects.</summary>
-    public IReadOnlyList<ExperienceEntry> ListExperience() =>
+    /// <summary>How many projects the overview features when the profile doesn't choose them.</summary>
+    public const int DefaultHighlights = 3;
+
+    /// <summary>How many core skills the overview lists when the profile doesn't choose them.</summary>
+    public const int DefaultCoreSkills = 8;
+
+    /// <summary>
+    /// The quick overview, for an overview card or the top of a resume page. Highlights are the profile's
+    /// <c>highlights</c> in order, or else the <see cref="DefaultHighlights"/> newest projects. Core skills are the
+    /// profile's <c>coreSkills</c> in order, or else the <see cref="DefaultCoreSkills"/> skills shown by the most
+    /// projects (file order breaks ties), leaving out skills with no project.
+    /// </summary>
+    public Overview GetOverview()
+    {
+        var profile = _knowledge.Profile;
+        var highlights = profile.Highlights.Count > 0
+            ? profile.Highlights.Where(_projectsById.ContainsKey).Select(id => _projectsById[id])
+            : NewestFirst(_knowledge.Projects).Take(DefaultHighlights);
+
+        var coreSkills = profile.CoreSkills.Count > 0
+            ? profile.CoreSkills.Select(name => name.Trim())
+                .Select(name => _knowledge.Skills.FirstOrDefault(s => string.Equals(s.Name.Trim(), name, StringComparison.OrdinalIgnoreCase))?.Name.Trim() ?? name)
+            : _knowledge.Skills
+                .Select((skill, order) => (Skill: skill, Order: order, Count: skill.EvidenceProjectIds.Distinct(StringComparer.Ordinal).Count(_projectsById.ContainsKey)))
+                .Where(x => x.Count > 0)
+                .OrderByDescending(x => x.Count)
+                .ThenBy(x => x.Order)
+                .Take(DefaultCoreSkills)
+                .Select(x => x.Skill.Name.Trim());
+
+        return new Overview(
+            profile.Name,
+            profile.Headline,
+            profile.Location,
+            profile.WorkPreferences.WorkSetup,
+            profile.WorkPreferences.Availability,
+            profile.Summary,
+            profile.Photo,
+            highlights.Select(Summarize).ToList(),
+            coreSkills.ToList(),
+            RolesNewestFirst().Select(r => new OverviewRole(r.Employer, r.Title, FormatPeriod(r.Start, r.End))).ToList(),
+            profile.LastUpdated);
+    }
+
+    /// <summary>
+    /// The approved small-talk reply for a message such as "Hi!" or "thanks", or null. The whole message must be one of
+    /// the reply's phrases, ignoring case, punctuation and spacing, so "hi, what does Jordan do?" is not small talk.
+    /// </summary>
+    public SmallTalkReply? MatchSmallTalk(string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var normalized = SmallTalkReply.NormalizePhrase(message);
+        return normalized.Length == 0
+            ? null
+            : _knowledge.Policy.SmallTalk.FirstOrDefault(reply =>
+                reply.Phrases.Any(phrase => string.Equals(SmallTalkReply.NormalizePhrase(phrase), normalized, StringComparison.Ordinal)));
+    }
+
+    private IEnumerable<Role> RolesNewestFirst() =>
         _knowledge.Roles
             .OrderByDescending(r => r.End is null)
             .ThenByDescending(r => r.End)
-            .ThenByDescending(r => r.Start)
+            .ThenByDescending(r => r.Start);
+
+    /// <summary>Ongoing projects first, then the most recently finished, with undated projects last in file order.</summary>
+    private static IEnumerable<Project> NewestFirst(IEnumerable<Project> projects) =>
+        projects
+            .OrderByDescending(p => p.Start is not null && p.End is null)
+            .ThenByDescending(p => p.End ?? p.Start)
+            .ThenByDescending(p => p.Start);
+
+    /// <summary>Roles, newest first, each with its projects.</summary>
+    public IReadOnlyList<ExperienceEntry> ListExperience() =>
+        RolesNewestFirst()
             .Select(r => new ExperienceEntry(
                 r.Id,
                 r.Employer,

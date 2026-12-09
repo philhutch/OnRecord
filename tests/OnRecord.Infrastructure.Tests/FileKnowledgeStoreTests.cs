@@ -23,6 +23,35 @@ public sealed class FileKnowledgeStoreTests : IDisposable
         var migration = Assert.Single(knowledge.Projects, p => p.Id == "order-platform-migration");
         Assert.StartsWith("## What", migration.Story);
         Assert.Equal(new MonthYear(2023, 2), migration.Start);
+
+        Assert.Equal(["order-platform-migration", "tenant-authorization"], knowledge.Profile.Highlights);
+        Assert.Equal(["greeting", "thanks", "goodbye"], knowledge.Policy.SmallTalk.Select(r => r.Name));
+        Assert.Contains("hi", knowledge.Policy.SmallTalk[0].Phrases);
+    }
+
+    [Fact]
+    public async Task Loads_a_photo_that_is_in_the_folder()
+    {
+        CopyExample();
+        Directory.CreateDirectory(Path.Combine(_scratch, "images"));
+        await File.WriteAllBytesAsync(Path.Combine(_scratch, "images", "jordan.png"), [0x89, 0x50, 0x4E, 0x47]);
+        await File.AppendAllTextAsync(Path.Combine(_scratch, "profile.yaml"), "\nphoto:\n  path: images/jordan.png\n  alt: Jordan Sample\n");
+
+        var knowledge = await new FileKnowledgeStore(_scratch).LoadAsync();
+
+        Assert.Equal(new ProfilePhoto("images/jordan.png", "Jordan Sample"), knowledge.Profile.Photo);
+    }
+
+    [Fact]
+    public async Task Reports_a_photo_that_is_missing()
+    {
+        CopyExample();
+        await File.AppendAllTextAsync(Path.Combine(_scratch, "profile.yaml"), "\nphoto:\n  path: jordan.jpg\n  alt: Jordan Sample\n");
+
+        var error = await Assert.ThrowsAsync<KnowledgeLoadException>(() => new FileKnowledgeStore(_scratch).LoadAsync());
+
+        var issue = Assert.Single(error.Issues);
+        Assert.Equal("profile.photo.path", issue.Location);
     }
 
     [Fact]

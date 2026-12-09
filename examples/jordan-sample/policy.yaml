@@ -9,3 +9,15 @@ declinedTopics:
   - topic: Personal life
     keywords: [family, children, kids, married, age, religion]
     response: That's outside what's on record. The focus here is Jordan's work.
+# Approved replies to small talk. A message gets the reply only when the whole message is
+# one of the phrases, ignoring case, punctuation and spacing. Never sent to the model.
+smallTalk:
+  - name: greeting
+    phrases: [hi, hello, hey, hi there, hello there, good morning, good afternoon, good evening]
+    reply: Hi! Ask me anything about Jordan's experience, or tap a question below.
+  - name: thanks
+    phrases: [thanks, thank you, thanks a lot, thank you very much, thx, ty, cheers]
+    reply: You're welcome. Anything else you'd like to know about Jordan's work?
+  - name: goodbye
+    phrases: [bye, goodbye, bye bye, see you, thats all, that's all thanks]
+    reply: Thanks for stopping by. To talk with Jordan directly, email jordan@example.com.

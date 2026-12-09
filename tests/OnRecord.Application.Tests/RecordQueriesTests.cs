@@ -17,6 +17,69 @@ public class RecordQueriesTests
         Assert.Equal(["platform", "migration"], roles[0].Projects.Select(p => p.Id));
     }
 
+    [Theory]
+    [InlineData("Hi", "greeting")]
+    [InlineData("hi!", "greeting")]
+    [InlineData("  HELLO  ", "greeting")]
+    [InlineData("Hey   there :)", "greeting")]
+    [InlineData("Thank you.", "thanks")]
+    [InlineData("bye!", "goodbye")]
+    public void MatchSmallTalk_ignores_case_punctuation_and_spacing(string message, string name)
+    {
+        Assert.Equal(name, _queries.MatchSmallTalk(message)?.Name);
+    }
+
+    [Theory]
+    [InlineData("Hi, has Jordan used Azure SQL?")] // a question, not small talk
+    [InlineData("hey")] // not one of the phrases
+    [InlineData("thanks for nothing, what's the salary?")]
+    [InlineData("?!")]
+    [InlineData("")]
+    public void MatchSmallTalk_needs_the_whole_message_to_be_a_phrase(string message)
+    {
+        Assert.Null(_queries.MatchSmallTalk(message));
+    }
+
+    [Fact]
+    public void GetOverview_features_the_newest_projects_and_best_evidenced_skills_by_default()
+    {
+        var overview = _queries.GetOverview();
+
+        Assert.Equal("Jordan Sample", overview.Name);
+        Assert.Equal("Senior Backend Developer", overview.Headline);
+        Assert.Equal("Two weeks", overview.Availability);
+        Assert.Null(overview.Photo);
+        Assert.Equal(["platform", "migration", "reports"], overview.Highlights.Select(p => p.Id));
+        Assert.Equal("Contoso Ltd.", overview.Highlights[0].Employer);
+
+        // Most projects first, then file order; Kubernetes has no project, so it is left out.
+        Assert.Equal(["C#", "Microsoft Azure", "Azure SQL", "SQL Server"], overview.CoreSkills);
+        Assert.Equal(
+            [new OverviewRole("Contoso Ltd.", "Senior Developer", "2018-04 to present"), new OverviewRole("Fabrikam, Inc.", "Developer", "2015-06 to 2018-03")],
+            overview.Roles);
+    }
+
+    [Fact]
+    public void GetOverview_uses_the_profiles_highlights_core_skills_and_photo_in_order()
+    {
+        var knowledge = Knowledge();
+        knowledge = knowledge with
+        {
+            Profile = knowledge.Profile with
+            {
+                Highlights = ["reports", "migration"],
+                CoreSkills = ["kubernetes", "C#"],
+                Photo = new ProfilePhoto("photo.jpg", "Jordan smiling"),
+            },
+        };
+
+        var overview = new RecordQueries(knowledge).GetOverview();
+
+        Assert.Equal(["reports", "migration"], overview.Highlights.Select(p => p.Id));
+        Assert.Equal(["Kubernetes", "C#"], overview.CoreSkills); // the skill's own spelling
+        Assert.Equal(new ProfilePhoto("photo.jpg", "Jordan smiling"), overview.Photo);
+    }
+
     [Fact]
     public void ListSkills_groups_skills_by_category_in_file_order()
     {
@@ -359,5 +422,13 @@ public class RecordQueriesTests
             [
                 new DeclinedTopic("Compensation", ["salary", "pay", "hourly rate"], "Jordan is happy to discuss compensation directly."),
                 new DeclinedTopic("Personal life", ["family", "children", "age"], "The focus here is Jordan's work."),
-            ]));
+            ])
+        {
+            SmallTalk =
+            [
+                new SmallTalkReply("greeting", ["hi", "hello", "hey there"], "Hi! Ask me anything about Jordan's experience."),
+                new SmallTalkReply("thanks", ["thanks", "thank you"], "You're welcome."),
+                new SmallTalkReply("goodbye", ["bye", "goodbye"], "Thanks for stopping by."),
+            ],
+        });
 }

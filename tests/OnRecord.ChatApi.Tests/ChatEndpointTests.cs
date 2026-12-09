@@ -90,12 +90,26 @@ public sealed class ChatEndpointTests : IDisposable
     {
         _server.Model.Fail = true;
 
-        var response = await _server.CreateClient().PostAsJsonAsync("/chat", new { message = "Hi" });
+        var response = await _server.CreateClient().PostAsJsonAsync("/chat", new { message = "What does Jordan do?" });
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(ChatEndpoint.UnavailableAnswer, body.GetProperty("answer").GetString());
         Assert.Equal("Unavailable", body.GetProperty("outcome").GetString());
+    }
+
+    [Fact]
+    public async Task A_greeting_gets_the_approved_reply_even_when_the_model_is_down()
+    {
+        _server.Model.Fail = true;
+
+        var response = await _server.CreateClient().PostAsJsonAsync("/chat", new { message = "Hi!" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("SmallTalk", body.GetProperty("outcome").GetString());
+        Assert.StartsWith("Hi! Ask me anything about Jordan", body.GetProperty("answer").GetString(), StringComparison.Ordinal);
+        Assert.False(string.IsNullOrEmpty(body.GetProperty("conversationId").GetString()));
     }
 
     [Fact]

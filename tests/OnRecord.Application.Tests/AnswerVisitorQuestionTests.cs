@@ -47,13 +47,75 @@ public class AnswerVisitorQuestionTests
     {
         var model = new ScriptedModel(ScriptedModel.Say("Hello."));
 
-        await Chat(model).AskAsync(Ask("Hi"));
+        await Chat(model).AskAsync(Ask("Who is Jordan?"));
 
         var request = Assert.Single(model.Requests);
         Assert.Contains("Jordan Sample", request.Instructions);
         Assert.Contains("check_question", request.Instructions);
         Assert.Contains("Compensation", request.Instructions);
-        Assert.Equal(8, request.Tools.Count);
+        Assert.Equal(9, request.Tools.Count);
+    }
+
+    [Theory]
+    [InlineData("Hi", "greeting")]
+    [InlineData("  hello!! ", "greeting")]
+    [InlineData("Thank you.", "thanks")]
+    [InlineData("BYE", "goodbye")]
+    public async Task Answers_small_talk_with_the_approved_reply_without_the_model(string message, string name)
+    {
+        var model = new ScriptedModel();
+        var expected = RecordQueriesTests.Knowledge().Policy.SmallTalk.Single(r => r.Name == name).Reply;
+
+        var answer = await Chat(model).AskAsync(Ask(message));
+
+        Assert.Equal(ChatOutcome.SmallTalk, answer.Outcome);
+        Assert.Equal(expected, answer.Answer);
+        Assert.Empty(answer.Suggestions);
+        Assert.Empty(model.Requests);
+        Assert.Empty(_guard.Reservations);
+
+        // Still logged, so the whole chat can be shared later.
+        var turn = Assert.Single(_log.Conversations[answer.ConversationId!.Value].Turns);
+        Assert.Equal(message.Trim(), turn.Question);
+        Assert.Equal(expected, turn.Answer);
+        Assert.Empty(turn.ToolsCalled);
+    }
+
+    [Fact]
+    public async Task Answers_small_talk_even_when_the_question_limit_is_reached()
+    {
+        _guard.Allow = false;
+
+        var answer = await Chat(new ScriptedModel()).AskAsync(Ask("thanks"));
+
+        Assert.Equal(ChatOutcome.SmallTalk, answer.Outcome);
+    }
+
+    [Fact]
+    public async Task Adds_small_talk_to_an_existing_conversation()
+    {
+        var model = new ScriptedModel(
+            ScriptedModel.CheckAnd("Who is Jordan?", "get_profile", new { }),
+            ScriptedModel.Say("Jordan Sample is a senior backend developer."));
+        var chat = Chat(model);
+
+        var first = await chat.AskAsync(Ask("Who is Jordan?"));
+        var second = await chat.AskAsync(Ask("Thanks!", first.ConversationId));
+
+        Assert.Equal(first.ConversationId, second.ConversationId);
+        Assert.Equal(ChatOutcome.SmallTalk, second.Outcome);
+        Assert.Equal(2, _log.Conversations[first.ConversationId!.Value].Turns.Count);
+    }
+
+    [Fact]
+    public async Task Sends_a_greeting_with_a_question_to_the_model()
+    {
+        var model = new ScriptedModel(ScriptedModel.Say("Hello."));
+
+        var answer = await Chat(model).AskAsync(Ask("Hi, has Jordan used Kubernetes?"));
+
+        Assert.NotEqual(ChatOutcome.SmallTalk, answer.Outcome);
+        Assert.Single(model.Requests);
     }
 
     [Fact]
@@ -83,7 +145,7 @@ public class AnswerVisitorQuestionTests
     public async Task An_unknown_conversation_id_starts_a_new_chat()
     {
         var stale = ConversationId.New();
-        var answer = await Chat(new ScriptedModel(ScriptedModel.Say("Hello."))).AskAsync(Ask("Hi", stale));
+        var answer = await Chat(new ScriptedModel(ScriptedModel.Say("Hello."))).AskAsync(Ask("What does Jordan do?", stale));
 
         Assert.NotEqual(stale, answer.ConversationId);
     }
@@ -119,7 +181,7 @@ public class AnswerVisitorQuestionTests
         _guard.Allow = false;
         var model = new ScriptedModel();
 
-        var answer = await Chat(model).AskAsync(Ask("Hi"));
+        var answer = await Chat(model).AskAsync(Ask("What does Jordan do?"));
 
         Assert.Equal(ChatOutcome.LimitReached, answer.Outcome);
         Assert.Equal(_options.LimitReachedAnswer, answer.Answer);
@@ -141,7 +203,7 @@ public class AnswerVisitorQuestionTests
     {
         var chat = Chat(new ScriptedModel()); // no replies: the first call throws
 
-        await Assert.ThrowsAnyAsync<Exception>(() => chat.AskAsync(Ask("Hi")));
+        await Assert.ThrowsAnyAsync<Exception>(() => chat.AskAsync(Ask("What does Jordan do?")));
 
         var reserved = Assert.Single(_guard.Reservations);
         Assert.Equal(1, _guard.SettleCalls);
@@ -156,7 +218,7 @@ public class AnswerVisitorQuestionTests
         var model = new ScriptedModel(ScriptedModel.Say("Hello.")) { Hold = (0, release) };
         var chat = Chat(model);
 
-        var asking = chat.AskAsync(Ask("Hi"), cancel.Token);
+        var asking = chat.AskAsync(Ask("What does Jordan do?"), cancel.Token);
         cancel.Cancel();
         release.SetException(new OperationCanceledException(cancel.Token));
 
@@ -186,7 +248,7 @@ public class AnswerVisitorQuestionTests
     {
         var model = new ScriptedModel(ScriptedModel.Say("Hello."));
 
-        await Chat(model).AskAsync(Ask("Hi"));
+        await Chat(model).AskAsync(Ask("What does Jordan do?"));
 
         var request = Assert.Single(model.Requests);
         Assert.True(_guard.Reservations[0] >= model.MaxOutputTokens + request.Instructions.Length / 4);

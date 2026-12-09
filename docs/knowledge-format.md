@@ -24,6 +24,13 @@ All files are UTF-8. Dates are `YYYY-MM` (year and month), except `profile.lastU
 | `contact.note` | no | A line shown with the email. |
 | `links` | no | `label` and an absolute `url`. |
 | `lastUpdated` | yes | Returned with answers so stale facts are visible. |
+| `highlights` | no | Project ids to feature on the overview, in order. Left out, the overview features the three newest projects. |
+| `coreSkills` | no | Skill names (not aliases) to list as core skills on the overview, in order. Left out, it lists the eight skills shown by the most projects, ties in file order, leaving out skills with no project. |
+| `photo.path`, `photo.alt` | no | A photo shown next to the name. `path` is relative to the knowledge folder (for example `images/jordan.jpg`), must be a `.jpg`, `.jpeg`, `.png` or `.webp` file in the folder, and can't start with `/` or contain `..`. `alt` is required with a path. Leave `photo` out for no photo. |
+
+### The overview
+
+The `get_overview` lookup (and MCP tool) gives a quick, fixed overview built only from this folder, with no language model: name, headline, location, work setup, availability, summary, photo, the highlighted projects (id, title, employer, period, summary), core skills, and each role's employer, title and period, newest first. A web front end shows it as the overview card and at the top of the resume page, and chooses which parts to show; it may, for example, leave availability off the card and let the chat give it when asked.
 
 ## experience.yaml
 
@@ -51,7 +58,19 @@ Use `note` for caveats a recruiter should hear with the skill, such as "design w
 | --- | --- |
 | `voice` | `third-person` (default) or `first-person`. |
 | `unknownAnswer` | What the assistant says when something isn't on record. Point to your email. |
+| `smallTalk` | Optional approved replies to greetings, thanks and goodbyes. Each has a `name`, `phrases` and the `reply`. See below. |
 | `declinedTopics` | Each has `topic`, `keywords` and the `response` to give instead. They match the way FAQ keywords do: whole words and phrases, as candidates the assistant confirms, after any FAQ candidates (`pay` matches "What's the pay?" but not "payments API"). Prefer phrases to single words that mostly appear in technical questions: `hourly rate`, not `rate`, which would also catch "error rate". |
+
+### Small talk
+
+A chat that checks every answer against the record would otherwise answer "hi" with the "not on record" reply. A message gets a small-talk `reply` only when the whole message is one of its `phrases`, ignoring case, punctuation and spacing: "Hi!", " hi " and "HI :)" all match `hi`, but "Hi, has Jordan used Azure?" doesn't, and goes to the model as a question. Apostrophes are ignored too, so `that's all` and `thats all` match the same messages. The reply is given word for word, never sent to the model, and still logged with the conversation. A phrase can belong to only one reply, and needs at least one letter or digit.
+
+```yaml
+smallTalk:
+  - name: greeting
+    phrases: [hi, hello, hey, good morning]
+    reply: Hi! Ask me anything about Jordan's experience, or tap a question below.
+```
 
 ## projects/*.md
 

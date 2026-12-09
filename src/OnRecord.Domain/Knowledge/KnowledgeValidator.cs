@@ -30,6 +30,7 @@ public static class KnowledgeValidator
         ValidateSkillLinks(knowledge.Skills, knowledge.Projects, issues);
         ValidateFaq(knowledge.Faq, issues);
         ValidatePolicy(knowledge.Policy, issues);
+        ValidateOverview(knowledge.Profile, projectIds, knowledge.Skills, issues);
 
         return issues;
     }
@@ -225,6 +226,80 @@ public static class KnowledgeValidator
 
             RequireEach(issues, $"{at}.keywords", topic.Keywords);
         }
+
+        ValidateSmallTalk(policy.SmallTalk, issues);
+    }
+
+    private static void ValidateSmallTalk(IReadOnlyList<SmallTalkReply> replies, List<ValidationIssue> issues)
+    {
+        ReportDuplicates(issues, "policy.smallTalk", replies.Select(r => r.Name.Trim()), StringComparer.OrdinalIgnoreCase);
+
+        foreach (var reply in replies)
+        {
+            var at = $"policy.smallTalk[{reply.Name}]";
+            Require(issues, $"{at}.name", reply.Name);
+            Require(issues, $"{at}.reply", reply.Reply);
+            if (reply.Phrases.Count == 0)
+            {
+                issues.Add(new($"{at}.phrases", "At least one phrase is required."));
+            }
+
+            // A phrase of only punctuation ("?!") would match an empty message, so it counts as blank.
+            if (reply.Phrases.Any(p => SmallTalkReply.NormalizePhrase(p).Length == 0))
+            {
+                issues.Add(new($"{at}.phrases", "Each phrase needs at least one letter or digit."));
+            }
+        }
+
+        // The same phrase under two replies would make the reply depend on file order.
+        ReportDuplicates(
+            issues,
+            "policy.smallTalk phrases",
+            replies.SelectMany(r => r.Phrases.Select(SmallTalkReply.NormalizePhrase).Where(p => p.Length > 0).Distinct(StringComparer.Ordinal)),
+            StringComparer.Ordinal);
+    }
+
+    private static void ValidateOverview(Profile profile, HashSet<string> projectIds, IReadOnlyList<Skill> skills, List<ValidationIssue> issues)
+    {
+        if (profile.Photo is { } photo)
+        {
+            Require(issues, "profile.photo.alt", photo.Alt);
+            if (!IsSafeRelativeImagePath(photo.Path))
+            {
+                issues.Add(new("profile.photo.path", $"'{photo.Path}' must be a .jpg, .jpeg, .png or .webp file inside the knowledge folder, written as a relative path."));
+            }
+        }
+
+        ReportDuplicates(issues, "profile.highlights", profile.Highlights, StringComparer.Ordinal);
+        foreach (var id in profile.Highlights.Where(id => !projectIds.Contains(id)))
+        {
+            issues.Add(new("profile.highlights", $"Project '{id}' does not exist."));
+        }
+
+        var skillNames = skills.Select(s => s.Name.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        ReportDuplicates(issues, "profile.coreSkills", profile.CoreSkills.Select(s => s.Trim()), StringComparer.OrdinalIgnoreCase);
+        foreach (var name in profile.CoreSkills.Where(n => !skillNames.Contains(n.Trim())))
+        {
+            issues.Add(new("profile.coreSkills", $"Skill '{name}' is not listed in skills (use the skill's name, not an alias)."));
+        }
+    }
+
+    private static bool IsSafeRelativeImagePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.Contains('\\', StringComparison.Ordinal) || path.Contains(':', StringComparison.Ordinal)
+            || path.StartsWith('/'))
+        {
+            return false;
+        }
+
+        var segments = path.Split('/');
+        if (segments.Any(s => s.Length == 0 || s is "." or ".." || s.StartsWith('.')))
+        {
+            return false;
+        }
+
+        var extension = System.IO.Path.GetExtension(path).ToLowerInvariant();
+        return extension is ".jpg" or ".jpeg" or ".png" or ".webp";
     }
 
     private static void RequireEach(List<ValidationIssue> issues, string location, IReadOnlyList<string> values)

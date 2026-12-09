@@ -18,6 +18,12 @@ public enum ChatOutcome
 
     /// <summary>The model couldn't be reached. Hosts set this; the use case lets the error through.</summary>
     Unavailable,
+
+    /// <summary>
+    /// A greeting, thanks or goodbye got its approved reply, without calling the model. A front end shows its starter
+    /// questions after it.
+    /// </summary>
+    SmallTalk,
 }
 
 /// <summary>A visitor's question. <see cref="ConversationId"/> is null for the first question of a chat.</summary>
@@ -119,6 +125,17 @@ public sealed class AnswerVisitorQuestion
         if (history.Count >= _options.MaxTurnsPerConversation)
         {
             return new ChatAnswer(ChatOutcome.LimitReached, id, _options.LimitReachedAnswer, []);
+        }
+
+        // Small talk gets the owner's approved reply. It never reaches the model, so it doesn't count against the
+        // question limits or the token budget, and it works when the model is down. It is still logged, so the
+        // conversation reads in full.
+        if (_toolbox.MatchSmallTalk(text) is { } smallTalk)
+        {
+            var smallTalkTurn = new ConversationTurn(
+                _time.GetUtcNow(), TranscriptRedactor.Redact(text), TranscriptRedactor.Redact(smallTalk.Reply), []);
+            await _log.AppendAsync(id, smallTalkTurn, cancellationToken).ConfigureAwait(false);
+            return new ChatAnswer(ChatOutcome.SmallTalk, id, smallTalk.Reply, []);
         }
 
         var usageRequest = new UsageRequest(question.ClientKey, id);

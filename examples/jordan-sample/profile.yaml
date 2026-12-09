@@ -18,4 +18,15 @@ contact:
 links:
   - label: LinkedIn
     url: https://www.linkedin.com/in/jordan-sample-example
+# Projects for the overview card, in order. Leave out to feature the newest three.
+highlights:
+  - order-platform-migration
+  - tenant-authorization
+# Optional: core skills for the overview card (skill names from skills.yaml).
+# Leave out to list the skills shown by the most projects.
+# coreSkills: [C#, Azure SQL, Clean Architecture]
+# Optional: a photo next to the name, relative to this folder.
+# photo:
+#   path: images/jordan.jpg
+#   alt: Jordan Sample smiling
 lastUpdated: 2026-11-27

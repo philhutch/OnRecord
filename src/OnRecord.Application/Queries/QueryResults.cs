@@ -110,3 +110,24 @@ public sealed record QuestionCandidate(
     string Reply,
     string? FaqQuestion,
     string? DeclinedTopic);
+
+/// <summary>
+/// The quick overview of the person, built from the record alone so it is the same every time: who they are, the work
+/// to feature, core skills and a one-line role history. A front end chooses which parts to show; for example, a site
+/// may leave <see cref="Availability"/> off its card and give it only when asked.
+/// </summary>
+public sealed record Overview(
+    string Name,
+    string Headline,
+    string Location,
+    string WorkSetup,
+    string Availability,
+    string Summary,
+    ProfilePhoto? Photo,
+    IReadOnlyList<ProjectSummary> Highlights,
+    IReadOnlyList<string> CoreSkills,
+    IReadOnlyList<OverviewRole> Roles,
+    DateOnly LastUpdated);
+
+/// <summary>One role in the overview's role history, newest first.</summary>
+public sealed record OverviewRole(string Employer, string Title, string Period);
