@@ -54,6 +54,20 @@ Under the ask box: an AI assistant that answers only from the person's public re
 - In-page actions (chips, "New chat", "Copy chat") are `<button type="button">`; only navigation (Full resume, profile link) is `<a>`.
 - Colours come from CSS custom properties, so the dark theme swaps the accent for a lighter one that keeps 4.5:1.
 
+## Behaviour separate from look
+
+A site must be able to change its style and layout without touching code.
+
+- **Behaviour** (sending questions, chips, saved chat, contact form, job match) lives in one script that finds elements by `data-` attributes, never by class names, tag order or position.
+- **Markup** is plain semantic HTML templates (landing, thread, overview card, contact form) that a site can copy and rearrange, as long as the `data-` hooks stay.
+- **Look** lives only in CSS: a small set of custom properties (colours, fonts, spacing, radius) plus a default stylesheet. A site restyles by overriding the properties or replacing the stylesheet.
+- No inline styles or styling from the script. The contact form's validation and states are shown with attributes (`aria-invalid`, `data-state`) that CSS styles.
+- The default look is deliberately simple: system fonts, one accent colour, light and dark.
+
+## Profile photo
+
+An optional photo of the person sits next to their name on the landing page, the overview card and the resume page. It is set in the knowledge folder (`profile.yaml`: an image path and alt text), so the build step (#29) and the overview lookup (#28) pick it up. With no photo set, the layout simply leaves it out.
+
 ## Interaction details
 
 - **Job-posting chip** is handled in the page, like the overview chip, with no call to `POST /chat`. It opens a paste box for the job-match flow (#33), which takes a whole posting and shows one row per requirement: on record with evidence, listed without a project, or not on record. Until that exists, it focuses the ask box with the placeholder "Paste the key requirements from the job posting".
