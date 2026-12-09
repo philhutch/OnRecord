@@ -42,6 +42,19 @@ public sealed record SkillEvidence(
 public sealed record SkillSummary(string Name, string Category, string? Note);
 
 /// <summary>
+/// One category of skills, in the order the skills file first uses it. <see cref="ListSkills"/> groups by category so
+/// the category isn't repeated on every skill.
+/// </summary>
+public sealed record SkillCategory(string Category, IReadOnlyList<SkillListing> Skills);
+
+/// <summary>
+/// A skill as <c>list_skills</c> shows it: the name and aliases <c>find_evidence</c> and <c>match_requirements</c>
+/// accept, how many projects show it (0 means listed without evidence), and its caveat. <see cref="Aliases"/> is null
+/// when there are none, to keep the list short.
+/// </summary>
+public sealed record SkillListing(string Name, IReadOnlyList<string>? Aliases, int ProjectCount, string? Note);
+
+/// <summary>
 /// The answer to a list of job requirements. Each project appears once in <see cref="Projects"/>, in the order the
 /// requirements first cite it, and requirements refer to projects by id, because broad skills such as C# would
 /// otherwise repeat the same projects under every requirement.

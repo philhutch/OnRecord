@@ -29,6 +29,14 @@ public sealed class RecordTools(RecordQueries queries, KnowledgeBase knowledge)
             : project;
     }
 
+    [McpServerTool(Name = RecordToolText.ListSkills, Title = "Skills", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description(RecordToolText.ListSkillsDescription)]
+    public IReadOnlyList<SkillCategory> ListSkills() => queries.ListSkills();
+
+    [McpServerTool(Name = RecordToolText.ListEducation, Title = "Education", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description(RecordToolText.ListEducationDescription)]
+    public IReadOnlyList<Education> ListEducation() => queries.ListEducation();
+
     [McpServerTool(Name = RecordToolText.FindEvidence, Title = "Find evidence for a skill", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(RecordToolText.FindEvidenceDescription)]
     public SkillEvidence FindEvidence(

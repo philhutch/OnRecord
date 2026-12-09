@@ -9,6 +9,8 @@ public static class RecordToolText
     public const string GetProfile = "get_profile";
     public const string ListExperience = "list_experience";
     public const string GetProject = "get_project";
+    public const string ListSkills = "list_skills";
+    public const string ListEducation = "list_education";
     public const string FindEvidence = "find_evidence";
     public const string MatchRequirements = "match_requirements";
     public const string CheckQuestion = "check_question";
@@ -25,8 +27,14 @@ public static class RecordToolText
     public const string GetProjectIdOrTitle =
         "A project id from another tool's answer, or words from the project's title in any order.";
 
+    public const string ListSkillsDescription =
+        "Every skill on record, grouped by category: each skill's name, its aliases, projectCount (how many projects show it; 0 means listed without evidence) and its note. Check it for the names the record uses before calling find_evidence on a skill that might be worded differently, and before saying a skill isn't on record.";
+
+    public const string ListEducationDescription =
+        "Education on record, most recent first: institution, credential and year when given.";
+
     public const string FindEvidenceDescription =
-        "Looks up one skill by name or alias. Status is Evidenced (with every project that shows it, best first), ListedWithoutEvidence (listed, but no project shows it) or NotOnRecord. Read the skill's note for caveats.";
+        "Looks up one skill by its name or an alias (list_skills shows them). Status is Evidenced (with every project that shows it, best first), ListedWithoutEvidence (listed, but no project shows it) or NotOnRecord. Read the skill's note for caveats.";
 
     public const string FindEvidenceSkill = "One skill or technology, such as \"EF Core\" or \"OAuth\".";
 

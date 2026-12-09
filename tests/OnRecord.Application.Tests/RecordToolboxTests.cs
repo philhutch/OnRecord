@@ -22,9 +22,22 @@ public class RecordToolboxTests
     public void Offers_one_tool_per_lookup_with_an_object_schema()
     {
         Assert.Equal(
-            ["check_question", "find_evidence", "get_profile", "get_project", "list_experience", "match_requirements"],
+            ["check_question", "find_evidence", "get_profile", "get_project", "list_education", "list_experience", "list_skills", "match_requirements"],
             _toolbox.Tools.Select(t => t.Name).Order());
         Assert.All(_toolbox.Tools, t => Assert.Equal("object", t.InputSchema.GetProperty("type").GetString()));
+    }
+
+    [Fact]
+    public void List_skills_is_compact_json()
+    {
+        var result = Run("list_skills", new { });
+
+        Assert.False(result.IsError);
+        using var json = JsonDocument.Parse(result.Result);
+        var data = json.RootElement[1];
+        Assert.Equal("Data", data.GetProperty("category").GetString());
+        Assert.False(data.GetProperty("skills")[0].TryGetProperty("aliases", out _));
+        Assert.Equal(1, data.GetProperty("skills")[0].GetProperty("projectCount").GetInt32());
     }
 
     [Fact]

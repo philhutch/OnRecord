@@ -24,7 +24,7 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
         var tools = await _client.ListToolsAsync();
 
         Assert.Equal(
-            ["check_question", "find_evidence", "get_profile", "get_project", "list_experience", "match_requirements"],
+            ["check_question", "find_evidence", "get_profile", "get_project", "list_education", "list_experience", "list_skills", "match_requirements"],
             tools.Select(t => t.Name).Order());
         Assert.All(tools, t => Assert.True(t.ProtocolTool.Annotations?.ReadOnlyHint));
     }
@@ -40,6 +40,21 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
         Assert.Contains("jordan@example.com", instructions);
         Assert.Contains("- Compensation:", instructions);
         Assert.Contains("check_question", instructions);
+        Assert.Contains("list_skills", instructions);
+    }
+
+    [Fact]
+    public async Task List_skills_and_list_education_read_the_example()
+    {
+        var categories = await CallAsync("list_skills");
+        var education = await CallAsync("list_education");
+
+        var languages = categories.EnumerateArray().Single(c => c.GetProperty("category").GetString() == "Languages");
+        var csharp = languages.GetProperty("skills")[0];
+        Assert.Equal("C#", csharp.GetProperty("name").GetString());
+        Assert.Contains("dotnet", csharp.GetProperty("aliases").EnumerateArray().Select(a => a.GetString()));
+        Assert.Equal(3, csharp.GetProperty("projectCount").GetInt32());
+        Assert.Equal("Example State University", education[0].GetProperty("institution").GetString());
     }
 
     [Fact]
