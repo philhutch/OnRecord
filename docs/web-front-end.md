@@ -1,0 +1,58 @@
+# Web front end design
+
+How a visitor uses an OnRecord site, and why it is built this way. Written with the made-up example person in `examples/jordan-sample/`. Each site restyles it and writes its own copy in its private site repository.
+
+Tracking issue: #31.
+
+## Who it's for
+
+Mostly recruiters and hiring managers. They arrive from a link on a resume or a professional profile, often with a job posting open in another tab. They give the page seconds, not minutes, and many are on a phone.
+
+## Visitor journey
+
+1. **Land.** A chat-first page, like opening a new chat: the person's name, one line (headline, location, availability), a large ask box and four starter chips. Top links: Full resume, profile link, Contact.
+2. **Get the overview.** The first chip, "Give me the quick overview", shows a cued-up overview card (below). Follow-up chips sit under it.
+3. **Ask or tap.** A typed question or a pasted job requirement gets a short answer (two or three sentences, one concrete example), one follow-up offer and two or three tap-to-ask suggestions from `POST /chat`.
+4. **Small talk.** "Hi", "thanks", "bye" and similar get approved replies, matched exactly and never sent to the model (#27).
+5. **Edges.** When the record is silent, the "not on record" reply points to Contact. When the rate limit is hit (429) or the model is down (503), the chat says so plainly and keeps what the visitor typed; the overview card, resume page and contact form still work.
+6. **Contact.** A short form (name, email, message, "Include this chat" ticked by default) sends to the site owner only (#17).
+7. **Come back.** The chat stays in the visitor's browser for a set number of days (default 7), so closing the tab by mistake doesn't lose their place. "New chat" clears it.
+
+## Mockups
+
+Standalone HTML and screenshots are in [`design/web-front-end/`](design/web-front-end/).
+
+| Landing | After "Give me the quick overview" |
+| --- | --- |
+| ![Chat-first landing, desktop](design/web-front-end/chat-first-landing-desktop.png) | ![Overview card, desktop](design/web-front-end/chat-first-overview-desktop.png) |
+| ![Chat-first landing, phone](design/web-front-end/chat-first-landing-phone.png) | ![Overview card, phone](design/web-front-end/chat-first-overview-phone.png) |
+
+## Choices and reasons
+
+| Choice | Why | Considered instead |
+| --- | --- | --- |
+| Chat-first landing | The chat is what makes the site more than a PDF resume. A blank, familiar chat layout invites a question. | The classic resume page with a chat section under the header. Easier to skim, but the chat reads as an add-on. |
+| Overview card built from the knowledge folder (#28, #29) | Instant, no model cost, doesn't count against the visitor's rate limit, always the same approved facts, works when the chat is down. Updated by editing the knowledge folder, not a prompt. | A model-written overview: reads more naturally, but varies per visitor and spends the rate limit on the most common question. |
+| `/resume` page generated from the knowledge folder, printed to PDF (#29) | One source of truth, so no drift. No separately kept file that might carry private details (a phone number) or document metadata (author, edit history, file paths). Indexable, and works without JavaScript. | Linking a hand-made PDF. |
+| Approved small-talk replies (#27) | A strict evidence check otherwise answers "hi" with "not on record", a poor first impression. Exact matching keeps them outside the model and the evidence rules. | Letting the model answer greetings, which weakens the evidence gate. |
+| Contact form sends to the owner only (#17) | A form that emails any typed address can be abused to send mail to other people. The visitor gets an on-screen confirmation and "Copy chat". | Emailing the visitor a copy. |
+| "Include this chat" ticked by default | The owner sees the conversation that led to the message, and the visitor can see and untick it. | Always attaching it silently. |
+| Chat kept in the browser for 7 days, with "New chat" (#30) | A visitor who closes the tab by mistake keeps their place. The limit and the button stop it lingering on a shared computer. The notice says so. | Only until the tab closes (safer on shared computers, but loses work), or forever. |
+
+## Notice
+
+Under the ask box: an AI assistant that answers only from the person's public record and can be wrong; what visitors type is kept for the site's log period with emails and phone numbers masked; the chat stays in this browser for the set number of days. The site sets the exact wording and periods.
+
+## Quality bar
+
+- Works at 390 px wide; touch targets at least 44 px; the ask box stays reachable on phones.
+- Keyboard and screen-reader friendly: labelled input, a live region for new answers, visible focus.
+- Text contrast at least 4.5:1, in light and dark themes.
+- No third-party scripts, trackers or fonts.
+- A loading state while waiting; errors never lose what the visitor typed.
+
+## Engine and site split
+
+| In OnRecord (this repo) | In each person's private site repository |
+| --- | --- |
+| Reference chat front end (#30), the static build step (#29), the overview lookup (#28), small-talk replies in the knowledge format (#27), the chat API and contact message (#17). | The knowledge folder, copy (landing line, starter chips, notice wording), styling, settings (retention days, log period), and the deploy workflow that pulls a tagged OnRecord version and publishes the built output. |

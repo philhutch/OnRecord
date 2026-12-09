@@ -96,6 +96,10 @@ One question at a time per conversation is enforced inside one process. A host r
 
 See [docs/knowledge-format.md](docs/knowledge-format.md) and the made-up example in [examples/jordan-sample](examples/jordan-sample). Keep your real knowledge folder in a separate, private repository; this one stays free of personal data.
 
+## Web front end
+
+The visitor-facing site (chat-first landing, overview card, resume page, contact form) is designed in [docs/web-front-end.md](docs/web-front-end.md), with mockups and the reasons behind each choice. Work is tracked in #31.
+
 ## Development
 
 ```
