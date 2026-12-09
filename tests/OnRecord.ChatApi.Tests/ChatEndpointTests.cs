@@ -122,10 +122,41 @@ public sealed class ChatEndpointTests : IDisposable
         Assert.Throws<ArgumentOutOfRangeException>(() => server.CreateClient());
     }
 
+    [Fact]
+    public async Task Serves_a_swagger_page_in_development()
+    {
+        using var server = new ExampleServer(environment: "Development");
+        using var client = server.CreateClient();
+
+        using var document = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json"));
+        var paths = document.RootElement.GetProperty("paths");
+        Assert.False(paths.TryGetProperty("/", out _));
+        var chat = paths.GetProperty("/chat").GetProperty("post");
+        Assert.Equal(["200", "400", "429", "503"], chat.GetProperty("responses").EnumerateObject().Select(response => response.Name).Order());
+        Assert.Equal(
+            "What has this person built with Azure?",
+            chat.GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("example").GetProperty("message").GetString());
+
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/swagger")).StatusCode);
+        Assert.Contains("\"/openapi/v1.json\"", await client.GetStringAsync("/swagger/index.js"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("/openapi/v1.json")]
+    [InlineData("/swagger")]
+    [InlineData("/swagger/index.html")]
+    public async Task Hides_the_swagger_page_in_production(string path)
+    {
+        using var server = new ExampleServer();
+        using var client = server.CreateClient();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(path)).StatusCode);
+    }
+
     private static ChatModelReply Say(string text) =>
         new([new TextContent(text)], ChatStopReason.Finished, new ChatUsage(10, 5));
 
-    private sealed class ExampleServer(bool replaceModel = true, Dictionary<string, string>? settings = null) : WebApplicationFactory<Program>
+    private sealed class ExampleServer(bool replaceModel = true, Dictionary<string, string>? settings = null, string environment = "Production") : WebApplicationFactory<Program>
     {
         private static readonly string Example = Path.Combine(AppContext.BaseDirectory, "examples", "jordan-sample");
 
@@ -133,7 +164,7 @@ public sealed class ChatEndpointTests : IDisposable
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseEnvironment("Production");
+            builder.UseEnvironment(environment);
             builder.UseSetting("Knowledge:Path", Example);
             builder.UseSetting("Chat:Limits:QuestionsPerClientPerHour", "2");
             foreach (var (key, value) in settings ?? [])
