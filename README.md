@@ -59,7 +59,9 @@ Chat__Model__Model=claude-opus-5-5 dotnet run --project src/OnRecord.ChatApi
 curl -s localhost:5081/chat -H 'Content-Type: application/json' -d '{"message":"Has Jordan worked with Azure SQL?"}'
 ```
 
-In the Development environment (the default when you run it from Visual Studio or with `dotnet run`), the API also serves a Swagger page at http://localhost:5081/swagger. Open `POST /chat`, choose **Try it out**, edit the question and choose **Execute**. To ask a follow-up, add the `conversationId` from the reply to the next request. The page and its OpenAPI document (`/openapi/v1.json`) are not served in Production.
+In the Development environment (the default when you run it from Visual Studio or with `dotnet run`), the API also serves a Swagger page at http://localhost:5081/swagger (which Visual Studio opens automatically on F5). Open `POST /chat`, choose **Try it out**, edit the question and choose **Execute** — or send requests directly from [src/OnRecord.ChatApi/OnRecord.ChatApi.http](src/OnRecord.ChatApi/OnRecord.ChatApi.http). To ask a follow-up, add the `conversationId` from the reply to the next request. The page and its OpenAPI document (`/openapi/v1.json`) are not served in Production.
+
+For Visual Studio, both hosts are wired for User Secrets (**Manage User Secrets** or `dotnet user-secrets`). `OnRecord.ChatApi` stops at startup until `Chat:Model:Model` is set, so put `Chat:Model:Model` (and optionally `Chat:Model:ApiKey` and a local `Knowledge:Path`) in User Secrets before pressing F5. Both projects' `appsettings.Development.json` already point at `examples/jordan-sample`; if you override `Knowledge:Path` in User Secrets, use the `(Sample)` launch profile (`OnRecord.ChatApi (Sample)` or `OnRecord.McpServer (Sample)`) to switch back to the example person without editing your secrets.
 
 Settings (in `appsettings.json`, or environment variables such as `Chat__Limits__DailyTokenBudget`):
 

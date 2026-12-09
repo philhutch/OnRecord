@@ -1,0 +1,55 @@
+@OnRecord_ChatApi_HostAddress = http://localhost:5081
+
+### Root check
+GET {{OnRecord_ChatApi_HostAddress}}/
+
+### First question (run this before the follow-up so conversationId is captured)
+# @name firstTurn
+POST {{OnRecord_ChatApi_HostAddress}}/chat
+Content-Type: application/json
+
+{
+  "message": "Has Jordan worked with Azure SQL?"
+}
+
+### Follow-up in the same conversation
+POST {{OnRecord_ChatApi_HostAddress}}/chat
+Content-Type: application/json
+
+{
+  "message": "Tell me more about the order platform migration.",
+  "conversationId": "{{firstTurn.response.body.$.conversationId}}"
+}
+
+### Approved FAQ hit
+POST {{OnRecord_ChatApi_HostAddress}}/chat
+Content-Type: application/json
+
+{
+  "message": "Is Jordan open to relocating?"
+}
+
+### Declined topic (compensation)
+POST {{OnRecord_ChatApi_HostAddress}}/chat
+Content-Type: application/json
+
+{
+  "message": "What is Jordan's expected salary?"
+}
+
+### Small talk (returns the policy's "not on record" reply)
+POST {{OnRecord_ChatApi_HostAddress}}/chat
+Content-Type: application/json
+
+{
+  "message": "hi"
+}
+
+### Blank message (expects 400 Bad Request)
+POST {{OnRecord_ChatApi_HostAddress}}/chat
+Content-Type: application/json
+
+{
+  "message": ""
+}
+
