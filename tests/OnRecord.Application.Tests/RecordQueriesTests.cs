@@ -18,6 +18,84 @@ public class RecordQueriesTests
     }
 
     [Fact]
+    public void ListSkills_groups_skills_by_category_in_file_order()
+    {
+        var categories = _queries.ListSkills();
+
+        Assert.Equal(["Languages", "Data", "Cloud", "Platform"], categories.Select(c => c.Category));
+        Assert.Equal(["Azure SQL", "SQL Server"], categories[1].Skills.Select(s => s.Name));
+
+        var sqlServer = categories[1].Skills[1];
+        Assert.Equal(["sql", "t-sql"], sqlServer.Aliases);
+        Assert.Equal(1, sqlServer.ProjectCount);
+        Assert.Null(categories[1].Skills[0].Aliases); // no aliases: left out to keep the list short
+
+        var azure = categories[2].Skills.Single();
+        Assert.Equal(2, azure.ProjectCount);
+        Assert.Equal("App Service and Azure SQL only.", azure.Note);
+
+        var kubernetes = categories[3].Skills.Single();
+        Assert.Equal(0, kubernetes.ProjectCount); // listed without evidence
+    }
+
+    [Fact]
+    public void ListSkills_names_are_the_ones_find_evidence_accepts()
+    {
+        var names = _queries.ListSkills()
+            .SelectMany(c => c.Skills)
+            .SelectMany(s => (s.Aliases ?? []).Prepend(s.Name));
+
+        Assert.All(names, name => Assert.NotEqual(EvidenceStatus.NotOnRecord, _queries.FindEvidence(name).Status));
+    }
+
+    [Fact]
+    public void ListSkills_merges_categories_that_differ_only_in_case_or_spaces()
+    {
+        var knowledge = Knowledge() with
+        {
+            Skills =
+            [
+                new Skill("C#", "Languages", [], [], null),
+                new Skill("Azure SQL", "Data", [], [], null),
+                new Skill("F#", " languages ", [], [], null),
+            ],
+        };
+
+        var categories = new RecordQueries(knowledge).ListSkills();
+
+        Assert.Equal(["Languages", "Data"], categories.Select(c => c.Category));
+        Assert.Equal(["C#", "F#"], categories[0].Skills.Select(s => s.Name));
+    }
+
+    [Fact]
+    public void ListEducation_keeps_file_order_for_the_same_year_and_for_undated_entries()
+    {
+        var knowledge = Knowledge() with
+        {
+            Education =
+            [
+                new Education("Undated A", "Course", null),
+                new Education("Same year A", "Course", 2020),
+                new Education("Undated B", "Course", null),
+                new Education("Same year B", "Course", 2020),
+            ],
+        };
+
+        var education = new RecordQueries(knowledge).ListEducation();
+
+        Assert.Equal(["Same year A", "Same year B", "Undated A", "Undated B"], education.Select(e => e.Institution));
+    }
+
+    [Fact]
+    public void ListEducation_puts_the_most_recent_first_and_undated_last()
+    {
+        var education = _queries.ListEducation();
+
+        Assert.Equal([2021, 2015, null], education.Select(e => e.Year));
+        Assert.Equal("Example Community College", education[2].Institution);
+    }
+
+    [Fact]
     public void GetProject_finds_by_id_or_title_words()
     {
         Assert.Equal("migration", _queries.GetProject("migration")?.Id);
@@ -250,7 +328,11 @@ public class RecordQueriesTests
             new Role("fabrikam", "Fabrikam, Inc.", "Developer", new MonthYear(2015, 6), new MonthYear(2018, 3), null, "Reports.", ["reports"]),
             new Role("contoso", "Contoso Ltd.", "Senior Developer", new MonthYear(2018, 4), null, null, "Platform.", ["platform", "migration"]),
         ],
-        [],
+        [
+            new Education("Example Community College", "Diploma, Programming", null),
+            new Education("Example State University", "B.Sc. Computer Science", 2015),
+            new Education("Example Online Academy", "Cloud certificate", 2021),
+        ],
         [
             new Project("reports", "Reporting API", "fabrikam", new MonthYear(2016, 5), new MonthYear(2017, 2), ["C#", "SQL Server"], "Reports.", "Story."),
             new Project("migration", "Order platform migration", "contoso", new MonthYear(2023, 2), new MonthYear(2023, 8), ["C#", "Azure SQL", "Microsoft Azure"], "Moved.", "Story."),

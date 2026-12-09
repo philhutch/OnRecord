@@ -32,6 +32,8 @@ public sealed class RecordToolbox
         Tool(RecordToolText.ListExperience, RecordToolText.ListExperienceDescription),
         Tool(RecordToolText.GetProject, RecordToolText.GetProjectDescription,
             ("idOrTitle", StringSchema(RecordToolText.GetProjectIdOrTitle), true)),
+        Tool(RecordToolText.ListSkills, RecordToolText.ListSkillsDescription),
+        Tool(RecordToolText.ListEducation, RecordToolText.ListEducationDescription),
         Tool(RecordToolText.FindEvidence, RecordToolText.FindEvidenceDescription,
             ("skill", StringSchema(RecordToolText.FindEvidenceSkill), true)),
         Tool(RecordToolText.MatchRequirements, RecordToolText.MatchRequirementsDescription,
@@ -63,6 +65,8 @@ public sealed class RecordToolbox
             {
                 RecordToolText.GetProfile => _queries.GetProfile(),
                 RecordToolText.ListExperience => _queries.ListExperience(),
+                RecordToolText.ListSkills => _queries.ListSkills(),
+                RecordToolText.ListEducation => _queries.ListEducation(),
                 RecordToolText.GetProject => GetProject(RequiredString(call.Arguments, "idOrTitle")),
                 RecordToolText.FindEvidence => _queries.FindEvidence(RequiredString(call.Arguments, "skill")),
                 RecordToolText.MatchRequirements => MatchRequirements(call.Arguments),

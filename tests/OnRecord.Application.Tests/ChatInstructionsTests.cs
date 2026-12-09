@@ -10,6 +10,7 @@ public class ChatInstructionsTests
         var text = ChatInstructions.For(RecordQueriesTests.Knowledge(), "Keep answers to three sentences.");
 
         Assert.Contains("third person", text);
+        Assert.Contains("list_skills", text);
         Assert.Contains("\"Not on record.\"", text);
         Assert.Contains("- Compensation: \"Jordan is happy to discuss compensation directly.\"", text);
         Assert.EndsWith("Keep answers to three sentences.", text);

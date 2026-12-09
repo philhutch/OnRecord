@@ -53,7 +53,7 @@ public class AnswerVisitorQuestionTests
         Assert.Contains("Jordan Sample", request.Instructions);
         Assert.Contains("check_question", request.Instructions);
         Assert.Contains("Compensation", request.Instructions);
-        Assert.Equal(6, request.Tools.Count);
+        Assert.Equal(8, request.Tools.Count);
     }
 
     [Fact]

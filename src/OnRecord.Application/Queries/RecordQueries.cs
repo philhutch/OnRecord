@@ -116,6 +116,31 @@ public sealed class RecordQueries
         return new SkillEvidence(query, status, new SkillSummary(skill.Name, skill.Category, skill.Note), projects);
     }
 
+    /// <summary>
+    /// Every skill on record, grouped by category in file order, with its aliases, how many projects show it and its
+    /// note. A caller checks this list for the names the record uses before asking <see cref="FindEvidence"/> about one,
+    /// so a skill isn't reported as not on record just because it was worded differently.
+    /// </summary>
+    public IReadOnlyList<SkillCategory> ListSkills() =>
+        _knowledge.Skills
+            .GroupBy(s => s.Category.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(group => new SkillCategory(
+                group.Key,
+                group.Select(s => new SkillListing(
+                        s.Name.Trim(),
+                        s.Aliases.Count == 0 ? null : s.Aliases.Select(a => a.Trim()).ToList(),
+                        s.EvidenceProjectIds.Distinct(StringComparer.Ordinal).Count(_projectsById.ContainsKey),
+                        s.Note))
+                    .ToList()))
+            .ToList();
+
+    /// <summary>Education, most recent first, with undated entries last in file order.</summary>
+    public IReadOnlyList<Education> ListEducation() =>
+        _knowledge.Education
+            .OrderByDescending(e => e.Year.HasValue)
+            .ThenByDescending(e => e.Year)
+            .ToList();
+
     /// <summary>The number of projects <see cref="MatchRequirements"/> cites per requirement unless asked for more.</summary>
     public const int DefaultProjectsPerRequirement = 3;
 
