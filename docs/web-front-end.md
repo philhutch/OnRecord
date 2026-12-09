@@ -50,6 +50,17 @@ Under the ask box: an AI assistant that answers only from the person's public re
 - Text contrast at least 4.5:1, in light and dark themes.
 - No third-party scripts, trackers or fonts.
 - A loading state while waiting; errors never lose what the visitor typed.
+- In-page actions (chips, "New chat", "Copy chat") are `<button type="button">`; only navigation (Full resume, profile link) is `<a>`.
+- Colours come from CSS custom properties, so the dark theme swaps the accent for a lighter one that keeps 4.5:1.
+
+## Interaction details
+
+- **Job-posting chip** is handled in the page, like the overview chip: it focuses the ask box and changes its placeholder to "Paste the job posting or key requirements here", with no call to `POST /chat`.
+- **Ask box:** grows up to a maximum height, then scrolls. Enter sends and Shift+Enter adds a line on desktop. The send button sits at the bottom right. A character counter appears near the question length limit (`Chat:MaxQuestionLength`), which must fit a pasted job posting.
+- **Waiting:** answers are not streamed and can take several seconds, so show "Checking [name]'s record…" and disable sending until the answer arrives, which also prevents double sends.
+- **Contact form** opens as an in-page dialog over the chat, so the visitor keeps their place and can review the thread. "Include this chat" only appears once there has been at least one real chat turn (the overview card alone creates no conversation on the server).
+- **Resume page** has "Back to chat" (which restores the saved chat) and "Print / Save as PDF" (hidden when printing).
+- **Phone header:** name and "New chat" on the first row, site links on the second, each at least 44 px tall.
 
 ## Engine and site split
 
