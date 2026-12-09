@@ -37,6 +37,7 @@ Standalone HTML and screenshots are in [`design/web-front-end/`](design/web-fron
 | Approved small-talk replies (#27) | A strict evidence check otherwise answers "hi" with "not on record", a poor first impression. Exact matching keeps them outside the model and the evidence rules. | Letting the model answer greetings, which weakens the evidence gate. |
 | Contact form sends to the owner only (#17) | A form that emails any typed address can be abused to send mail to other people. The visitor gets an on-screen confirmation and "Copy chat". | Emailing the visitor a copy. |
 | "Include this chat" ticked by default | The owner sees the conversation that led to the message, and the visitor can see and untick it. | Always attaching it silently. |
+| Job postings go to a separate job-match flow (#33), not the chat | Matching a posting is a different job from chatting. A structured, requirement-by-requirement match is cheaper, keeps a long block of untrusted text out of the chat prompt, has its own length and rate limits, and is easier for a recruiter to scan. | Raising the chat question limit to 3,000 to 4,000 characters so postings are pasted into the chat. |
 | Chat kept in the browser for 7 days, with "New chat" (#30) | A visitor who closes the tab by mistake keeps their place. The limit and the button stop it lingering on a shared computer. The notice says so. | Only until the tab closes (safer on shared computers, but loses work), or forever. |
 
 ## Notice
@@ -55,8 +56,8 @@ Under the ask box: an AI assistant that answers only from the person's public re
 
 ## Interaction details
 
-- **Job-posting chip** is handled in the page, like the overview chip: it focuses the ask box and changes its placeholder to "Paste the job posting or key requirements here", with no call to `POST /chat`.
-- **Ask box:** grows up to a maximum height, then scrolls. Enter sends and Shift+Enter adds a line on desktop. The send button sits at the bottom right. A character counter appears near the question length limit (`Chat:MaxQuestionLength`), which must fit a pasted job posting.
+- **Job-posting chip** is handled in the page, like the overview chip, with no call to `POST /chat`. It opens a paste box for the job-match flow (#33), which takes a whole posting and shows one row per requirement: on record with evidence, listed without a project, or not on record. Until that exists, it focuses the ask box with the placeholder "Paste the key requirements from the job posting".
+- **Ask box:** grows up to a maximum height, then scrolls. Enter sends and Shift+Enter adds a line on desktop. The send button sits at the bottom right. A character counter appears near the question length limit (`Chat:MaxQuestionLength`, 1,000 by default). Chat questions stay short on purpose: long postings go to job match instead.
 - **Waiting:** answers are not streamed and can take several seconds, so show "Checking [name]'s record…" and disable sending until the answer arrives, which also prevents double sends.
 - **Contact form** opens as an in-page dialog over the chat, so the visitor keeps their place and can review the thread. "Include this chat" only appears once there has been at least one real chat turn (the overview card alone creates no conversation on the server).
 - **Resume page** has "Back to chat" (which restores the saved chat) and "Print / Save as PDF" (hidden when printing).
@@ -66,4 +67,4 @@ Under the ask box: an AI assistant that answers only from the person's public re
 
 | In OnRecord (this repo) | In each person's private site repository |
 | --- | --- |
-| Reference chat front end (#30), the static build step (#29), the overview lookup (#28), small-talk replies in the knowledge format (#27), the chat API and contact message (#17). | The knowledge folder, copy (landing line, starter chips, notice wording), styling, settings (retention days, log period), and the deploy workflow that pulls a tagged OnRecord version and publishes the built output. |
+| Reference chat front end (#30), job match (#33), the static build step (#29), the overview lookup (#28), small-talk replies in the knowledge format (#27), the chat API and contact message (#17). | The knowledge folder, copy (landing line, starter chips, notice wording), styling, settings (retention days, log period), and the deploy workflow that pulls a tagged OnRecord version and publishes the built output. |
