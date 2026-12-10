@@ -11,25 +11,32 @@ internal static class SiteBuilderCommand
     public const int UsageError = 2;
 
     public const string Usage = """
-        Builds the resume page and the overview card from a knowledge folder.
+        Builds the landing page with the chat, the resume page and the overview card from a knowledge folder.
 
         Usage:
-          onrecord-site --knowledge <folder> --out <folder> [--templates <folder>]
+          onrecord-site --knowledge <folder> --out <folder> [--templates <folder>] [chat settings]
           onrecord-site --export-templates <folder>
 
         Options:
           --knowledge <folder>         The knowledge folder to build from.
           --out <folder>               Where to write the site files. Existing files with the same names are replaced.
-          --templates <folder>         Optional. Your own resume.html, onrecord.css or resume.js; any file left out uses the default.
+          --templates <folder>         Optional. Your own index.html, resume.html, onrecord.css, chat.js or resume.js;
+                                       any file left out uses the default.
+          --api-base <url>             Where the chat API is, such as https://api.example.com. Default: the same site (/chat).
+          --chat-days <days>           Days the chat stays in the visitor's browser; 0 keeps it until the tab closes. Default: 7.
+          --log-days <days>            Days the API keeps what visitors type, for the notice. Default: 90.
+          --max-question-length <n>    The API's Chat:MaxQuestionLength. Default: 1000.
           --export-templates <folder>  Write the default templates to a folder, as a starting point for your own.
           --help                       Show this help.
 
-        Writes resume/index.html, overview.json, overview.html, assets/ and the profile photo.
+        Writes index.html, resume/index.html, overview.json, overview.html, assets/ and the profile photo.
         """;
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
     {
         string? knowledge = null, outFolder = null, templates = null, export = null;
+        var settings = new SiteSettings();
+        var settingsGiven = false;
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i])
@@ -46,6 +53,25 @@ internal static class SiteBuilderCommand
                 case "--templates" when i + 1 < args.Length:
                     templates = args[++i];
                     break;
+                case "--api-base" when i + 1 < args.Length:
+                    settings = settings with { ApiBase = args[++i] };
+                    settingsGiven = true;
+                    break;
+                case "--chat-days" or "--log-days" or "--max-question-length" when i + 1 < args.Length:
+                    var option = args[i];
+                    if (!int.TryParse(args[++i], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number))
+                    {
+                        return await UsageErrorAsync(error, $"{option} needs a whole number, not '{args[i]}'.");
+                    }
+
+                    settings = option switch
+                    {
+                        "--chat-days" => settings with { ChatDays = number },
+                        "--log-days" => settings with { LogDays = number },
+                        _ => settings with { MaxQuestionLength = number },
+                    };
+                    settingsGiven = true;
+                    break;
                 case "--export-templates" when i + 1 < args.Length:
                     export = args[++i];
                     break;
@@ -56,7 +82,7 @@ internal static class SiteBuilderCommand
 
         if (export is not null)
         {
-            if (knowledge is not null || outFolder is not null || templates is not null)
+            if (knowledge is not null || outFolder is not null || templates is not null || settingsGiven)
             {
                 return await UsageErrorAsync(error, "--export-templates can't be combined with other options.");
             }
@@ -85,7 +111,7 @@ internal static class SiteBuilderCommand
 
         try
         {
-            var written = await new StaticSiteBuilder(knowledge, outFolder, templates).BuildAsync(cancellationToken);
+            var written = await new StaticSiteBuilder(knowledge, outFolder, templates, settings).BuildAsync(cancellationToken);
             foreach (var file in written)
             {
                 await output.WriteLineAsync($"Wrote {file}");

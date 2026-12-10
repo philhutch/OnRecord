@@ -1,0 +1,88 @@
+# Reference chat front end
+
+The landing page and chat that the static build step (`OnRecord.SiteBuilder`, [static-site.md](static-site.md)) writes as `index.html` and `assets/chat.js`. It is plain HTML, CSS and JavaScript with no third-party scripts, trackers or fonts, and it calls the chat API's `POST /chat`. Design and reasons: [web-front-end.md](web-front-end.md). Tracking issue: #30.
+
+## Try it with the example person
+
+```
+dotnet run --project src/OnRecord.SiteBuilder -- --knowledge examples/jordan-sample --out site --api-base http://localhost:5081
+```
+
+Then serve the `site` folder with any static file server (for example `python3 -m http.server 8080 --directory site`) and start the chat API (set up as in the README) with that page's origin allowed, for example `Chat__AllowedOrigins__0=http://localhost:8080`.
+
+The overview chip, the resume page, "New chat" and the theme toggle work without the API. Small talk ("hi") is answered without calling the model.
+
+## What a visitor sees
+
+- **Landing:** name, one line (headline, location, availability), the ask box, four starter chips and the notice. Header links: Full resume, the profile links from `profile.yaml`, and Contact (a `mailto:` link until the contact form, #17).
+- **Overview chip:** shows the overview card that is already in the page, built from the knowledge folder, with the other starter chips under it. No chat call, so it is instant, free and doesn't count against the rate limit.
+- **Job-posting chip:** handled in the page. Until job match (#33) exists, it focuses the ask box with the placeholder from its `data-placeholder`.
+- **Thread:** visitor bubbles right, answers left with their tap-to-ask suggestions. A `SmallTalk` answer gets the starter chips under it. Web and email addresses in answers become links; answers are never read as HTML.
+- **Waiting:** "Checking [name]'s record…" in the status line, and the send button is disabled, so a question can't be sent twice.
+- **Errors:** for 400, 429, 503 or no connection, the question is taken back out of the thread and put back in the box, and the status line says what happened and that the overview and resume still work.
+- **Saved chat:** the messages and conversation id stay in the browser (`localStorage`) for the set number of days after the last answer, then are dropped. With 0 days they are kept in `sessionStorage`, until the tab closes. "New chat" and "Copy chat" appear in the header once a chat has started.
+- **Light and dark:** follows the device until the visitor uses the toggle; the choice is saved and applied before the page paints (the script is loaded in `<head>` without `defer` for this).
+- **Without JavaScript:** the overview card is shown as the page, with the header links. Search engines see the same.
+
+## Settings
+
+Set when building, so the page needs no separate config file:
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `--api-base <url>` | (same site) | Where the chat API is, such as `https://api.example.com`. Empty means `/chat` on the same site. Must be an `http(s)` address or a path starting with `/`, with no query. |
+| `--chat-days <days>` | 7 | Days the chat stays in the visitor's browser. 0 keeps it until the tab closes. |
+| `--log-days <days>` | 90 | For the notice: match the API's `Chat:Log:RetentionDays`. |
+| `--max-question-length <n>` | 1000 | Match the API's `Chat:MaxQuestionLength`. A counter appears near the limit. |
+
+## Hosting the pages and the API on different origins
+
+When the pages are on one host (a static site host) and the API on another (`api.example.com`), the browser checks CORS:
+
+- List the pages' origin in the API's `Chat:AllowedOrigins`, such as `https://example.com`. The API allows `POST` with a `Content-Type` header, which is all the page sends.
+- The page sends no cookies or credentials (`credentials: "omit"`), so no credentialed CORS is needed.
+- A header added by a `beforeSend` hook (below) must also be allowed by the API.
+- A Content Security Policy for the pages needs `connect-src` to include the API's origin. The pages have no inline scripts or styles, so `script-src 'self'` and `style-src 'self'` work.
+
+## Make it your own
+
+Behaviour, markup and look are separate (see "Behaviour separate from look" in [web-front-end.md](web-front-end.md)).
+
+- **Copy** (starter chips, placeholder, notice) lives in `index.html`. Export the defaults with `--export-templates <folder>`, edit them, and build with `--templates <folder>`. The placeholders are listed in [static-site.md](static-site.md).
+- **Look** lives in `onrecord.css`: override the custom properties at the top, or replace the file.
+- **Layout:** rearrange the markup freely; the script finds elements only by these `data-` attributes.
+
+| Attribute | On | What the script does with it |
+| --- | --- | --- |
+| `data-chat` | The chat's outer element | Reads `data-api-base`, `data-chat-days` and `data-name`. Sets `data-state` to `landing` or `thread`, and `data-busy` while waiting. |
+| `data-thread` | The message list | Adds messages. Each has `data-message`, `data-from` (`visitor` or `answer`) and, on answers, `data-outcome` (`Answered`, `SmallTalk` or `Overview`). Hidden until the first message. |
+| `data-composer` | The ask box area | Shown when the script runs (hidden without JavaScript). |
+| `data-ask-form`, `data-question`, `data-send` | The form, text area and send button | Enter sends and Shift+Enter adds a line, on keyboards; the text area's `maxlength` is the limit. |
+| `data-counter` | A text element | Shows "n of max characters" near the limit. |
+| `data-status` | A `role="status"` element | Waiting text and errors; `data-kind="error"` on errors. |
+| `data-starters` | The starter chip list | Hidden once a chat starts; copied under the overview card and small-talk replies. |
+| `data-ask` | A button | Sends its value, or its text when the value is empty. |
+| `data-action="overview"` | A button | Shows the overview card in the chat. |
+| `data-action="job-match"` | A button | Focuses the ask box with the button's `data-placeholder`. |
+| `data-static-overview` | Wraps the overview card | The card (`data-overview`) is copied from here. CSS hides it when the script runs (`:root[data-onrecord-js]`). |
+| `data-new-chat`, `data-copy-chat` | Buttons | Clear the saved chat; copy the chat as text. Shown once a chat has started. |
+| `data-theme-toggle` | A button | Switches light and dark, with `aria-pressed`. Works on the resume page too. |
+
+The script never sets styles. It sets `hidden`, `disabled`, `aria-pressed` and the `data-` attributes above, and on `<html>` it sets `data-onrecord-js` and `data-theme`.
+
+## Hooks for a site's own script
+
+A site can add its own script after `chat.js` (a `defer` script runs in time) and register hooks:
+
+```js
+// Runs before each question is sent; may be async. Change the request in place, or throw to cancel the send
+// (the question goes back in the box). This is where a human check adds its token (#42).
+OnRecordChat.on("beforeSend", async (request) => {
+  // request = { url, headers, body: { message, conversationId } }
+  request.headers["X-Example-Token"] = await getToken();
+});
+
+// Runs after each answer is shown, with the answer's element and the parsed POST /chat response, for example to
+// show source links (#35).
+OnRecordChat.on("afterAnswer", (element, response) => { /* ... */ });
+```

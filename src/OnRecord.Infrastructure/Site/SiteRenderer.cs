@@ -25,6 +25,7 @@ public sealed class SiteRenderer
     private readonly RecordQueries _queries;
     private readonly Dictionary<string, Project> _projectsById;
     private readonly Dictionary<string, Role> _rolesById;
+    private readonly Profile _profile;
 
     public SiteRenderer(KnowledgeBase knowledge)
     {
@@ -32,6 +33,7 @@ public sealed class SiteRenderer
         _queries = new RecordQueries(knowledge);
         _projectsById = knowledge.Projects.ToDictionary(p => p.Id, StringComparer.Ordinal);
         _rolesById = knowledge.Roles.ToDictionary(r => r.Id, StringComparer.Ordinal);
+        _profile = knowledge.Profile;
     }
 
     /// <summary>The overview from the <c>get_overview</c> lookup, as indented JSON for a front end to fetch.</summary>
@@ -292,6 +294,22 @@ public sealed class SiteRenderer
 
         html.Append("</ul>\n");
     }
+
+    /// <summary>The profile photo as an <c>img</c> element, or an empty string when the record has none.</summary>
+    public string RenderPhoto(string root)
+    {
+        var html = new StringBuilder();
+        AppendPhoto(html, "", _profile.Photo, root);
+        return html.ToString().TrimEnd('\n');
+    }
+
+    /// <summary>The profile's web links (http and https only) as <c>a</c> elements, one per line.</summary>
+    public string RenderProfileLinks(string indent = "") =>
+        string.Join(
+            "\n",
+            _profile.Links
+                .Where(l => l.Url.Scheme is "https" or "http")
+                .Select(l => $"{indent}<a href=\"{E(l.Url.AbsoluteUri)}\" data-profile-link>{E(l.Label)}</a>"));
 
     /// <summary>The photo's URL relative to the site root: the same path it has in the knowledge folder, each part escaped.</summary>
     public static string PhotoUrl(ProfilePhoto photo) =>

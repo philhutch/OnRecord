@@ -2,7 +2,7 @@
 
 How a visitor uses an OnRecord site, and why it is built this way. Written with the made-up example person in `examples/jordan-sample/`. Each site restyles it and writes its own copy in its private site repository.
 
-Tracking issue: #31.
+Tracking issue: #31. The built reference front end, its settings and hooks: [chat-front-end.md](chat-front-end.md).
 
 ## Who it's for
 

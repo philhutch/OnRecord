@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{name}}: {{headline}}</title>
+<meta name="description" content="{{headline}}">
+<link rel="stylesheet" href="{{root}}assets/onrecord.css">
+<!-- Loaded without defer on purpose: it applies the saved light or dark theme before the page paints. -->
+<script src="{{root}}assets/chat.js"></script>
+</head>
+<body class="onrecord-chat-page">
+<!--
+  OnRecord's default landing page. Placeholders are listed in docs/static-site.md, and the data- hooks the chat script
+  uses in docs/chat-front-end.md. Rearrange, restyle and rewrite the copy freely; keep the data- attributes.
+-->
+<div class="onrecord-app" data-chat data-state="landing" data-api-base="{{apiBase}}" data-chat-days="{{chatDays}}" data-name="{{name}}">
+  <header class="onrecord-site-header">
+    <a class="onrecord-site-name" href="{{root}}">{{name}}</a>
+    <nav class="onrecord-site-links" aria-label="Site">
+      <a href="{{root}}resume/">Full resume</a>
+      {{profileLinks}}
+      <a href="mailto:{{email}}" data-contact>Contact</a>
+    </nav>
+    <div class="onrecord-header-actions">
+      <button type="button" class="onrecord-header-button" data-copy-chat hidden>Copy chat</button>
+      <button type="button" class="onrecord-header-button" data-new-chat hidden>New chat</button>
+      <button type="button" class="onrecord-header-button" data-theme-toggle aria-pressed="false" hidden>
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg>
+        <span class="onrecord-visually-hidden">Dark theme</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="onrecord-main">
+    <section class="onrecord-intro" data-intro>
+      {{photo}}
+      <h1>{{name}}</h1>
+      <p class="onrecord-meta"><span data-field="headline">{{headline}}</span> <span data-field="location">{{location}}</span> <span data-field="availability">{{availability}}</span></p>
+    </section>
+
+    <!-- Shown to search engines and visitors without JavaScript; the script shows it in the chat when asked. -->
+    <section class="onrecord-static-overview" data-static-overview aria-label="Overview">
+{{overview}}    </section>
+
+    <noscript><p class="onrecord-notice">The chat needs JavaScript. The overview above and the full resume work without it.</p></noscript>
+
+    <div class="onrecord-thread" data-thread role="log" aria-label="Chat" hidden></div>
+
+    <div class="onrecord-composer" data-composer hidden>
+      <form class="onrecord-ask" data-ask-form>
+        <label for="onrecord-question" class="onrecord-visually-hidden">Your question</label>
+        <textarea id="onrecord-question" name="message" rows="2" maxlength="{{maxQuestionLength}}" data-question
+          placeholder="Ask about {{name}}'s experience, or paste a job requirement"></textarea>
+        <button type="submit" class="onrecord-send" data-send>
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"></path><path d="M5 12l7-7 7 7"></path></svg>
+          <span class="onrecord-visually-hidden">Ask</span>
+        </button>
+      </form>
+      <p class="onrecord-counter" data-counter hidden></p>
+      <p class="onrecord-status" data-status role="status"></p>
+
+      <!-- Starter chips. data-ask sends the chip's text; data-action="overview" and "job-match" are handled in the page. -->
+      <ul class="onrecord-chips onrecord-starters" data-starters aria-label="Suggested questions">
+        <li><button type="button" class="onrecord-chip" data-action="overview">Give me the quick overview</button></li>
+        <li><button type="button" class="onrecord-chip" data-ask>What are {{name}}'s strongest skills?</button></li>
+        <li><button type="button" class="onrecord-chip" data-ask>Has {{name}} led a team?</button></li>
+        <li><button type="button" class="onrecord-chip" data-action="job-match" data-placeholder="Paste the key requirements from the job posting">Match {{name}} to my job posting</button></li>
+      </ul>
+
+      <p class="onrecord-notice">An AI assistant that answers only from {{name}}'s public record and can be wrong. What you type is kept {{logKept}}, with emails and phone numbers masked. Your chat stays in this browser {{chatKept}}.</p>
+    </div>
+  </main>
+</div>
+</body>
+</html>

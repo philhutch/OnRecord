@@ -20,6 +20,37 @@ public sealed class SiteBuilderCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Chat_settings_reach_the_landing_page()
+    {
+        var code = await Run(
+            "--knowledge", Example, "--out", _scratch,
+            "--api-base", "https://api.example.com", "--chat-days", "3", "--log-days", "30", "--max-question-length", "800");
+
+        Assert.Equal(SiteBuilderCommand.Success, code);
+        var page = await File.ReadAllTextAsync(Path.Combine(_scratch, "index.html"));
+        Assert.Contains("data-api-base=\"https://api.example.com\" data-chat-days=\"3\"", page);
+        Assert.Contains("kept for 30 days", page);
+        Assert.Contains("maxlength=\"800\"", page);
+    }
+
+    [Theory]
+    [InlineData("--chat-days", "seven")]
+    [InlineData("--log-days", "-1")]
+    [InlineData("--max-question-length", "1e3")]
+    public async Task A_setting_that_is_not_a_whole_number_is_a_usage_error(string option, string value)
+    {
+        Assert.Equal(SiteBuilderCommand.UsageError, await Run("--knowledge", Example, "--out", _scratch, option, value));
+        Assert.Contains(option, _error.ToString());
+    }
+
+    [Fact]
+    public async Task A_bad_api_base_is_a_usage_error()
+    {
+        Assert.Equal(SiteBuilderCommand.UsageError, await Run("--knowledge", Example, "--out", _scratch, "--api-base", "api.example.com"));
+        Assert.Contains("API base", _error.ToString());
+    }
+
+    [Fact]
     public async Task An_invalid_knowledge_folder_prints_the_issues()
     {
         var code = await Run("--knowledge", Path.Combine(_scratch, "missing"), "--out", Path.Combine(_scratch, "out"));
