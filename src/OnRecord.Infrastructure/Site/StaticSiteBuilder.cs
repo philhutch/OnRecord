@@ -7,10 +7,12 @@ namespace OnRecord.Infrastructure.Site;
 /// Builds the static part of a site from a knowledge folder, so it loads fast, can be indexed, and still works when the
 /// chat API is down. It writes, under the output folder:
 /// <list type="bullet">
+/// <item><c>index.html</c>: the chat-first landing page, with the overview card in the page for search engines and
+/// visitors without JavaScript;</item>
 /// <item><c>resume/index.html</c>: the resume page, which prints to PDF (so there is no separate PDF to keep in step);</item>
 /// <item><c>overview.json</c>: the overview card's data, the same as the <c>get_overview</c> lookup;</item>
 /// <item><c>overview.html</c>: the overview card as a plain HTML fragment for the landing page;</item>
-/// <item><c>assets/</c>: the stylesheet and the resume page's print button script;</item>
+/// <item><c>assets/</c>: the stylesheet, the chat script and the resume page's print button script;</item>
 /// <item>the profile photo, at the same path it has in the knowledge folder.</item>
 /// </list>
 /// Nothing else from the knowledge folder is copied. A site overrides the page template, stylesheet or script by
@@ -18,26 +20,30 @@ namespace OnRecord.Infrastructure.Site;
 /// </summary>
 public sealed class StaticSiteBuilder
 {
+    public const string LandingTemplate = "index.html";
     public const string ResumeTemplate = "resume.html";
     public const string Stylesheet = "onrecord.css";
+    public const string ChatScript = "chat.js";
     public const string ResumeScript = "resume.js";
 
     /// <summary>The files a site can override, by name.</summary>
-    public static IReadOnlyList<string> TemplateFiles { get; } = [ResumeTemplate, Stylesheet, ResumeScript];
+    public static IReadOnlyList<string> TemplateFiles { get; } = [LandingTemplate, ResumeTemplate, Stylesheet, ChatScript, ResumeScript];
 
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
     private readonly string _knowledgeFolder;
     private readonly string _outputFolder;
     private readonly string? _templatesFolder;
+    private readonly SiteSettings _settings;
 
-    public StaticSiteBuilder(string knowledgeFolder, string outputFolder, string? templatesFolder = null)
+    public StaticSiteBuilder(string knowledgeFolder, string outputFolder, string? templatesFolder = null, SiteSettings? settings = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(knowledgeFolder);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputFolder);
         _knowledgeFolder = Path.GetFullPath(knowledgeFolder);
         _outputFolder = Path.GetFullPath(outputFolder);
         _templatesFolder = string.IsNullOrWhiteSpace(templatesFolder) ? null : Path.GetFullPath(templatesFolder);
+        _settings = settings ?? new SiteSettings();
     }
 
     /// <summary>
@@ -47,6 +53,7 @@ public sealed class StaticSiteBuilder
     /// </summary>
     public async Task<IReadOnlyList<string>> BuildAsync(CancellationToken cancellationToken = default)
     {
+        _settings.Validate();
         if (_templatesFolder is not null && !Directory.Exists(_templatesFolder))
         {
             throw new SiteBuildException($"Templates folder '{_templatesFolder}' does not exist.");
@@ -73,12 +80,37 @@ public sealed class StaticSiteBuilder
                 ["content"] = renderer.RenderResumeContent("../"),
             });
 
+        var landingPage = SiteTemplate.Fill(
+            await ReadTemplateAsync(LandingTemplate, cancellationToken),
+            LandingTemplate,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["root"] = "./",
+                ["name"] = Encode(profile.Name),
+                ["headline"] = Encode(profile.Headline),
+                ["location"] = Encode(profile.Location),
+                ["workSetup"] = Encode(profile.WorkPreferences.WorkSetup),
+                ["availability"] = Encode(profile.WorkPreferences.Availability),
+                ["email"] = Encode(profile.Contact.Email),
+                ["photo"] = renderer.RenderPhoto(""),
+                ["profileLinks"] = renderer.RenderProfileLinks(),
+                ["overview"] = renderer.RenderOverviewCard(""),
+                ["apiBase"] = Encode(_settings.ApiBase),
+                ["chatDays"] = _settings.ChatDays.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["logDays"] = _settings.LogDays.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["chatKept"] = _settings.ChatDays == 0 ? "until you close this tab" : "for " + Days(_settings.ChatDays),
+                ["logKept"] = "for " + Days(_settings.LogDays),
+                ["maxQuestionLength"] = _settings.MaxQuestionLength.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            });
+
         var files = new List<(string Path, byte[] Bytes)>
         {
+            ("index.html", Utf8NoBom.GetBytes(landingPage)),
             ("resume/index.html", Utf8NoBom.GetBytes(resumePage)),
             ("overview.json", Utf8NoBom.GetBytes(renderer.RenderOverviewJson())),
             ("overview.html", Utf8NoBom.GetBytes(renderer.RenderOverviewCard())),
             ("assets/" + Stylesheet, Utf8NoBom.GetBytes(await ReadTemplateAsync(Stylesheet, cancellationToken))),
+            ("assets/" + ChatScript, Utf8NoBom.GetBytes(await ReadTemplateAsync(ChatScript, cancellationToken))),
             ("assets/" + ResumeScript, Utf8NoBom.GetBytes(await ReadTemplateAsync(ResumeScript, cancellationToken))),
         };
 
@@ -130,6 +162,8 @@ public sealed class StaticSiteBuilder
             return await reader.ReadToEndAsync();
         }
     }
+
+    private static string Days(int days) => days == 1 ? "1 day" : days.ToString(System.Globalization.CultureInfo.InvariantCulture) + " days";
 
     private static string Encode(string text) => System.Text.Encodings.Web.HtmlEncoder.Create(System.Text.Unicode.UnicodeRanges.All).Encode(text);
 

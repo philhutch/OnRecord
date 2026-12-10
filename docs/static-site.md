@@ -1,6 +1,6 @@
 # Static build step
 
-`OnRecord.SiteBuilder` turns a knowledge folder into the parts of a site that need no server: the resume page and the overview card. They load fast, can be indexed, work without JavaScript, and keep working when the chat API is down. Design and reasons: [web-front-end.md](web-front-end.md). Tracking issue: #29.
+`OnRecord.SiteBuilder` turns a knowledge folder into the parts of a site that need no server: the landing page with the chat, the resume page and the overview card. They load fast, can be indexed, work without JavaScript, and keep working when the chat API is down. Design and reasons: [web-front-end.md](web-front-end.md). Tracking issue: #29.
 
 ## Run it
 
@@ -12,10 +12,11 @@ It loads the folder with `FileKnowledgeStore`, so a folder that doesn't validate
 
 | Output | What it is |
 | --- | --- |
+| `index.html` | The chat-first landing page, with the overview card in the page for search engines and visitors without JavaScript. The chat itself is described in [chat-front-end.md](chat-front-end.md). |
 | `resume/index.html` | The resume page, served at `/resume/`. It prints to PDF ("Print / Save as PDF", or the browser's print), so there is no separately kept PDF to drift from the record. |
 | `overview.json` | The overview card's data: the same JSON as the `get_overview` lookup. |
 | `overview.html` | The overview card as a plain HTML fragment, for the landing page to include as is. Highlights link to their project on the resume page. |
-| `assets/onrecord.css`, `assets/resume.js` | The stylesheet (resume page and overview card) and the print button script. |
+| `assets/onrecord.css`, `assets/chat.js`, `assets/resume.js` | The stylesheet (all pages), the chat and theme script, and the print button script. |
 | the profile photo | At the same path it has in the knowledge folder, such as `images/jordan-placeholder.png`. |
 
 Nothing else from the knowledge folder is copied. The output folder can't be the knowledge folder or inside it. Existing files with the same names are replaced; other files in the output folder are left alone.
@@ -33,9 +34,11 @@ Everything comes from `RecordQueries`, so the pages say what the chat and MCP se
 Behaviour and look are separate (see "Behaviour separate from look" in [web-front-end.md](web-front-end.md)).
 
 - **Hide or restyle a part with CSS only.** Fields carry `data-field` attributes (`name`, `headline`, `location`, `workSetup`, `availability`, `contact`, `contactNote`, `targetRoles`, `summary`, `highlights`, `coreSkills`, `roles`), so a site can, for example, leave availability off the card: `.onrecord-overview [data-field="availability"] { display: none; }`. Separators in one-line groups (location, work setup and availability; dates and place; email and links) follow the visible fields, so hiding any of them, the first included, leaves no stray " · ". Colours, fonts, spacing and radius are CSS custom properties at the top of `onrecord.css`.
-- **Replace a template.** Pass `--templates <folder>`. A file there named `resume.html`, `onrecord.css` or `resume.js` replaces the default; any file left out keeps the default. To start from the defaults, run `--export-templates <folder>` (it never overwrites a file).
+- **Replace a template.** Pass `--templates <folder>`. A file there named `index.html`, `resume.html`, `onrecord.css`, `chat.js` or `resume.js` replaces the default; any file left out keeps the default. To start from the defaults, run `--export-templates <folder>` (it never overwrites a file).
 
-The page template `resume.html` takes these placeholders. Anything else in `{{ }}` fails the build, so a typo never reaches visitors.
+The page templates take these placeholders. Anything else in `{{ }}` fails the build, so a typo never reaches visitors.
+
+`resume.html`:
 
 | Placeholder | Value |
 | --- | --- |
@@ -43,8 +46,22 @@ The page template `resume.html` takes these placeholders. Anything else in `{{ }
 | `{{name}}`, `{{headline}}` | From `profile.yaml`, HTML-encoded. |
 | `{{content}}` | The resume itself. |
 
+`index.html`:
+
+| Placeholder | Value |
+| --- | --- |
+| `{{root}}` | `./`, for links to `assets/` and `resume/`. |
+| `{{name}}`, `{{headline}}`, `{{location}}`, `{{workSetup}}`, `{{availability}}`, `{{email}}` | From `profile.yaml`, HTML-encoded. |
+| `{{photo}}` | The photo's `img` element, or nothing. |
+| `{{profileLinks}}` | The profile's web links as `a` elements. |
+| `{{overview}}` | The overview card, the same as `overview.html`. |
+| `{{apiBase}}`, `{{chatDays}}`, `{{logDays}}`, `{{maxQuestionLength}}` | The chat settings below, as numbers or the address, for the script, the text area or your own copy. |
+| `{{chatKept}}`, `{{logKept}}` | For the notice: "for 7 days" (or "until you close this tab") and "for 90 days". |
+
+The chat settings are build options: `--api-base`, `--chat-days`, `--log-days` and `--max-question-length` (see [chat-front-end.md](chat-front-end.md#settings)).
+
 Text from the knowledge folder is always HTML-encoded, and the markup has no inline styles or scripts, so a strict Content Security Policy (`script-src 'self'`) works.
 
 ## Deploying
 
-A site's deploy workflow runs the build against its own knowledge folder and templates with a pinned OnRecord release, then publishes the output folder with the chat front end (#30).
+A site's deploy workflow runs the build against its own knowledge folder, templates and chat settings with a pinned OnRecord release, then publishes the output folder to any static host. The chat API runs separately; see "Hosting the pages and the API on different origins" in [chat-front-end.md](chat-front-end.md).

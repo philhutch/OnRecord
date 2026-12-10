@@ -1,5 +1,5 @@
 /*
-  OnRecord default styles for the resume page and the overview card.
+  OnRecord default styles for the landing page and chat, the resume page and the overview card.
   Restyle by overriding the custom properties below in your own stylesheet, or replace this file:
   put your own onrecord.css in the site's templates folder.
 */
@@ -12,6 +12,10 @@
   --onrecord-surface: #f7f7f5;
   --onrecord-border: #e3e5e8;
   --onrecord-accent: #1f5fae;
+  --onrecord-on-accent: #ffffff;
+  --onrecord-input-border: #8a939e;
+  --onrecord-visitor: #e8f0fa;
+  --onrecord-error: #b3261e;
   --onrecord-radius: 12px;
   --onrecord-space: 16px;
   --onrecord-width: 760px;
@@ -25,6 +29,10 @@
     --onrecord-surface: #1f2328;
     --onrecord-border: #343a42;
     --onrecord-accent: #8ab8f0;
+    --onrecord-on-accent: #0f1720;
+    --onrecord-input-border: #6b7480;
+    --onrecord-visitor: #243447;
+    --onrecord-error: #f2b8b5;
   }
 }
 
@@ -35,9 +43,18 @@
   --onrecord-surface: #1f2328;
   --onrecord-border: #343a42;
   --onrecord-accent: #8ab8f0;
+  --onrecord-on-accent: #0f1720;
+  --onrecord-input-border: #6b7480;
+  --onrecord-visitor: #243447;
+  --onrecord-error: #f2b8b5;
 }
 
-body.resume-page {
+/* An explicit light choice wins over a dark device setting. */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+body.resume-page,
+body.onrecord-chat-page {
   margin: 0;
   font-family: var(--onrecord-font);
   line-height: 1.5;
@@ -45,8 +62,19 @@ body.resume-page {
   background: var(--onrecord-background);
 }
 
-.resume-page a { color: var(--onrecord-accent); }
-.resume-page :focus-visible { outline: 3px solid var(--onrecord-accent); outline-offset: 2px; }
+.resume-page a,
+.onrecord-chat-page a { color: var(--onrecord-accent); }
+.resume-page :focus-visible,
+.onrecord-chat-page :focus-visible { outline: 3px solid var(--onrecord-accent); outline-offset: 2px; }
+
+.onrecord-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 .resume-actions {
   max-width: var(--onrecord-width);
@@ -54,13 +82,12 @@ body.resume-page {
   padding: var(--onrecord-space) 20px 0;
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
   align-items: center;
   gap: 8px;
 }
 
 .resume-actions a,
-.resume-actions button {
+.resume-actions [data-print] {
   min-height: 44px;
   display: inline-flex;
   align-items: center;
@@ -76,6 +103,7 @@ body.resume-page {
 }
 
 .resume-actions [hidden] { display: none; }
+.resume-actions [data-print] { margin-left: auto; }
 
 .resume {
   max-width: var(--onrecord-width);
@@ -123,6 +151,7 @@ body.resume-page {
 */
 /* Scoped so the shift outranks the ".resume p" and ".onrecord-overview p" margins. */
 .resume .onrecord-meta,
+.onrecord-intro .onrecord-meta,
 .resume .resume-when,
 .resume .resume-contact,
 .onrecord-overview .onrecord-meta {
@@ -232,6 +261,220 @@ body.resume-page {
 .onrecord-role-list li { display: inline; }
 .onrecord-skill-list li + li::before { content: ", "; }
 .onrecord-role-list li + li::before { content: " · "; }
+
+
+/* The landing page and chat, as index.html marks them up. The script only toggles hidden and data- attributes. */
+.onrecord-app [hidden] { display: none !important; }
+
+.onrecord-app {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.onrecord-site-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 8px 20px;
+}
+
+.onrecord-site-name,
+.onrecord-site-links a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.onrecord-chat-page .onrecord-site-name { font-weight: 700; color: inherit; text-decoration: none; margin-right: auto; }
+.onrecord-site-links { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.onrecord-header-actions { display: flex; gap: 8px; }
+
+.onrecord-header-button {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  border: 1px solid var(--onrecord-border);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.onrecord-header-button[aria-pressed="true"] { color: var(--onrecord-accent); }
+
+.onrecord-main {
+  flex: 1;
+  width: 100%;
+  max-width: var(--onrecord-width);
+  margin: 0 auto;
+  padding: 0 20px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+
+.onrecord-app[data-state="landing"] .onrecord-main { justify-content: center; }
+
+.onrecord-intro { text-align: center; padding: 32px 0 24px; }
+.onrecord-intro .onrecord-photo { width: 88px; height: 88px; display: block; margin: 0 auto 14px; }
+.onrecord-intro h1 { margin: 0; font-size: clamp(2rem, 7vw, 2.75rem); line-height: 1.1; letter-spacing: -0.02em; }
+/* Centred: the line hugs its fields and moves left by half the clipped strip, so the visible fields sit in the middle. */
+.onrecord-intro .onrecord-meta {
+  width: fit-content;
+  max-width: 100%;
+  margin: 10px auto 0;
+  position: relative;
+  left: calc(-0.5 * var(--onrecord-separator-space));
+  font-size: 1.05rem;
+}
+.onrecord-intro [data-field="headline"] { color: var(--onrecord-text); }
+.onrecord-app[data-state="thread"] .onrecord-intro { display: none; }
+
+/* Without JavaScript the overview card is the page; with it, the card appears in the chat when asked for. */
+.onrecord-static-overview { margin-bottom: 32px; }
+:root[data-onrecord-js] .onrecord-static-overview { display: none; }
+
+.onrecord-thread { display: flex; flex-direction: column; gap: 20px; padding: 16px 0 24px; }
+
+.onrecord-message { scroll-margin-top: 16px; overflow-wrap: anywhere; }
+.onrecord-message p { margin: 0 0 8px; }
+.onrecord-message > p:last-of-type { margin-bottom: 0; }
+
+.onrecord-message[data-from="visitor"] {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 10px 14px;
+  border-radius: 16px 16px 4px 16px;
+  background: var(--onrecord-visitor);
+}
+
+.onrecord-message[data-from="visitor"] p { white-space: pre-wrap; }
+.onrecord-message[data-from="answer"] { align-self: stretch; }
+.onrecord-message .onrecord-overview { margin-bottom: 4px; }
+
+.onrecord-composer {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0 16px;
+  background: var(--onrecord-background);
+}
+
+.onrecord-app[data-state="landing"] .onrecord-composer { position: static; padding-bottom: 40px; }
+
+.onrecord-ask {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  padding: 8px;
+  border: 1px solid var(--onrecord-input-border);
+  border-radius: 18px;
+  background: var(--onrecord-background);
+}
+
+.onrecord-ask:focus-within { outline: 3px solid var(--onrecord-accent); outline-offset: 2px; }
+
+.onrecord-ask textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: calc(2 * 1.4em + 20px);
+  max-height: 40vh;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 1.0625rem;
+  line-height: 1.4;
+  resize: none;
+  field-sizing: content;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+.onrecord-ask textarea:focus-visible { outline: none; }
+.onrecord-ask textarea::placeholder { color: var(--onrecord-muted); opacity: 1; }
+
+.onrecord-send {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 12px;
+  background: var(--onrecord-accent);
+  color: var(--onrecord-on-accent);
+  cursor: pointer;
+}
+
+.onrecord-send:disabled { opacity: 0.55; cursor: progress; }
+
+.onrecord-composer-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 4px; }
+
+.onrecord-text-button {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--onrecord-accent);
+  font: inherit;
+  font-size: 0.9rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.onrecord-counter { margin: 0 4px; font-size: 0.85rem; color: var(--onrecord-muted); }
+.onrecord-status { min-height: 1.5em; margin: 8px 4px 0; font-size: 0.9rem; color: var(--onrecord-muted); }
+.onrecord-status:empty { margin-top: 0; min-height: 0; }
+.onrecord-status[data-kind="error"] { color: var(--onrecord-error); }
+
+.onrecord-chips { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.onrecord-starters { justify-content: center; }
+
+.onrecord-chip {
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--onrecord-input-border);
+  border-radius: 999px;
+  background: var(--onrecord-background);
+  color: var(--onrecord-text);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.onrecord-chip:hover { border-color: var(--onrecord-accent); }
+
+.onrecord-chip[data-action="overview"] {
+  border-color: var(--onrecord-accent);
+  background: var(--onrecord-accent);
+  color: var(--onrecord-on-accent);
+}
+
+.onrecord-notice { margin: 14px 0 0; font-size: 0.8125rem; color: var(--onrecord-muted); text-align: center; }
+
+@media (max-width: 600px) {
+  /* Phone header: name and buttons on the first row, site links on the second. */
+  .onrecord-site-header { padding: 4px 12px; flex-wrap: wrap; }
+  /* Row 1 is the name and the header buttons; a long name is cut short rather than pushing the buttons down. */
+  .onrecord-chat-page .onrecord-site-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; line-height: 44px; }
+  .onrecord-header-button { padding: 0 10px; }
+  .onrecord-site-links { order: 3; width: 100%; }
+  .onrecord-main { padding: 0 12px; }
+  .onrecord-intro { padding-top: 16px; }
+  .onrecord-overview { padding: 16px; }
+  .onrecord-app[data-state="landing"] .onrecord-composer { padding-bottom: 24px; }
+}
 
 @media print {
   /* Black on white whatever the theme; the selector outranks the dark-theme rules above. */

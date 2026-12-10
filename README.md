@@ -19,7 +19,7 @@ knowledge folder ──► FileKnowledgeStore ──► RecordQueries ──► 
 | `OnRecord.Infrastructure` | Adapters. `FileKnowledgeStore` reads and validates a knowledge folder. `AnthropicChatModel` calls Claude through the official Anthropic SDK. `InMemoryUsageGuard` and `InMemoryConversationLog` keep limits and the conversation log in memory. |
 | `OnRecord.McpServer` | Host. Serves the lookups as MCP tools over Streamable HTTP at `/mcp`. |
 | `OnRecord.ChatApi` | Host. Answers visitors' questions at `POST /chat`. |
-| `OnRecord.SiteBuilder` | Host. A command line that builds the static resume page and overview card from a knowledge folder (`SiteRenderer` and `StaticSiteBuilder` in Infrastructure). See [docs/static-site.md](docs/static-site.md). |
+| `OnRecord.SiteBuilder` | Host. A command line that builds the static site from a knowledge folder: the chat-first landing page with the reference chat front end, the resume page and the overview card (`SiteRenderer` and `StaticSiteBuilder` in Infrastructure). See [docs/static-site.md](docs/static-site.md) and [docs/chat-front-end.md](docs/chat-front-end.md). |
 | `OnRecord.ServiceDefaults` | Shared host wiring: vendor-neutral OpenTelemetry (OTLP by default, opt-in Azure Monitor), `/health` and `/alive` probes, and resilient HTTP client defaults. |
 | `OnRecord.AppHost` | Optional dev-time .NET Aspire orchestrator. Launches `OnRecord.ChatApi`, `OnRecord.McpServer` and the Aspire dashboard together on F5 or `dotnet run`. |
 
@@ -114,7 +114,7 @@ See [docs/knowledge-format.md](docs/knowledge-format.md) and the made-up example
 
 ## Web front end
 
-The visitor-facing site (chat-first landing, overview card, resume page, contact form) is designed in [docs/web-front-end.md](docs/web-front-end.md), with mockups and the reasons behind each choice. Work is tracked in #31.
+The visitor-facing site (chat-first landing, overview card, resume page, contact form) is designed in [docs/web-front-end.md](docs/web-front-end.md), with mockups and the reasons behind each choice. The reference chat front end that the build step writes, its settings and its hooks are in [docs/chat-front-end.md](docs/chat-front-end.md). Work is tracked in #31.
 
 ## Development
 

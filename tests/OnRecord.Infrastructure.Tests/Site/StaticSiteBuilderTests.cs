@@ -17,7 +17,7 @@ public sealed class StaticSiteBuilderTests : IDisposable
         var written = await new StaticSiteBuilder(Example, Out).BuildAsync();
 
         Assert.Equal(
-            ["resume/index.html", "overview.json", "overview.html", "assets/onrecord.css", "assets/resume.js", "images/jordan-placeholder.png"],
+            ["index.html", "resume/index.html", "overview.json", "overview.html", "assets/onrecord.css", "assets/chat.js", "assets/resume.js", "images/jordan-placeholder.png"],
             written);
         foreach (var file in written)
         {
@@ -82,6 +82,97 @@ public sealed class StaticSiteBuilderTests : IDisposable
     }
 
     [Fact]
+    public async Task Landing_page_holds_the_chat_hooks_and_the_overview_card()
+    {
+        await new StaticSiteBuilder(Example, Out).BuildAsync();
+        var page = await File.ReadAllTextAsync(Path.Combine(Out, "index.html"));
+
+        Assert.StartsWith("<!DOCTYPE html>", page);
+        Assert.Contains("<title>Jordan Sample: Senior Backend Developer (.NET, Azure)</title>", page);
+        Assert.Contains("<h1>Jordan Sample</h1>", page);
+        Assert.Contains("data-api-base=\"\" data-chat-days=\"7\" data-name=\"Jordan Sample\"", page);
+        Assert.Contains("maxlength=\"1000\"", page);
+        Assert.Contains("<a href=\"./resume/\">Full resume</a>", page);
+        Assert.Contains("<a href=\"https://www.linkedin.com/in/jordan-sample-example\" data-profile-link>LinkedIn</a>", page);
+        Assert.Contains("href=\"mailto:jordan@example.com\" data-contact", page);
+        Assert.Contains("<img class=\"onrecord-photo\" src=\"images/jordan-placeholder.png\"", page);
+        Assert.Contains("kept for 90 days", page);
+        Assert.Contains("stays in this browser for 7 days", page);
+        Assert.Contains("data-action=\"overview\"", page);
+        Assert.Contains("data-action=\"job-match\"", page);
+
+        // The overview card is in the page, for search engines and visitors without JavaScript.
+        var overview = page.IndexOf("data-static-overview", StringComparison.Ordinal);
+        Assert.True(overview > 0);
+        Assert.Contains("<article class=\"onrecord-overview\" data-overview", page[overview..]);
+        Assert.Contains("href=\"resume/#project-order-platform-migration\"", page);
+
+        // Strict Content Security Policy friendly: no inline styles or scripts.
+        Assert.DoesNotContain("{{", page);
+        Assert.DoesNotContain("style=", page);
+        Assert.DoesNotContain("<script>", page);
+        Assert.Contains("<script src=\"./assets/chat.js\"></script>", page);
+    }
+
+    [Fact]
+    public async Task Chat_settings_are_written_into_the_landing_page()
+    {
+        var settings = new SiteSettings { ApiBase = "https://api.example.com", ChatDays = 0, LogDays = 1, MaxQuestionLength = 500 };
+
+        await new StaticSiteBuilder(Example, Out, settings: settings).BuildAsync();
+        var page = await File.ReadAllTextAsync(Path.Combine(Out, "index.html"));
+
+        Assert.Contains("data-api-base=\"https://api.example.com\" data-chat-days=\"0\"", page);
+        Assert.Contains("maxlength=\"500\"", page);
+        Assert.Contains("kept for 1 day,", page);
+        Assert.Contains("stays in this browser until you close this tab.", page);
+    }
+
+    [Theory]
+    [InlineData("api.example.com")]
+    [InlineData("//api.example.com")]
+    [InlineData("ftp://api.example.com")]
+    [InlineData("https://api.example.com/?key=1")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("/api?key=1")]
+    [InlineData("/api#frag")]
+    [InlineData("/my api")]
+    [InlineData("https://api.example.com/#frag")]
+    public async Task A_bad_api_base_fails_before_anything_is_written(string apiBase)
+    {
+        var error = await Assert.ThrowsAsync<SiteBuildException>(
+            () => new StaticSiteBuilder(Example, Out, settings: new SiteSettings { ApiBase = apiBase }).BuildAsync());
+
+        Assert.Contains("API base", error.Message);
+        Assert.False(Directory.Exists(Out));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/api")]
+    [InlineData("http://localhost:5081")]
+    [InlineData("https://api.example.com/v1/")]
+    public void Good_api_bases_pass(string apiBase) => new SiteSettings { ApiBase = apiBase }.Validate();
+
+    [Theory]
+    [InlineData(-1, 90, 1000)]
+    [InlineData(366, 90, 1000)]
+    [InlineData(7, 0, 1000)]
+    [InlineData(7, 90, 0)]
+    public void Out_of_range_settings_are_refused(int chatDays, int logDays, int maxLength) =>
+        Assert.Throws<SiteBuildException>(() => new SiteSettings { ChatDays = chatDays, LogDays = logDays, MaxQuestionLength = maxLength }.Validate());
+
+    [Fact]
+    public async Task Resume_page_loads_the_theme_script_before_paint()
+    {
+        await new StaticSiteBuilder(Example, Out).BuildAsync();
+        var page = await File.ReadAllTextAsync(Path.Combine(Out, "resume", "index.html"));
+
+        Assert.Contains("<script src=\"../assets/chat.js\"></script>", page);
+        Assert.Contains("data-theme-toggle", page);
+    }
+
+    [Fact]
     public async Task Overview_card_links_highlights_to_the_resume_page()
     {
         await new StaticSiteBuilder(Example, Out).BuildAsync();
@@ -107,7 +198,8 @@ public sealed class StaticSiteBuilderTests : IDisposable
         var page = await File.ReadAllTextAsync(Path.Combine(Out, "resume", "index.html"));
         var card = await File.ReadAllTextAsync(Path.Combine(Out, "overview.html"));
 
-        foreach (var html in new[] { page, card })
+        var landing = await File.ReadAllTextAsync(Path.Combine(Out, "index.html"));
+        foreach (var html in new[] { page, card, landing })
         {
             Assert.DoesNotContain("<script>alert", html);
             Assert.Contains("&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;more&quot;", html);
