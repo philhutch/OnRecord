@@ -46,6 +46,7 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
         Assert.Contains("- Compensation:", instructions);
         Assert.Contains("check_question", instructions);
         Assert.Contains("list_skills", instructions);
+        Assert.Contains("a shared keyword isn't enough", instructions);
     }
 
     [Fact]

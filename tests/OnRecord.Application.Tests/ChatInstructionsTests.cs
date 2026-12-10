@@ -17,6 +17,27 @@ public class ChatInstructionsTests
     }
 
     [Fact]
+    public void Keeps_answers_on_the_question_asked()
+    {
+        var text = ChatInstructions.For(RecordQueriesTests.Knowledge());
+
+        Assert.Contains("a shared keyword isn't enough", text);
+        Assert.Contains("list_experience for an employer or role", text);
+        Assert.Contains("A declinedTopic still applies", text);
+        Assert.Contains("Answer the question that was asked in the first sentence.", text);
+    }
+
+    [Fact]
+    public void Talks_about_the_person_directly_instead_of_quoting_the_record()
+    {
+        var text = ChatInstructions.For(RecordQueriesTests.Knowledge());
+
+        Assert.Contains("Talk about Jordan", text);
+        Assert.Contains("don't write \"the record says\"", text);
+        Assert.Contains("say so plainly in the answer next to what is known", text);
+    }
+
+    [Fact]
     public void Asks_for_as_many_follow_ups_as_the_settings_allow()
     {
         var knowledge = RecordQueriesTests.Knowledge();
