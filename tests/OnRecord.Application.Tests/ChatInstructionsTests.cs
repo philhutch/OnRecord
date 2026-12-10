@@ -17,6 +17,16 @@ public class ChatInstructionsTests
     }
 
     [Fact]
+    public void Keeps_answers_on_the_question_asked()
+    {
+        var text = ChatInstructions.For(RecordQueriesTests.Knowledge());
+
+        Assert.Contains("A shared keyword isn't enough", text);
+        Assert.Contains("find_evidence or get_project", text);
+        Assert.Contains("Answer the question that was asked in the first sentence.", text);
+    }
+
+    [Fact]
     public void Asks_for_as_many_follow_ups_as_the_settings_allow()
     {
         var knowledge = RecordQueriesTests.Knowledge();
