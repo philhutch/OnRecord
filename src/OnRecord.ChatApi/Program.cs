@@ -4,11 +4,13 @@ using Anthropic;
 using OnRecord.Application.Chat;
 using OnRecord.Application.Ports;
 using OnRecord.Application.Queries;
+using OnRecord.Application.Telemetry;
 using OnRecord.Application.Tools;
 using OnRecord.ChatApi;
 using OnRecord.Domain.Knowledge;
 using OnRecord.Infrastructure.Chat;
 using OnRecord.Infrastructure.Knowledge;
+using OnRecord.ServiceDefaults;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.OpenApi;
 using System.Text.Json.Nodes;
@@ -16,6 +18,7 @@ using System.Text.Json.Nodes;
 // A thin host: it loads one knowledge folder and answers visitors' questions with a language model that can only
 // call the RecordQueries lookups. Nothing here decides what is true.
 var builder = WebApplication.CreateBuilder(args);
+builder.AddServiceDefaults();
 builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = 64 * 1024);
 
 builder.Services.AddSingleton<IKnowledgeStore>(services =>
@@ -32,6 +35,7 @@ builder.Services.AddSingleton<IKnowledgeStore>(services =>
 builder.Services.AddSingleton<KnowledgeBase>(services =>
     services.GetRequiredService<IKnowledgeStore>().LoadAsync().GetAwaiter().GetResult());
 builder.Services.AddSingleton(services => new RecordQueries(services.GetRequiredService<KnowledgeBase>()));
+builder.Services.AddSingleton<OnRecordMetrics>();
 builder.Services.AddSingleton<RecordToolbox>();
 
 var chatSection = builder.Configuration.GetSection("Chat");
@@ -139,6 +143,7 @@ if (app.Environment.IsDevelopment())
     });
 }
 
+app.MapDefaultEndpoints();
 app.MapGet("/", () => "OnRecord chat API. POST a question to /chat.").ExcludeFromDescription();
 app.MapPost("/chat", ChatEndpoint.HandleAsync)
     .WithTags("Chat")

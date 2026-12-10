@@ -8,5 +8,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\OnRecord.Infrastructure\OnRecord.Infrastructure.csproj" />
+    <ProjectReference Include="..\OnRecord.ServiceDefaults\OnRecord.ServiceDefaults.csproj" />
   </ItemGroup>
 </Project>

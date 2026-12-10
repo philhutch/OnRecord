@@ -20,6 +20,8 @@ knowledge folder ──► FileKnowledgeStore ──► RecordQueries ──► 
 | `OnRecord.McpServer` | Host. Serves the lookups as MCP tools over Streamable HTTP at `/mcp`. |
 | `OnRecord.ChatApi` | Host. Answers visitors' questions at `POST /chat`. |
 | `OnRecord.SiteBuilder` | Host. A command line that builds the static resume page and overview card from a knowledge folder (`SiteRenderer` and `StaticSiteBuilder` in Infrastructure). See [docs/static-site.md](docs/static-site.md). |
+| `OnRecord.ServiceDefaults` | Shared host wiring: vendor-neutral OpenTelemetry (OTLP by default, opt-in Azure Monitor), `/health` and `/alive` probes, and resilient HTTP client defaults. |
+| `OnRecord.AppHost` | Optional dev-time .NET Aspire orchestrator. Launches `OnRecord.ChatApi`, `OnRecord.McpServer` and the Aspire dashboard together on F5 or `dotnet run`. |
 
 `RecordQueries` provides `GetProfile`, `ListExperience`, `ListEducation`, `ListSkills`, `GetProject`, `FindEvidence(skill)`, `MatchRequirements(requirements)` and `CheckQuestion(question)`. `MatchRequirements` pairs each job requirement with the best projects that show it (three by default), lists each project once for all the requirements, and reports "not on record" instead of guessing. `CheckQuestion` runs before the bot answers: it returns the approved FAQ answers and declined topics whose keywords appear in the question as whole words and phrases, approved answers first. They are candidates: the bot confirms one fits what was asked before giving its reply word for word. `GetProject` matches title words in any order, so "order migration" finds "Live migration of the order platform to Azure SQL". `ListSkills` lists every skill by category with its aliases, how many projects show it and its note, so a caller can use the record's own wording before asking `FindEvidence` about a skill.
 
@@ -93,6 +95,18 @@ All settings are checked at startup: a missing model id, an unknown effort level
 The usage guard and conversation log are kept in memory, so they reset when the process restarts and don't work across several instances. A host that scales out, or wants the log to survive restarts, plugs in its own `IUsageGuard` and `IConversationLog`. **What the log keeps.** For each turn: the time, the question and answer text, and the names of the tools called, under the random conversation id, for `Chat:Log:RetentionDays`. Email addresses and phone numbers are masked as `[email]` and `[phone]` before saving. No address or client key is stored. Anything else a visitor types stays in the text as typed, so a question like "I'm Sam from Contoso" identifies them. Say so in the notice by the chat box. A host that needs more than this should add its own redaction in its `IConversationLog`.
 
 One question at a time per conversation is enforced inside one process. A host running several instances needs an `IConversationLog` that rejects an append made from stale history.
+
+## Local orchestration & observability (.NET Aspire, optional)
+
+To run both hosts together with a live traces, metrics and logs dashboard, launch `OnRecord.AppHost` (set it as the Startup Project in Visual Studio and press **F5**, or run it from the command line):
+
+```
+dotnet run --project src/OnRecord.AppHost
+```
+
+- **First-run parameters:** `knowledge-path` defaults to `examples/jordan-sample`. On the first run, the Aspire dashboard prompts for `chat-model` (for example, `claude-opus-5-5`) and `anthropic-api-key` (masked as a secret) and saves them to `OnRecord.AppHost`'s User Secrets. (Standalone `OnRecord.ChatApi` continues reading its own User Secrets or `ANTHROPIC_API_KEY` directly.) Use the `https (Sample)` launch profile to switch both hosts back to `examples/jordan-sample` without editing your `AppHost` User Secrets, or the `http` profile when no local HTTPS dev certificate is installed.
+- **Observability & health probes:** Both hosts call `AddServiceDefaults()` and `MapDefaultEndpoints()`, exposing plain-text readiness (`/health`) and liveness (`/alive`) probes suitable for container orchestrators, and emitting custom `System.Diagnostics` spans and metrics (`chat.ask`, `chat.model_call`, `chat.tool_call`, `mcp.tool_call`, token counts and durations). Telemetry contains operational metadata only — never visitor questions, answers, tool arguments, IP addresses or client keys. Export uses standard OTLP whenever `OTEL_EXPORTER_OTLP_ENDPOINT` is set (the local Aspire dashboard or any OTLP collector) and opts into Azure Monitor only when `APPLICATIONINSIGHTS_CONNECTION_STRING` is set.
+- **Zero runtime lock-in:** `OnRecord.AppHost` is dev-time orchestration only and requires no Docker or cloud services. Both `OnRecord.ChatApi` and `OnRecord.McpServer` continue to run standalone (`dotnet run` or plain container images) with ordinary environment variables and User Secrets.
 
 ## Your own knowledge
 

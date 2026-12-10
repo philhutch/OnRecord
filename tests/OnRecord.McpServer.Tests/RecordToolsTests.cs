@@ -1,8 +1,13 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
+using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
+using OnRecord.Application.Telemetry;
 
 namespace OnRecord.McpServer.Tests;
 
@@ -173,6 +178,73 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
 
         Assert.DoesNotContain("\n  ", text);
         Assert.False(JsonDocument.Parse(text).RootElement[0].GetProperty("projects")[0].TryGetProperty("employer", out _));
+    }
+
+    [Fact]
+    public async Task Exposes_health_and_alive_probes()
+    {
+        using var client = _server.CreateClient();
+
+        var health = await client.GetAsync("/health");
+        var alive = await client.GetAsync("/alive");
+
+        Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+        Assert.Equal("Healthy", await health.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, alive.StatusCode);
+        Assert.Equal("Healthy", await alive.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Records_mcp_tool_call_span_and_metric_without_arguments_or_results()
+    {
+        const string sentinelSkill = "SECRET-SKILL-QUERY-554";
+        var activities = new ConcurrentBag<Activity>();
+        var metricTools = new ConcurrentBag<string>();
+
+        using (var activityListener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == OnRecordTelemetry.Name,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activities.Add,
+        })
+        using (var meterListener = new MeterListener
+        {
+            InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Meter.Name == OnRecordTelemetry.Name && instrument.Name == "onrecord.tool.calls")
+                {
+                    listener.EnableMeasurementEvents(instrument);
+                }
+            },
+        })
+        {
+            meterListener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
+            {
+                foreach (var tag in tags)
+                {
+                    if (tag.Key == "onrecord.tool.name" && tag.Value is string name)
+                    {
+                        metricTools.Add(name);
+                    }
+                }
+            });
+            ActivitySource.AddActivityListener(activityListener);
+            meterListener.Start();
+
+            await CallAsync("find_evidence", new() { ["skill"] = sentinelSkill });
+        }
+
+        var span = Assert.Single(activities, a =>
+            a.OperationName == "mcp.tool_call"
+            && Equals(a.GetTagItem("onrecord.tool.name"), "find_evidence"));
+        Assert.Equal("mcp", span.GetTagItem("onrecord.tool.host"));
+        Assert.Equal(false, span.GetTagItem("onrecord.tool.is_error"));
+        foreach (var tag in span.TagObjects)
+        {
+            Assert.DoesNotContain(sentinelSkill, tag.Value?.ToString() ?? "", StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Equal("find_evidence", Assert.Single(metricTools));
     }
 
     [Fact]

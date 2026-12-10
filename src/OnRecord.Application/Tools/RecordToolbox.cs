@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using OnRecord.Application.Chat;
 using OnRecord.Application.Queries;
+using OnRecord.Application.Telemetry;
 using OnRecord.Domain.Knowledge;
 
 namespace OnRecord.Application.Tools;
@@ -17,11 +19,13 @@ public sealed class RecordToolbox
 
     private readonly RecordQueries _queries;
     private readonly KnowledgeBase _knowledge;
+    private readonly OnRecordMetrics? _metrics;
 
-    public RecordToolbox(RecordQueries queries, KnowledgeBase knowledge)
+    public RecordToolbox(RecordQueries queries, KnowledgeBase knowledge, OnRecordMetrics? metrics = null)
     {
         _queries = queries ?? throw new ArgumentNullException(nameof(queries));
         _knowledge = knowledge ?? throw new ArgumentNullException(nameof(knowledge));
+        _metrics = metrics;
     }
 
     public IReadOnlyList<ChatTool> Tools { get; } =
@@ -63,6 +67,8 @@ public sealed class RecordToolbox
     public ToolResultContent Run(ToolCallContent call)
     {
         ArgumentNullException.ThrowIfNull(call);
+        var started = Stopwatch.GetTimestamp();
+        using var activity = OnRecordTelemetry.StartToolCall("chat", call.Name);
         try
         {
             object result = call.Name switch
@@ -78,11 +84,19 @@ public sealed class RecordToolbox
                 RecordToolText.CheckQuestion => _queries.CheckQuestion(RequiredString(call.Arguments, "question")),
                 _ => throw new ToolInputException($"There is no tool named '{call.Name}'."),
             };
+            OnRecordTelemetry.RecordToolInvocation(activity, _metrics, "chat", call.Name, Stopwatch.GetElapsedTime(started), isError: false);
             return new ToolResultContent(call.Id, JsonSerializer.Serialize(result, RecordJson.Options));
         }
         catch (ToolInputException ex)
         {
+            OnRecordTelemetry.RecordToolInvocation(activity, _metrics, "chat", call.Name, Stopwatch.GetElapsedTime(started), isError: true);
             return new ToolResultContent(call.Id, JsonSerializer.Serialize(new { error = ex.Message }, RecordJson.Options), IsError: true);
+        }
+        catch (Exception ex)
+        {
+            activity?.SetTag("error.type", ex.GetType().FullName);
+            OnRecordTelemetry.RecordToolInvocation(activity, _metrics, "chat", call.Name, Stopwatch.GetElapsedTime(started), isError: true);
+            throw;
         }
     }
 
