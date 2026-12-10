@@ -18,7 +18,7 @@ builder.AddDotnetProject("mcp-server", "../OnRecord.McpServer/OnRecord.McpServer
         url.DisplayText = "MCP endpoint";
     });
 
-builder.AddDotnetProject("chat-api", "../OnRecord.ChatApi/OnRecord.ChatApi.csproj")
+var chatApi = builder.AddDotnetProject("chat-api", "../OnRecord.ChatApi/OnRecord.ChatApi.csproj")
     .WithHttpHealthCheck("/health")
     .WithEnvironment("Knowledge__Path", knowledgePath)
     .WithEnvironment("Chat__Model__Model", chatModel)
@@ -28,5 +28,17 @@ builder.AddDotnetProject("chat-api", "../OnRecord.ChatApi/OnRecord.ChatApi.cspro
         url.Url = "/swagger";
         url.DisplayText = "Swagger UI";
     });
+
+// Dev-only preview of the static site (landing page, chat, resume page), built from the same knowledge folder at
+// startup with the chat pointed at chat-api. The two refer to each other's address, so neither waits for the other:
+// the overview card and resume page work even while chat-api is still starting or failed for a missing setting.
+var sitePreview = builder.AddDotnetProject("site-preview", "../OnRecord.SitePreview/OnRecord.SitePreview.csproj")
+    .WithHttpHealthCheck("/health")
+    .WithEnvironment("Knowledge__Path", knowledgePath)
+    .WithEnvironment("Site__ApiBase", chatApi.GetEndpoint("http"))
+    .WithUrlForEndpoint("http", url => url.DisplayText = "Site preview");
+
+// The browser calls chat-api from the preview's origin, so allow it there (CORS), as a real site would.
+chatApi.WithEnvironment("Chat__AllowedOrigins__0", sitePreview.GetEndpoint("http"));
 
 builder.Build().Run();
