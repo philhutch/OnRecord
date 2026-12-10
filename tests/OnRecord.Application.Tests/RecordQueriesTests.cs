@@ -26,6 +26,8 @@ public class RecordQueriesTests
     [InlineData("bye!", "goodbye")]
     [InlineData("hey-there", "greeting")] // punctuation separates words
     [InlineData("hey,there", "greeting")]
+    [InlineData("Thats all.", "goodbye")] // apostrophes are dropped without a break
+    [InlineData("that\u2019s all", "goodbye")]
     public void MatchSmallTalk_ignores_case_punctuation_and_spacing(string message, string name)
     {
         Assert.Equal(name, _queries.MatchSmallTalk(message)?.Name);
@@ -430,7 +432,7 @@ public class RecordQueriesTests
             [
                 new SmallTalkReply("greeting", ["hi", "hello", "hey there"], "Hi! Ask me anything about Jordan's experience."),
                 new SmallTalkReply("thanks", ["thanks", "thank you"], "You're welcome."),
-                new SmallTalkReply("goodbye", ["bye", "goodbye"], "Thanks for stopping by."),
+                new SmallTalkReply("goodbye", ["bye", "goodbye", "that's all"], "Thanks for stopping by."),
             ],
         });
 }

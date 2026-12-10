@@ -218,4 +218,21 @@ public class KnowledgeValidatorTests
 
         Assert.Empty(KnowledgeValidator.Validate(knowledge));
     }
+
+    [Fact]
+    public void Reports_blank_list_items_instead_of_throwing()
+    {
+        var knowledge = Sample.Knowledge();
+        knowledge = knowledge with
+        {
+            Profile = knowledge.Profile with { Highlights = ["migration", null!], CoreSkills = [null!, "C#"] },
+            Policy = knowledge.Policy with { SmallTalk = [new SmallTalkReply("greeting", ["hi", null!], "Hi!")] },
+        };
+
+        var issues = KnowledgeValidator.Validate(knowledge);
+
+        Assert.Contains(issues, i => i.Location == "profile.highlights");
+        Assert.Contains(issues, i => i.Location == "profile.coreSkills");
+        Assert.Contains(issues, i => i.Location == "policy.smallTalk[greeting].phrases");
+    }
 }

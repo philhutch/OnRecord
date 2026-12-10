@@ -27,6 +27,7 @@ public sealed class FileKnowledgeStoreTests : IDisposable
         Assert.Equal(["order-platform-migration", "tenant-authorization"], knowledge.Profile.Highlights);
         Assert.Equal(["greeting", "thanks", "goodbye"], knowledge.Policy.SmallTalk.Select(r => r.Name));
         Assert.Contains("hi", knowledge.Policy.SmallTalk[0].Phrases);
+        Assert.Equal("images/jordan-placeholder.png", knowledge.Profile.Photo?.Path);
     }
 
     [Fact]
@@ -35,18 +36,18 @@ public sealed class FileKnowledgeStoreTests : IDisposable
         CopyExample();
         Directory.CreateDirectory(Path.Combine(_scratch, "images"));
         await File.WriteAllBytesAsync(Path.Combine(_scratch, "images", "jordan.png"), [0x89, 0x50, 0x4E, 0x47]);
-        await File.AppendAllTextAsync(Path.Combine(_scratch, "profile.yaml"), "\nphoto:\n  path: images/jordan.png\n  alt: Jordan Sample\n");
+        await ReplaceInProfileAsync("images/jordan-placeholder.png", "images/jordan.png");
 
         var knowledge = await new FileKnowledgeStore(_scratch).LoadAsync();
 
-        Assert.Equal(new ProfilePhoto("images/jordan.png", "Jordan Sample"), knowledge.Profile.Photo);
+        Assert.Equal("images/jordan.png", knowledge.Profile.Photo?.Path);
     }
 
     [Fact]
     public async Task Reports_a_photo_that_is_missing()
     {
         CopyExample();
-        await File.AppendAllTextAsync(Path.Combine(_scratch, "profile.yaml"), "\nphoto:\n  path: jordan.jpg\n  alt: Jordan Sample\n");
+        await ReplaceInProfileAsync("images/jordan-placeholder.png", "jordan.jpg");
 
         var error = await Assert.ThrowsAsync<KnowledgeLoadException>(() => new FileKnowledgeStore(_scratch).LoadAsync());
 
@@ -102,6 +103,12 @@ public sealed class FileKnowledgeStoreTests : IDisposable
         {
             Directory.Delete(_scratch, recursive: true);
         }
+    }
+
+    private async Task ReplaceInProfileAsync(string oldValue, string newValue)
+    {
+        var path = Path.Combine(_scratch, "profile.yaml");
+        await File.WriteAllTextAsync(path, (await File.ReadAllTextAsync(path)).Replace(oldValue, newValue, StringComparison.Ordinal));
     }
 
     private void CopyExample()

@@ -245,7 +245,7 @@ public static class KnowledgeValidator
             }
 
             // A phrase of only punctuation ("?!") would match an empty message, so it counts as blank.
-            if (reply.Phrases.Any(p => SmallTalkReply.NormalizePhrase(p).Length == 0))
+            if (reply.Phrases.Any(p => p is null || SmallTalkReply.NormalizePhrase(p).Length == 0))
             {
                 issues.Add(new($"{at}.phrases", "Each phrase needs at least one letter or digit."));
             }
@@ -255,7 +255,7 @@ public static class KnowledgeValidator
         ReportDuplicates(
             issues,
             "policy.smallTalk phrases",
-            replies.SelectMany(r => r.Phrases.Select(SmallTalkReply.NormalizePhrase).Where(p => p.Length > 0).Distinct(StringComparer.Ordinal)),
+            replies.SelectMany(r => r.Phrases.OfType<string>().Select(SmallTalkReply.NormalizePhrase).Where(p => p.Length > 0).Distinct(StringComparer.Ordinal)),
             StringComparer.Ordinal);
     }
 
@@ -270,15 +270,20 @@ public static class KnowledgeValidator
             }
         }
 
-        ReportDuplicates(issues, "profile.highlights", profile.Highlights, StringComparer.Ordinal);
-        foreach (var id in profile.Highlights.Where(id => !projectIds.Contains(id)))
+        RequireEach(issues, "profile.highlights", profile.Highlights);
+        RequireEach(issues, "profile.coreSkills", profile.CoreSkills);
+        var highlights = profile.Highlights.Where(id => !string.IsNullOrWhiteSpace(id)).ToList();
+        var coreSkills = profile.CoreSkills.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).ToList();
+
+        ReportDuplicates(issues, "profile.highlights", highlights, StringComparer.Ordinal);
+        foreach (var id in highlights.Where(id => !projectIds.Contains(id)))
         {
             issues.Add(new("profile.highlights", $"Project '{id}' does not exist."));
         }
 
         var skillNames = skills.Select(s => s.Name.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        ReportDuplicates(issues, "profile.coreSkills", profile.CoreSkills.Select(s => s.Trim()), StringComparer.OrdinalIgnoreCase);
-        foreach (var name in profile.CoreSkills.Where(n => !skillNames.Contains(n.Trim())))
+        ReportDuplicates(issues, "profile.coreSkills", coreSkills, StringComparer.OrdinalIgnoreCase);
+        foreach (var name in coreSkills.Where(n => !skillNames.Contains(n)))
         {
             issues.Add(new("profile.coreSkills", $"Skill '{name}' is not listed in skills (use the skill's name, not an alias)."));
         }

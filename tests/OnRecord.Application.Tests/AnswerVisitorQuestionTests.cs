@@ -92,6 +92,20 @@ public class AnswerVisitorQuestionTests
     }
 
     [Fact]
+    public async Task Small_talk_still_stops_at_the_turn_limit()
+    {
+        _options.MaxTurnsPerConversation = 1;
+        var chat = Chat(new ScriptedModel());
+
+        var first = await chat.AskAsync(Ask("Hi"));
+        var second = await chat.AskAsync(Ask("Thanks", first.ConversationId));
+
+        Assert.Equal(ChatOutcome.SmallTalk, first.Outcome);
+        Assert.Equal(ChatOutcome.LimitReached, second.Outcome);
+        Assert.Single(_log.Conversations[first.ConversationId!.Value].Turns);
+    }
+
+    [Fact]
     public async Task Adds_small_talk_to_an_existing_conversation()
     {
         var model = new ScriptedModel(

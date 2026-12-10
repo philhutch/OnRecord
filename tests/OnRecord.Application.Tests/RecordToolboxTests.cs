@@ -54,6 +54,17 @@ public class RecordToolboxTests
     }
 
     [Fact]
+    public void Get_overview_returns_the_highlights_and_role_history()
+    {
+        var result = Run("get_overview", new { });
+
+        Assert.False(result.IsError);
+        using var json = JsonDocument.Parse(result.Result);
+        Assert.Equal("platform", json.RootElement.GetProperty("highlights")[0].GetProperty("id").GetString());
+        Assert.Equal("Contoso Ltd.", json.RootElement.GetProperty("roles")[0].GetProperty("employer").GetString());
+    }
+
+    [Fact]
     public void Get_project_reports_not_on_record()
     {
         var result = Run("get_project", new { idOrTitle = " blockchain " });

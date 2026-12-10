@@ -25,8 +25,9 @@ highlights:
 # Optional: core skills for the overview card (skill names from skills.yaml).
 # Leave out to list the skills shown by the most projects.
 # coreSkills: [C#, Azure SQL, Clean Architecture]
-# Optional: a photo next to the name, relative to this folder.
-# photo:
-#   path: images/jordan.jpg
-#   alt: Jordan Sample smiling
+# Optional: a photo next to the name, relative to this folder (.jpg, .jpeg, .png or .webp).
+# This one is a plain placeholder silhouette, not a picture of anyone.
+photo:
+  path: images/jordan-placeholder.png
+  alt: Placeholder silhouette for Jordan Sample
 lastUpdated: 2026-11-27
