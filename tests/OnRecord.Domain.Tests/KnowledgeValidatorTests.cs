@@ -154,4 +154,85 @@ public class KnowledgeValidatorTests
         var locations = KnowledgeValidator.Validate(knowledge).Select(i => i.Location).ToList();
         Assert.Equal(["education[0].credential", "education[0].year"], locations);
     }
+
+    [Fact]
+    public void Reports_small_talk_phrases_that_are_blank_or_used_twice()
+    {
+        var knowledge = Sample.Knowledge();
+        knowledge = knowledge with
+        {
+            Policy = knowledge.Policy with
+            {
+                SmallTalk =
+                [
+                    new SmallTalkReply("greeting", ["hi", "Hello!"], "Hi!"),
+                    new SmallTalkReply("other", ["hello", "?!"], ""),
+                ],
+            },
+        };
+
+        var issues = KnowledgeValidator.Validate(knowledge);
+
+        Assert.Contains(issues, i => i.Location == "policy.smallTalk[other].reply");
+        Assert.Contains(issues, i => i.Location == "policy.smallTalk[other].phrases");
+        Assert.Contains(issues, i => i.Location == "policy.smallTalk phrases" && i.Message.Contains("hello", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Reports_overview_highlights_and_core_skills_that_are_not_on_record()
+    {
+        var knowledge = Sample.Knowledge();
+        knowledge = knowledge with
+        {
+            Profile = knowledge.Profile with { Highlights = ["migration", "missing"], CoreSkills = ["csharp"] },
+        };
+
+        var issues = KnowledgeValidator.Validate(knowledge);
+
+        Assert.Equal(2, issues.Count);
+        Assert.Contains(issues, i => i.Location == "profile.highlights" && i.Message.Contains("missing", StringComparison.Ordinal));
+        Assert.Contains(issues, i => i.Location == "profile.coreSkills" && i.Message.Contains("alias", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("../photo.jpg")]
+    [InlineData("/etc/photo.jpg")]
+    [InlineData("C:/photo.jpg")]
+    [InlineData("images\\photo.jpg")]
+    [InlineData("photo.gif")]
+    [InlineData(".hidden/photo.jpg")]
+    public void Reports_a_photo_outside_the_folder_or_of_another_type(string path)
+    {
+        var knowledge = Sample.Knowledge();
+        knowledge = knowledge with { Profile = knowledge.Profile with { Photo = new ProfilePhoto(path, "Jordan") } };
+
+        var issue = Assert.Single(KnowledgeValidator.Validate(knowledge));
+        Assert.Equal("profile.photo.path", issue.Location);
+    }
+
+    [Fact]
+    public void Accepts_a_photo_in_a_subfolder_with_alt_text()
+    {
+        var knowledge = Sample.Knowledge();
+        knowledge = knowledge with { Profile = knowledge.Profile with { Photo = new ProfilePhoto("images/jordan.webp", "Jordan Sample") } };
+
+        Assert.Empty(KnowledgeValidator.Validate(knowledge));
+    }
+
+    [Fact]
+    public void Reports_blank_list_items_instead_of_throwing()
+    {
+        var knowledge = Sample.Knowledge();
+        knowledge = knowledge with
+        {
+            Profile = knowledge.Profile with { Highlights = ["migration", null!], CoreSkills = [null!, "C#"] },
+            Policy = knowledge.Policy with { SmallTalk = [new SmallTalkReply("greeting", ["hi", null!], "Hi!")] },
+        };
+
+        var issues = KnowledgeValidator.Validate(knowledge);
+
+        Assert.Contains(issues, i => i.Location == "profile.highlights");
+        Assert.Contains(issues, i => i.Location == "profile.coreSkills");
+        Assert.Contains(issues, i => i.Location == "policy.smallTalk[greeting].phrases");
+    }
 }

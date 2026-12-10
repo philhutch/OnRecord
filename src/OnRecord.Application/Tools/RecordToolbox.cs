@@ -29,6 +29,7 @@ public sealed class RecordToolbox
         Tool(RecordToolText.CheckQuestion, RecordToolText.CheckQuestionDescription,
             ("question", StringSchema(RecordToolText.CheckQuestionQuestion), true)),
         Tool(RecordToolText.GetProfile, RecordToolText.GetProfileDescription),
+        Tool(RecordToolText.GetOverview, RecordToolText.GetOverviewDescription),
         Tool(RecordToolText.ListExperience, RecordToolText.ListExperienceDescription),
         Tool(RecordToolText.GetProject, RecordToolText.GetProjectDescription,
             ("idOrTitle", StringSchema(RecordToolText.GetProjectIdOrTitle), true)),
@@ -55,6 +56,9 @@ public sealed class RecordToolbox
     /// <summary>The same check as the check_question tool, for the engine's own use.</summary>
     public QuestionCheck CheckQuestion(string question) => _queries.CheckQuestion(question);
 
+    /// <summary>The approved small-talk reply for a message, or null. Not a tool: the engine answers small talk itself.</summary>
+    public SmallTalkReply? MatchSmallTalk(string message) => _queries.MatchSmallTalk(message);
+
     /// <summary>Runs one tool call. Bad input comes back as an error result for the model, never as an exception.</summary>
     public ToolResultContent Run(ToolCallContent call)
     {
@@ -64,6 +68,7 @@ public sealed class RecordToolbox
             object result = call.Name switch
             {
                 RecordToolText.GetProfile => _queries.GetProfile(),
+                RecordToolText.GetOverview => _queries.GetOverview(),
                 RecordToolText.ListExperience => _queries.ListExperience(),
                 RecordToolText.ListSkills => _queries.ListSkills(),
                 RecordToolText.ListEducation => _queries.ListEducation(),

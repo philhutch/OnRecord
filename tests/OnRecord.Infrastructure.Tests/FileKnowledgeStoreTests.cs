@@ -23,6 +23,36 @@ public sealed class FileKnowledgeStoreTests : IDisposable
         var migration = Assert.Single(knowledge.Projects, p => p.Id == "order-platform-migration");
         Assert.StartsWith("## What", migration.Story);
         Assert.Equal(new MonthYear(2023, 2), migration.Start);
+
+        Assert.Equal(["order-platform-migration", "tenant-authorization"], knowledge.Profile.Highlights);
+        Assert.Equal(["greeting", "thanks", "goodbye"], knowledge.Policy.SmallTalk.Select(r => r.Name));
+        Assert.Contains("hi", knowledge.Policy.SmallTalk[0].Phrases);
+        Assert.Equal("images/jordan-placeholder.png", knowledge.Profile.Photo?.Path);
+    }
+
+    [Fact]
+    public async Task Loads_a_photo_that_is_in_the_folder()
+    {
+        CopyExample();
+        Directory.CreateDirectory(Path.Combine(_scratch, "images"));
+        await File.WriteAllBytesAsync(Path.Combine(_scratch, "images", "jordan.png"), [0x89, 0x50, 0x4E, 0x47]);
+        await ReplaceInProfileAsync("images/jordan-placeholder.png", "images/jordan.png");
+
+        var knowledge = await new FileKnowledgeStore(_scratch).LoadAsync();
+
+        Assert.Equal("images/jordan.png", knowledge.Profile.Photo?.Path);
+    }
+
+    [Fact]
+    public async Task Reports_a_photo_that_is_missing()
+    {
+        CopyExample();
+        await ReplaceInProfileAsync("images/jordan-placeholder.png", "jordan.jpg");
+
+        var error = await Assert.ThrowsAsync<KnowledgeLoadException>(() => new FileKnowledgeStore(_scratch).LoadAsync());
+
+        var issue = Assert.Single(error.Issues);
+        Assert.Equal("profile.photo.path", issue.Location);
     }
 
     [Fact]
@@ -73,6 +103,12 @@ public sealed class FileKnowledgeStoreTests : IDisposable
         {
             Directory.Delete(_scratch, recursive: true);
         }
+    }
+
+    private async Task ReplaceInProfileAsync(string oldValue, string newValue)
+    {
+        var path = Path.Combine(_scratch, "profile.yaml");
+        await File.WriteAllTextAsync(path, (await File.ReadAllTextAsync(path)).Replace(oldValue, newValue, StringComparison.Ordinal));
     }
 
     private void CopyExample()

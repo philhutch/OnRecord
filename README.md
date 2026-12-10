@@ -24,7 +24,7 @@ knowledge folder ──► FileKnowledgeStore ──► RecordQueries ──► 
 
 ## MCP server
 
-The server loads one knowledge folder at startup and stops if the folder doesn't validate. It has eight read-only tools: `get_profile`, `list_experience`, `list_education`, `list_skills`, `get_project`, `find_evidence`, `match_requirements` and `check_question`. When a client connects, it gets instructions built from the folder's policy: answer only from the tools, the reply to give when something isn't on record, and the topics to decline. Answers are compact JSON with no repeated fields, since every byte costs the calling AI tokens. It keeps no sessions (stateless HTTP), so it can run on any host that runs ASP.NET Core.
+The server loads one knowledge folder at startup and stops if the folder doesn't validate. It has nine read-only tools: `get_profile`, `get_overview`, `list_experience`, `list_education`, `list_skills`, `get_project`, `find_evidence`, `match_requirements` and `check_question`. When a client connects, it gets instructions built from the folder's policy: answer only from the tools, the reply to give when something isn't on record, and the topics to decline. Answers are compact JSON with no repeated fields, since every byte costs the calling AI tokens. It keeps no sessions (stateless HTTP), so it can run on any host that runs ASP.NET Core.
 
 Run it against the example person:
 
@@ -46,11 +46,12 @@ For each question, `AnswerVisitorQuestion`:
 
 1. rejects a blank or over-long question, and stops when the conversation or the usage guard has reached a limit;
 2. takes questions in one conversation one at a time, so overlapping follow-ups each see the other's turn;
-3. sends the instructions, the last few turns and the question to the model with the lookup tools, reserving tokens against the daily budget before every model call and settling them with the real usage after;
-4. runs every tool call against `RecordQueries` and sends all the results back in one message, up to `MaxToolRounds` model calls (after that, if the provider declines, or if the answer has no lookup behind it, the bot gives the policy's "not on record" reply; an answer cut off by the output limit is replaced by `TooLongAnswer`);
-5. splits follow-up suggestions (lines starting `>>`) from the answer, and logs the question, answer and tool names under a random conversation id, with email addresses and phone numbers masked.
+3. answers small talk ("hi", "thanks", "bye") with the policy's approved reply when the whole message is one of its phrases, logs it and stops there: no model call, so it doesn't count against the question limits and works when the model is down;
+4. sends the instructions, the last few turns and the question to the model with the lookup tools, reserving tokens against the daily budget before every model call and settling them with the real usage after;
+5. runs every tool call against `RecordQueries` and sends all the results back in one message, up to `MaxToolRounds` model calls (after that, if the provider declines, or if the answer has no lookup behind it, the bot gives the policy's "not on record" reply; an answer cut off by the output limit is replaced by `TooLongAnswer`);
+6. splits follow-up suggestions (lines starting `>>`) from the answer, and logs the question, answer and tool names under a random conversation id, with email addresses and phone numbers masked.
 
-`POST /chat` takes `{ "message": "...", "conversationId": "..." }` (leave the id out for the first question) and returns `{ "conversationId", "answer", "suggestions", "outcome" }`. The status is 200 when answered, 400 for a blank or too-long question, 429 when a limit is reached and 503 when the model can't be reached.
+`POST /chat` takes `{ "message": "...", "conversationId": "..." }` (leave the id out for the first question) and returns `{ "conversationId", "answer", "suggestions", "outcome" }`. `outcome` is `Answered`, `SmallTalk` (an approved small-talk reply; a front end shows its starter questions after it), `Rejected`, `LimitReached` or `Unavailable`. The status is 200 when answered (including small talk), 400 for a blank or too-long question, 429 when a limit is reached and 503 when the model can't be reached.
 
 Run it against the example person (it needs a Claude API key: `ant auth login`, or set `ANTHROPIC_API_KEY`):
 

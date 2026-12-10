@@ -22,7 +22,7 @@ public class RecordToolboxTests
     public void Offers_one_tool_per_lookup_with_an_object_schema()
     {
         Assert.Equal(
-            ["check_question", "find_evidence", "get_profile", "get_project", "list_education", "list_experience", "list_skills", "match_requirements"],
+            ["check_question", "find_evidence", "get_overview", "get_profile", "get_project", "list_education", "list_experience", "list_skills", "match_requirements"],
             _toolbox.Tools.Select(t => t.Name).Order());
         Assert.All(_toolbox.Tools, t => Assert.Equal("object", t.InputSchema.GetProperty("type").GetString()));
     }
@@ -51,6 +51,17 @@ public class RecordToolboxTests
         Assert.Equal(2021, entries[0].GetProperty("year").GetInt32());
         Assert.Equal("Example Community College", entries[2].GetProperty("institution").GetString());
         Assert.False(entries[2].TryGetProperty("year", out _));
+    }
+
+    [Fact]
+    public void Get_overview_returns_the_highlights_and_role_history()
+    {
+        var result = Run("get_overview", new { });
+
+        Assert.False(result.IsError);
+        using var json = JsonDocument.Parse(result.Result);
+        Assert.Equal("platform", json.RootElement.GetProperty("highlights")[0].GetProperty("id").GetString());
+        Assert.Equal("Contoso Ltd.", json.RootElement.GetProperty("roles")[0].GetProperty("employer").GetString());
     }
 
     [Fact]

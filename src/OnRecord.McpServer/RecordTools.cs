@@ -14,6 +14,10 @@ public sealed class RecordTools(RecordQueries queries, KnowledgeBase knowledge)
     [Description(RecordToolText.GetProfileDescription)]
     public Profile GetProfile() => queries.GetProfile();
 
+    [McpServerTool(Name = RecordToolText.GetOverview, Title = "Overview", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description(RecordToolText.GetOverviewDescription)]
+    public Overview GetOverview() => queries.GetOverview();
+
     [McpServerTool(Name = RecordToolText.ListExperience, Title = "Experience", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(RecordToolText.ListExperienceDescription)]
     public IReadOnlyList<ExperienceEntry> ListExperience() => queries.ListExperience();

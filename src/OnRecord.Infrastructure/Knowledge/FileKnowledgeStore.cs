@@ -50,7 +50,14 @@ public sealed class FileKnowledgeStore : IKnowledgeStore
             (faq.Faq ?? []).Select(f => new FaqEntry(f.Question ?? "", f.Answer?.Trim() ?? "", f.Keywords ?? [])).ToList(),
             MapPolicy(policy));
 
-        var issues = KnowledgeValidator.Validate(knowledge);
+        var issues = KnowledgeValidator.Validate(knowledge).ToList();
+        if (knowledge.Profile.Photo is { } photo
+            && issues.All(i => i.Location != "profile.photo.path")
+            && !File.Exists(Path.Combine(_root, photo.Path)))
+        {
+            issues.Add(new ValidationIssue("profile.photo.path", $"'{photo.Path}' is not in the knowledge folder."));
+        }
+
         return issues.Count == 0 ? knowledge : throw new KnowledgeLoadException(issues);
     }
 
@@ -146,7 +153,12 @@ public sealed class FileKnowledgeStore : IKnowledgeStore
                 file.WorkPreferences?.Availability ?? ""),
             new ContactInfo(file.Contact?.Email ?? "", file.Contact?.Note?.Trim()),
             (file.Links ?? []).Select(MapLink).ToList(),
-            lastUpdated);
+            lastUpdated)
+        {
+            Photo = file.Photo is null ? null : new ProfilePhoto(file.Photo.Path?.Trim() ?? "", file.Photo.Alt?.Trim() ?? ""),
+            Highlights = file.Highlights ?? [],
+            CoreSkills = file.CoreSkills ?? [],
+        };
     }
 
     private static ProfileLink MapLink(LinkFile link) =>
@@ -183,7 +195,12 @@ public sealed class FileKnowledgeStore : IKnowledgeStore
             policy.UnknownAnswer?.Trim() ?? "",
             (policy.DeclinedTopics ?? [])
                 .Select(t => new DeclinedTopic(t.Topic ?? "", t.Keywords ?? [], t.Response?.Trim() ?? ""))
-                .ToList());
+                .ToList())
+        {
+            SmallTalk = (policy.SmallTalk ?? [])
+                .Select(s => new SmallTalkReply(s.Name ?? "", s.Phrases ?? [], s.Reply?.Trim() ?? ""))
+                .ToList(),
+        };
     }
 
     private static MonthYear? ParseOptionalMonth(string? value, string location)

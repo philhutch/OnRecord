@@ -144,7 +144,8 @@ app.MapPost("/chat", ChatEndpoint.HandleAsync)
     .WithTags("Chat")
     .WithSummary("Ask a question about the person on record.")
     .WithDescription("Leave conversationId out for the first question, then send back the one from the reply. "
-        + "Small talk such as \"hi\" gets the \"not on record\" reply, because every answer needs a lookup behind it.")
+        + "Small talk that matches the policy's smallTalk phrases (such as \"hi\") gets the approved reply with outcome SmallTalk, "
+        + "without calling the model. Other answers need a lookup behind them.")
     .Produces<ChatResponseBody>(StatusCodes.Status200OK)
     .Produces<ChatResponseBody>(StatusCodes.Status400BadRequest)
     .Produces<ChatResponseBody>(StatusCodes.Status429TooManyRequests)

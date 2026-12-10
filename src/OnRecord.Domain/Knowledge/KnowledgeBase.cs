@@ -20,7 +20,20 @@ public sealed record Profile(
     WorkPreferences WorkPreferences,
     ContactInfo Contact,
     IReadOnlyList<ProfileLink> Links,
-    DateOnly LastUpdated);
+    DateOnly LastUpdated)
+{
+    /// <summary>An optional photo of the person, shown next to their name.</summary>
+    public ProfilePhoto? Photo { get; init; }
+
+    /// <summary>Project ids to feature on the overview card, in order. Empty means the newest projects.</summary>
+    public IReadOnlyList<string> Highlights { get; init; } = [];
+
+    /// <summary>Skill names to show as core skills on the overview card, in order. Empty means the best-evidenced skills.</summary>
+    public IReadOnlyList<string> CoreSkills { get; init; } = [];
+}
+
+/// <summary>A photo of the person. <see cref="Path"/> is relative to the knowledge folder.</summary>
+public sealed record ProfilePhoto(string Path, string Alt);
 
 public sealed record WorkPreferences(IReadOnlyList<string> TargetRoles, string WorkSetup, string Availability);
 
@@ -75,7 +88,11 @@ public sealed record FaqEntry(string Question, string Answer, IReadOnlyList<stri
 public sealed record DisclosurePolicy(
     NarrativeVoice Voice,
     string UnknownAnswer,
-    IReadOnlyList<DeclinedTopic> DeclinedTopics);
+    IReadOnlyList<DeclinedTopic> DeclinedTopics)
+{
+    /// <summary>Approved replies to greetings, thanks and goodbyes, matched exactly and never sent to a model.</summary>
+    public IReadOnlyList<SmallTalkReply> SmallTalk { get; init; } = [];
+}
 
 public enum NarrativeVoice
 {
@@ -85,3 +102,42 @@ public enum NarrativeVoice
 
 /// <summary>A topic the assistant won't discuss, and the reply it gives instead.</summary>
 public sealed record DeclinedTopic(string Topic, IReadOnlyList<string> Keywords, string Response);
+
+/// <summary>
+/// An approved reply to small talk, such as a greeting. A message gets <see cref="Reply"/> when it is one of
+/// <see cref="Phrases"/>, ignoring case, punctuation and spacing (see <see cref="NormalizePhrase"/>).
+/// </summary>
+public sealed record SmallTalkReply(string Name, IReadOnlyList<string> Phrases, string Reply)
+{
+    /// <summary>
+    /// Lowercase words separated by single spaces. Spaces, punctuation and symbols all separate words: "Hi!", "hi :)" and
+    /// " HI " all become "hi", and "bye-bye" becomes "bye bye". Apostrophes are dropped without a break, so "that's all"
+    /// becomes "thats all".
+    /// </summary>
+    public static string NormalizePhrase(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var builder = new System.Text.StringBuilder(text.Length);
+        var space = false;
+        foreach (var c in text)
+        {
+            if (char.IsLetterOrDigit(c))
+            {
+                if (space && builder.Length > 0)
+                {
+                    builder.Append(' ');
+                }
+
+                builder.Append(char.ToLowerInvariant(c));
+                space = false;
+            }
+            else if (c is not ('\'' or '\u2018' or '\u2019'))
+            {
+                // Spaces and other punctuation separate words ("bye-bye" is "bye bye"); apostrophes don't ("that's").
+                space = true;
+            }
+        }
+
+        return builder.ToString();
+    }
+}

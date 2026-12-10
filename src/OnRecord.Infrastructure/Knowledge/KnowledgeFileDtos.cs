@@ -14,6 +14,15 @@ internal sealed class ProfileFile
     public ContactFile? Contact { get; set; }
     public List<LinkFile>? Links { get; set; }
     public string? LastUpdated { get; set; }
+    public PhotoFile? Photo { get; set; }
+    public List<string>? Highlights { get; set; }
+    public List<string>? CoreSkills { get; set; }
+}
+
+internal sealed class PhotoFile
+{
+    public string? Path { get; set; }
+    public string? Alt { get; set; }
 }
 
 internal sealed class WorkPreferencesFile
@@ -91,6 +100,14 @@ internal sealed class PolicyFile
     public string? Voice { get; set; }
     public string? UnknownAnswer { get; set; }
     public List<DeclinedTopicFile>? DeclinedTopics { get; set; }
+    public List<SmallTalkFile>? SmallTalk { get; set; }
+}
+
+internal sealed class SmallTalkFile
+{
+    public string? Name { get; set; }
+    public List<string>? Phrases { get; set; }
+    public string? Reply { get; set; }
 }
 
 internal sealed class DeclinedTopicFile

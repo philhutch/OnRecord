@@ -24,7 +24,7 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
         var tools = await _client.ListToolsAsync();
 
         Assert.Equal(
-            ["check_question", "find_evidence", "get_profile", "get_project", "list_education", "list_experience", "list_skills", "match_requirements"],
+            ["check_question", "find_evidence", "get_overview", "get_profile", "get_project", "list_education", "list_experience", "list_skills", "match_requirements"],
             tools.Select(t => t.Name).Order());
         Assert.All(tools, t => Assert.True(t.ProtocolTool.Annotations?.ReadOnlyHint));
     }
@@ -55,6 +55,19 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
         Assert.Contains("dotnet", csharp.GetProperty("aliases").EnumerateArray().Select(a => a.GetString()));
         Assert.Equal(3, csharp.GetProperty("projectCount").GetInt32());
         Assert.Equal("Example State University", education[0].GetProperty("institution").GetString());
+    }
+
+    [Fact]
+    public async Task Get_overview_features_the_chosen_highlights()
+    {
+        var overview = await CallAsync("get_overview");
+
+        Assert.Equal("Senior Backend Developer (.NET, Azure)", overview.GetProperty("headline").GetString());
+        Assert.Equal(
+            ["order-platform-migration", "tenant-authorization"],
+            overview.GetProperty("highlights").EnumerateArray().Select(h => h.GetProperty("id").GetString()));
+        Assert.Equal("Contoso Ltd.", overview.GetProperty("roles")[0].GetProperty("employer").GetString());
+        Assert.Equal("C#", overview.GetProperty("coreSkills")[0].GetString());
     }
 
     [Fact]
