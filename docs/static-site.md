@@ -55,7 +55,7 @@ The page templates take these placeholders. Anything else in `{{ }}` fails the b
 | `{{photo}}` | The photo's `img` element, or nothing. |
 | `{{profileLinks}}` | The profile's web links as `a` elements. |
 | `{{overview}}` | The overview card, the same as `overview.html`. |
-| `{{apiBase}}`, `{{chatDays}}`, `{{maxQuestionLength}}` | The chat settings below, for the script and the text area. |
+| `{{apiBase}}`, `{{chatDays}}`, `{{logDays}}`, `{{maxQuestionLength}}` | The chat settings below, as numbers or the address, for the script, the text area or your own copy. |
 | `{{chatKept}}`, `{{logKept}}` | For the notice: "for 7 days" (or "until you close this tab") and "for 90 days". |
 
 The chat settings are build options: `--api-base`, `--chat-days`, `--log-days` and `--max-question-length` (see [chat-front-end.md](chat-front-end.md#settings)).

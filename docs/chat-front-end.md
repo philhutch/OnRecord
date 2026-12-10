@@ -20,7 +20,7 @@ The overview chip, the resume page, "New chat" and the theme toggle work without
 - **Thread:** visitor bubbles right, answers left with their tap-to-ask suggestions. A `SmallTalk` answer gets the starter chips under it. Web and email addresses in answers become links; answers are never read as HTML.
 - **Waiting:** "Checking [name]'s record…" in the status line, and the send button is disabled, so a question can't be sent twice.
 - **Errors:** for 400, 429, 503 or no connection, the question is taken back out of the thread and put back in the box, and the status line says what happened and that the overview and resume still work.
-- **Saved chat:** the messages and conversation id stay in the browser (`localStorage`) for the set number of days after the last answer, then are dropped. With 0 days they are kept in `sessionStorage`, until the tab closes. "New chat" and "Copy chat" appear in the header once a chat has started.
+- **Saved chat:** the messages and conversation id stay in the browser (`localStorage`) for the set number of days after the last answer, then are dropped. With 0 days they are kept in `sessionStorage`, until the tab closes. "New chat" (in the header) and "Copy chat" (under the ask box) appear once a chat has started. "New chat" also drops an answer still on its way.
 - **Light and dark:** follows the device until the visitor uses the toggle; the choice is saved and applied before the page paints (the script is loaded in `<head>` without `defer` for this).
 - **Without JavaScript:** the overview card is shown as the page, with the header links. Search engines see the same.
 
@@ -76,7 +76,7 @@ A site can add its own script after `chat.js` (a `defer` script runs in time) an
 
 ```js
 // Runs before each question is sent; may be async. Change the request in place, or throw to cancel the send
-// (the question goes back in the box). This is where a human check adds its token (#42).
+// (the question goes back in the box and the error's message is shown). This is where a human check adds its token (#42).
 OnRecordChat.on("beforeSend", async (request) => {
   // request = { url, headers, body: { message, conversationId } }
   request.headers["X-Example-Token"] = await getToken();

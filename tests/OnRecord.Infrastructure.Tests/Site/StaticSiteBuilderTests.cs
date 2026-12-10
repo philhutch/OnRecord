@@ -134,6 +134,10 @@ public sealed class StaticSiteBuilderTests : IDisposable
     [InlineData("ftp://api.example.com")]
     [InlineData("https://api.example.com/?key=1")]
     [InlineData("javascript:alert(1)")]
+    [InlineData("/api?key=1")]
+    [InlineData("/api#frag")]
+    [InlineData("/my api")]
+    [InlineData("https://api.example.com/#frag")]
     public async Task A_bad_api_base_fails_before_anything_is_written(string apiBase)
     {
         var error = await Assert.ThrowsAsync<SiteBuildException>(

@@ -87,7 +87,7 @@ body.onrecord-chat-page {
 }
 
 .resume-actions a,
-.resume-actions button {
+.resume-actions [data-print] {
   min-height: 44px;
   display: inline-flex;
   align-items: center;
@@ -288,7 +288,7 @@ body.onrecord-chat-page {
   align-items: center;
 }
 
-.onrecord-site-name { font-weight: 700; color: inherit !important; text-decoration: none; margin-right: auto; }
+.onrecord-chat-page .onrecord-site-name { font-weight: 700; color: inherit; text-decoration: none; margin-right: auto; }
 .onrecord-site-links { display: flex; flex-wrap: wrap; gap: 0 16px; }
 .onrecord-header-actions { display: flex; gap: 8px; }
 
@@ -417,7 +417,21 @@ body.onrecord-chat-page {
 
 .onrecord-send:disabled { opacity: 0.55; cursor: progress; }
 
-.onrecord-counter { margin: 4px 4px 0; text-align: right; font-size: 0.85rem; color: var(--onrecord-muted); }
+.onrecord-composer-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 4px; }
+
+.onrecord-text-button {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--onrecord-accent);
+  font: inherit;
+  font-size: 0.9rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.onrecord-counter { margin: 0 4px; font-size: 0.85rem; color: var(--onrecord-muted); }
 .onrecord-status { min-height: 1.5em; margin: 8px 4px 0; font-size: 0.9rem; color: var(--onrecord-muted); }
 .onrecord-status:empty { margin-top: 0; min-height: 0; }
 .onrecord-status[data-kind="error"] { color: var(--onrecord-error); }
@@ -451,7 +465,10 @@ body.onrecord-chat-page {
 
 @media (max-width: 600px) {
   /* Phone header: name and buttons on the first row, site links on the second. */
-  .onrecord-site-header { padding: 4px 12px; }
+  .onrecord-site-header { padding: 4px 12px; flex-wrap: wrap; }
+  /* Row 1 is the name and the header buttons; a long name is cut short rather than pushing the buttons down. */
+  .onrecord-chat-page .onrecord-site-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; line-height: 44px; }
+  .onrecord-header-button { padding: 0 10px; }
   .onrecord-site-links { order: 3; width: 100%; }
   .onrecord-main { padding: 0 12px; }
   .onrecord-intro { padding-top: 16px; }

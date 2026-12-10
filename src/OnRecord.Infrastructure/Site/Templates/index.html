@@ -23,7 +23,6 @@
       <a href="mailto:{{email}}" data-contact>Contact</a>
     </nav>
     <div class="onrecord-header-actions">
-      <button type="button" class="onrecord-header-button" data-copy-chat hidden>Copy chat</button>
       <button type="button" class="onrecord-header-button" data-new-chat hidden>New chat</button>
       <button type="button" class="onrecord-header-button" data-theme-toggle aria-pressed="false" hidden>
         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg>
@@ -57,7 +56,10 @@
           <span class="onrecord-visually-hidden">Ask</span>
         </button>
       </form>
-      <p class="onrecord-counter" data-counter hidden></p>
+      <div class="onrecord-composer-actions">
+        <p class="onrecord-counter" data-counter hidden></p>
+        <button type="button" class="onrecord-text-button" data-copy-chat hidden>Copy chat</button>
+      </div>
       <p class="onrecord-status" data-status role="status"></p>
 
       <!-- Starter chips. data-ask sends the chip's text; data-action="overview" and "job-match" are handled in the page. -->

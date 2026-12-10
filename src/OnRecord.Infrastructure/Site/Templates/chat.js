@@ -27,8 +27,11 @@
   var hooks = { beforeSend: [], afterAnswer: [] };
   window.OnRecordChat = {
     on: function (name, handler) {
-      if (!hooks[name] || typeof handler !== "function") {
-        throw new Error("OnRecordChat.on: unknown hook '" + name + "'.");
+      if (!Object.prototype.hasOwnProperty.call(hooks, name)) {
+        throw new Error("OnRecordChat.on: unknown hook '" + name + "'. Use beforeSend or afterAnswer.");
+      }
+      if (typeof handler !== "function") {
+        throw new Error("OnRecordChat.on: the " + name + " handler must be a function.");
       }
       hooks[name].push(handler);
     },
@@ -107,6 +110,9 @@
     var defaultPlaceholder = question.getAttribute("placeholder") || "";
     var coarsePointer = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
     var busy = false;
+    // Each send gets a number; "New chat" moves it on, so an answer to a cleared chat is dropped when it arrives.
+    var generation = 0;
+    var inFlight = null;
     var state = load();
 
     if (composer) {
@@ -158,6 +164,12 @@
 
     newChatButtons.forEach(function (button) {
       button.addEventListener("click", function () {
+        generation++;
+        if (inFlight) {
+          inFlight.abort();
+          inFlight = null;
+        }
+        setBusy(false);
         state = emptyState();
         remove(store, CHAT_KEY);
         thread.replaceChildren();
@@ -208,28 +220,44 @@
       setBusy(true);
       setStatus("Checking " + name + "'s record…");
 
+      var mine = ++generation;
+      var controller = typeof AbortController === "function" ? new AbortController() : null;
+      inFlight = controller;
       var response = null;
       var body = null;
+      var hookError = null;
+      var request = {
+        url: chatUrl,
+        headers: { "Content-Type": "application/json" },
+        body: { message: text, conversationId: state.conversationId || null },
+      };
       try {
-        var request = {
-          url: chatUrl,
-          headers: { "Content-Type": "application/json" },
-          body: { message: text, conversationId: state.conversationId || null },
-        };
         for (var i = 0; i < hooks.beforeSend.length; i++) {
           await hooks.beforeSend[i](request);
         }
-        response = await fetch(request.url, {
-          method: "POST",
-          headers: request.headers,
-          body: JSON.stringify(request.body),
-          credentials: "omit",
-        });
-        body = await response.json().catch(function () { return null; });
       } catch (error) {
-        response = null;
+        hookError = error || new Error("");
+      }
+      if (!hookError && mine === generation) {
+        try {
+          response = await fetch(request.url, {
+            method: "POST",
+            headers: request.headers,
+            body: JSON.stringify(request.body),
+            credentials: "omit",
+            signal: controller ? controller.signal : undefined,
+          });
+          body = await response.json().catch(function () { return null; });
+        } catch (error) {
+          response = null;
+        }
       }
 
+      if (mine !== generation) {
+        // "New chat" was pressed while this question was out: its answer belongs to a chat that no longer exists.
+        return;
+      }
+      inFlight = null;
       setBusy(false);
       if (response && response.ok && body && typeof body.answer === "string") {
         state.conversationId = body.conversationId || state.conversationId;
@@ -259,7 +287,8 @@
         question.value = typed || text;
         updateCounter();
       }
-      setStatus(failureMessage(response, body), "error");
+      var hookMessage = hookError && hookError.message ? String(hookError.message) : "";
+      setStatus(hookError ? (hookMessage || "The question wasn't sent.") + " Your question is still in the box." : failureMessage(response, body), "error");
       question.focus();
     }
 
@@ -380,6 +409,10 @@
       app.setAttribute("data-state", inThread ? "thread" : "landing");
       thread.hidden = !inThread;
       if (starters) {
+        // Hiding the chip that has focus would drop keyboard focus to the page, so move it to the ask box first.
+        if (inThread && starters.contains(document.activeElement)) {
+          question.focus({ preventScroll: true });
+        }
         starters.hidden = inThread;
       }
       newChatButtons.forEach(function (button) { button.hidden = !inThread; });

@@ -23,9 +23,12 @@ public sealed record SiteSettings
     /// <summary>Throws <see cref="SiteBuildException"/> when a setting can't work.</summary>
     public void Validate()
     {
-        if (ApiBase.Length > 0
-            && !ApiBase.StartsWith('/')
-            && !(Uri.TryCreate(ApiBase, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment)))
+        var isPath = ApiBase.StartsWith('/') && ApiBase.IndexOfAny(['?', '#']) < 0 && !ApiBase.Any(char.IsWhiteSpace);
+        var isUrl = Uri.TryCreate(ApiBase, UriKind.Absolute, out var uri)
+            && uri.Scheme is "https" or "http"
+            && ApiBase.IndexOfAny(['?', '#']) < 0
+            && !ApiBase.Any(char.IsWhiteSpace);
+        if (ApiBase.Length > 0 && !isPath && !isUrl)
         {
             throw new SiteBuildException($"The API base '{ApiBase}' must be an http(s) address or a path starting with '/', without a query or fragment.");
         }
