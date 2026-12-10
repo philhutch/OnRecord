@@ -23,7 +23,8 @@
         "DOTNET_ENVIRONMENT": "Development",
         "DOTNET_DASHBOARD_OTLP_ENDPOINT_URL": "https://localhost:21180",
         "DOTNET_RESOURCE_SERVICE_ENDPOINT_URL": "https://localhost:22180",
-        "Parameters__knowledge-path": "../../examples/jordan-sample"
+        "Parameters__knowledge-path": "../../examples/jordan-sample",
+        "Parameters__site-templates": ""
       }
     },
     "http": {
