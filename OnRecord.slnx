@@ -7,6 +7,7 @@
     <Project Path="src/OnRecord.Infrastructure/OnRecord.Infrastructure.csproj" />
     <Project Path="src/OnRecord.McpServer/OnRecord.McpServer.csproj" />
     <Project Path="src/OnRecord.ServiceDefaults/OnRecord.ServiceDefaults.csproj" />
+    <Project Path="src/OnRecord.SiteBuilder/OnRecord.SiteBuilder.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/OnRecord.Application.Tests/OnRecord.Application.Tests.csproj" />
@@ -15,5 +16,6 @@
     <Project Path="tests/OnRecord.Infrastructure.Tests/OnRecord.Infrastructure.Tests.csproj" />
     <Project Path="tests/OnRecord.McpServer.Tests/OnRecord.McpServer.Tests.csproj" />
     <Project Path="tests/OnRecord.ServiceDefaults.Tests/OnRecord.ServiceDefaults.Tests.csproj" />
+    <Project Path="tests/OnRecord.SiteBuilder.Tests/OnRecord.SiteBuilder.Tests.csproj" />
   </Folder>
 </Solution>

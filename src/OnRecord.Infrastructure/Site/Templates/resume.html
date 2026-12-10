@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{name}}: Resume</title>
+<meta name="description" content="{{headline}}">
+<link rel="stylesheet" href="{{root}}assets/onrecord.css">
+<script src="{{root}}assets/resume.js" defer></script>
+</head>
+<body class="resume-page">
+<!-- OnRecord's default resume page. Placeholders are listed in docs/static-site.md. -->
+<nav class="resume-actions" aria-label="Page">
+  <a href="{{root}}">Back to chat</a>
+  <button type="button" data-print hidden>Print / Save as PDF</button>
+</nav>
+<main class="resume">
+{{content}}
+</main>
+</body>
+</html>

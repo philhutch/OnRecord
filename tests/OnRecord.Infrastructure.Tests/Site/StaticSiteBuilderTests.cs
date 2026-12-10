@@ -1,0 +1,217 @@
+using System.Text.Json;
+using OnRecord.Infrastructure.Knowledge;
+using OnRecord.Infrastructure.Site;
+
+namespace OnRecord.Infrastructure.Tests.Site;
+
+public sealed class StaticSiteBuilderTests : IDisposable
+{
+    private static readonly string Example = Path.Combine(AppContext.BaseDirectory, "examples", "jordan-sample");
+    private readonly string _scratch = Path.Combine(Path.GetTempPath(), "onrecord-site-tests-" + Guid.NewGuid().ToString("N"));
+
+    private string Out => Path.Combine(_scratch, "out");
+
+    [Fact]
+    public async Task Builds_the_example_person()
+    {
+        var written = await new StaticSiteBuilder(Example, Out).BuildAsync();
+
+        Assert.Equal(
+            ["resume/index.html", "overview.json", "overview.html", "assets/onrecord.css", "assets/resume.js", "images/jordan-placeholder.png"],
+            written);
+        foreach (var file in written)
+        {
+            Assert.True(File.Exists(Path.Combine(Out, file)), file);
+        }
+
+        Assert.Equal(
+            await File.ReadAllBytesAsync(Path.Combine(Example, "images", "jordan-placeholder.png")),
+            await File.ReadAllBytesAsync(Path.Combine(Out, "images", "jordan-placeholder.png")));
+    }
+
+    [Fact]
+    public async Task Resume_page_holds_the_record_with_stable_anchors_and_no_leftover_placeholders()
+    {
+        await new StaticSiteBuilder(Example, Out).BuildAsync();
+        var page = await File.ReadAllTextAsync(Path.Combine(Out, "resume", "index.html"));
+
+        Assert.StartsWith("<!DOCTYPE html>", page);
+        Assert.Contains("<title>Jordan Sample: Resume</title>", page);
+        Assert.Contains("<h1 data-field=\"name\">Jordan Sample</h1>", page);
+        Assert.Contains("href=\"../assets/onrecord.css\"", page);
+        Assert.Contains("src=\"../images/jordan-placeholder.png\"", page);
+        Assert.Contains("id=\"role-contoso\"", page);
+        Assert.Contains("id=\"project-order-platform-migration\"", page);
+        Assert.Contains("Apr 2018 – present", page);
+        Assert.Contains("Jun 2015 – Mar 2018", page);
+        Assert.Contains("Kubernetes <span class=\"resume-skill-note\">(Used occasionally; no project on record)</span>", page);
+        Assert.Contains("B.Sc. Computer Science", page);
+        Assert.Contains("href=\"mailto:jordan@example.com\"", page);
+        Assert.Contains("<time datetime=\"2026-11-27\">27 November 2026</time>", page);
+        Assert.DoesNotContain("{{", page);
+        Assert.DoesNotContain("style=", page);
+
+        // Roles come newest first, and each project sits under its own role.
+        Assert.True(page.IndexOf("role-contoso", StringComparison.Ordinal) < page.IndexOf("role-fabrikam", StringComparison.Ordinal));
+        Assert.True(page.IndexOf("role-fabrikam", StringComparison.Ordinal) < page.IndexOf("project-reporting-api", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Resume_page_does_not_include_project_stories()
+    {
+        await new StaticSiteBuilder(Example, Out).BuildAsync();
+        var page = await File.ReadAllTextAsync(Path.Combine(Out, "resume", "index.html"));
+
+        // Stories stay in the chat; the page shows each project's summary.
+        Assert.DoesNotContain("## What", page);
+    }
+
+    [Fact]
+    public async Task Overview_json_matches_the_overview_lookup()
+    {
+        await new StaticSiteBuilder(Example, Out).BuildAsync();
+        using var json = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(Out, "overview.json")));
+        var root = json.RootElement;
+
+        Assert.Equal("Jordan Sample", root.GetProperty("name").GetString());
+        Assert.Equal("images/jordan-placeholder.png", root.GetProperty("photo").GetProperty("path").GetString());
+        Assert.Equal(
+            ["order-platform-migration", "tenant-authorization"],
+            root.GetProperty("highlights").EnumerateArray().Select(h => h.GetProperty("id").GetString()));
+        Assert.Equal("2026-11-27", root.GetProperty("lastUpdated").GetString());
+    }
+
+    [Fact]
+    public async Task Overview_card_links_highlights_to_the_resume_page()
+    {
+        await new StaticSiteBuilder(Example, Out).BuildAsync();
+        var card = await File.ReadAllTextAsync(Path.Combine(Out, "overview.html"));
+
+        Assert.StartsWith("<article class=\"onrecord-overview\" data-overview", card);
+        Assert.Contains("href=\"resume/#project-order-platform-migration\"", card);
+        Assert.Contains("src=\"images/jordan-placeholder.png\"", card);
+        Assert.Contains("<span data-field=\"availability\">Available within two weeks</span>", card);
+        Assert.Contains("2018 – present", card);
+        Assert.DoesNotContain("reporting-api", card);
+    }
+
+    [Fact]
+    public async Task Text_from_the_knowledge_folder_is_html_encoded()
+    {
+        var folder = CopyExample();
+        var profile = Path.Combine(folder, "profile.yaml");
+        await File.WriteAllTextAsync(profile, (await File.ReadAllTextAsync(profile))
+            .Replace("headline: Senior Backend Developer (.NET, Azure)", "headline: \"<script>alert(1)</script> & \\\"more\\\"\"", StringComparison.Ordinal));
+
+        await new StaticSiteBuilder(folder, Out).BuildAsync();
+        var page = await File.ReadAllTextAsync(Path.Combine(Out, "resume", "index.html"));
+        var card = await File.ReadAllTextAsync(Path.Combine(Out, "overview.html"));
+
+        foreach (var html in new[] { page, card })
+        {
+            Assert.DoesNotContain("<script>alert", html);
+            Assert.Contains("&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;more&quot;", html);
+        }
+    }
+
+    [Fact]
+    public async Task A_site_template_replaces_the_default_by_name()
+    {
+        var templates = Directory.CreateDirectory(Path.Combine(_scratch, "templates")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(templates, "resume.html"), "<html><title>{{ name }}</title><body>{{content}}</body></html>");
+        await File.WriteAllTextAsync(Path.Combine(templates, "onrecord.css"), ":root { --onrecord-accent: rebeccapurple; }");
+
+        await new StaticSiteBuilder(Example, Out, templates).BuildAsync();
+
+        var page = await File.ReadAllTextAsync(Path.Combine(Out, "resume", "index.html"));
+        Assert.StartsWith("<html><title>Jordan Sample</title><body><header class=\"resume-header\">", page);
+        Assert.Equal(":root { --onrecord-accent: rebeccapurple; }", await File.ReadAllTextAsync(Path.Combine(Out, "assets", "onrecord.css")));
+
+        // A template the site didn't override keeps the default.
+        Assert.Equal(await StaticSiteBuilder.ReadDefaultTemplateAsync("resume.js"), await File.ReadAllTextAsync(Path.Combine(Out, "assets", "resume.js")));
+    }
+
+    [Fact]
+    public async Task An_unknown_placeholder_fails_before_anything_is_written()
+    {
+        var templates = Directory.CreateDirectory(Path.Combine(_scratch, "templates")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(templates, "resume.html"), "<title>{{nmae}}</title>{{content}}");
+
+        var error = await Assert.ThrowsAsync<SiteBuildException>(() => new StaticSiteBuilder(Example, Out, templates).BuildAsync());
+
+        Assert.Contains("{{nmae}}", error.Message);
+        Assert.False(Directory.Exists(Out));
+    }
+
+    [Fact]
+    public async Task An_invalid_knowledge_folder_fails_before_anything_is_written()
+    {
+        var folder = CopyExample();
+        File.Delete(Path.Combine(folder, "profile.yaml"));
+
+        await Assert.ThrowsAsync<KnowledgeLoadException>(() => new StaticSiteBuilder(folder, Out).BuildAsync());
+        Assert.False(Directory.Exists(Out));
+    }
+
+    [Fact]
+    public async Task Output_inside_the_knowledge_folder_is_refused()
+    {
+        var folder = CopyExample();
+
+        await Assert.ThrowsAsync<SiteBuildException>(() => new StaticSiteBuilder(folder, Path.Combine(folder, "site")).BuildAsync());
+        await Assert.ThrowsAsync<SiteBuildException>(() => new StaticSiteBuilder(folder, folder).BuildAsync());
+    }
+
+    [Fact]
+    public async Task Without_a_photo_the_pages_leave_it_out()
+    {
+        var folder = CopyExample();
+        var profile = Path.Combine(folder, "profile.yaml");
+        var lines = (await File.ReadAllLinesAsync(profile))
+            .Where(l => !l.StartsWith("photo:", StringComparison.Ordinal) && !l.StartsWith("  path: images", StringComparison.Ordinal) && !l.StartsWith("  alt: Placeholder", StringComparison.Ordinal));
+        await File.WriteAllLinesAsync(profile, lines);
+
+        var written = await new StaticSiteBuilder(folder, Out).BuildAsync();
+
+        Assert.DoesNotContain(written, f => f.StartsWith("images/", StringComparison.Ordinal));
+        Assert.DoesNotContain("<img", await File.ReadAllTextAsync(Path.Combine(Out, "resume", "index.html")));
+        Assert.DoesNotContain("<img", await File.ReadAllTextAsync(Path.Combine(Out, "overview.html")));
+    }
+
+    [Theory]
+    [InlineData(2018, 4, null, null, "2018 – present")]
+    [InlineData(2015, 6, 2018, 3, "2015 – 2018")]
+    [InlineData(2021, 1, 2021, 9, "2021")]
+    public void Year_span_for_the_overview_card(int startYear, int startMonth, int? endYear, int? endMonth, string expected)
+    {
+        var end = endYear is { } y ? new Domain.Knowledge.MonthYear(y, endMonth!.Value) : (Domain.Knowledge.MonthYear?)null;
+        Assert.Equal(expected, SiteRenderer.YearSpan(new Domain.Knowledge.MonthYear(startYear, startMonth), end));
+    }
+
+    [Fact]
+    public void Photo_url_escapes_each_part_of_the_path()
+    {
+        Assert.Equal("images/my%20photo.png", SiteRenderer.PhotoUrl(new Domain.Knowledge.ProfilePhoto("images/my photo.png", "Me")));
+    }
+
+    private string CopyExample()
+    {
+        var target = Path.Combine(_scratch, "knowledge");
+        foreach (var file in Directory.EnumerateFiles(Example, "*", SearchOption.AllDirectories))
+        {
+            var destination = Path.Combine(target, Path.GetRelativePath(Example, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Copy(file, destination);
+        }
+
+        return target;
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_scratch))
+        {
+            Directory.Delete(_scratch, recursive: true);
+        }
+    }
+}

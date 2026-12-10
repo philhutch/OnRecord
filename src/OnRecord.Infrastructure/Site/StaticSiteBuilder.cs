@@ -1,0 +1,145 @@
+using System.Text;
+using OnRecord.Infrastructure.Knowledge;
+
+namespace OnRecord.Infrastructure.Site;
+
+/// <summary>
+/// Builds the static part of a site from a knowledge folder, so it loads fast, can be indexed, and still works when the
+/// chat API is down. It writes, under the output folder:
+/// <list type="bullet">
+/// <item><c>resume/index.html</c>: the resume page, which prints to PDF (so there is no separate PDF to keep in step);</item>
+/// <item><c>overview.json</c>: the overview card's data, the same as the <c>get_overview</c> lookup;</item>
+/// <item><c>overview.html</c>: the overview card as a plain HTML fragment for the landing page;</item>
+/// <item><c>assets/</c>: the stylesheet and the resume page's print button script;</item>
+/// <item>the profile photo, at the same path it has in the knowledge folder.</item>
+/// </list>
+/// Nothing else from the knowledge folder is copied. A site overrides the page template, stylesheet or script by
+/// putting a file with the same name (<see cref="TemplateFiles"/>) in its own templates folder.
+/// </summary>
+public sealed class StaticSiteBuilder
+{
+    public const string ResumeTemplate = "resume.html";
+    public const string Stylesheet = "onrecord.css";
+    public const string ResumeScript = "resume.js";
+
+    /// <summary>The files a site can override, by name.</summary>
+    public static IReadOnlyList<string> TemplateFiles { get; } = [ResumeTemplate, Stylesheet, ResumeScript];
+
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
+    private readonly string _knowledgeFolder;
+    private readonly string _outputFolder;
+    private readonly string? _templatesFolder;
+
+    public StaticSiteBuilder(string knowledgeFolder, string outputFolder, string? templatesFolder = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(knowledgeFolder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputFolder);
+        _knowledgeFolder = Path.GetFullPath(knowledgeFolder);
+        _outputFolder = Path.GetFullPath(outputFolder);
+        _templatesFolder = string.IsNullOrWhiteSpace(templatesFolder) ? null : Path.GetFullPath(templatesFolder);
+    }
+
+    /// <summary>
+    /// Loads and validates the knowledge folder, then writes the site. Returns the written files, relative to the
+    /// output folder with forward slashes. Throws <see cref="KnowledgeLoadException"/> when the folder doesn't validate
+    /// and <see cref="SiteBuildException"/> for a bad template or output folder; nothing is written in either case.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> BuildAsync(CancellationToken cancellationToken = default)
+    {
+        if (_templatesFolder is not null && !Directory.Exists(_templatesFolder))
+        {
+            throw new SiteBuildException($"Templates folder '{_templatesFolder}' does not exist.");
+        }
+
+        if (IsSameOrInside(_outputFolder, _knowledgeFolder))
+        {
+            throw new SiteBuildException("The output folder can't be the knowledge folder or inside it.");
+        }
+
+        var knowledge = await new FileKnowledgeStore(_knowledgeFolder).LoadAsync(cancellationToken);
+        var renderer = new SiteRenderer(knowledge);
+        var profile = knowledge.Profile;
+
+        // Render everything first, so a bad template stops the build before any file is written.
+        var resumePage = SiteTemplate.Fill(
+            await ReadTemplateAsync(ResumeTemplate, cancellationToken),
+            ResumeTemplate,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["root"] = "../",
+                ["name"] = Encode(profile.Name),
+                ["headline"] = Encode(profile.Headline),
+                ["content"] = renderer.RenderResumeContent("../"),
+            });
+
+        var files = new List<(string Path, byte[] Bytes)>
+        {
+            ("resume/index.html", Utf8NoBom.GetBytes(resumePage)),
+            ("overview.json", Utf8NoBom.GetBytes(renderer.RenderOverviewJson())),
+            ("overview.html", Utf8NoBom.GetBytes(renderer.RenderOverviewCard())),
+            ("assets/" + Stylesheet, Utf8NoBom.GetBytes(await ReadTemplateAsync(Stylesheet, cancellationToken))),
+            ("assets/" + ResumeScript, Utf8NoBom.GetBytes(await ReadTemplateAsync(ResumeScript, cancellationToken))),
+        };
+
+        if (profile.Photo is { } photo)
+        {
+            // The validator has already checked the path is a relative image path inside the knowledge folder.
+            var source = Path.Combine(_knowledgeFolder, photo.Path);
+            files.Add((photo.Path.Replace('\\', '/'), await File.ReadAllBytesAsync(source, cancellationToken)));
+        }
+
+        foreach (var (relativePath, bytes) in files)
+        {
+            var target = Path.GetFullPath(Path.Combine(_outputFolder, relativePath));
+            if (!IsSameOrInside(target, _outputFolder))
+            {
+                throw new SiteBuildException($"'{relativePath}' would be written outside the output folder.");
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            await File.WriteAllBytesAsync(target, bytes, cancellationToken);
+        }
+
+        return files.Select(f => f.Path).ToList();
+    }
+
+    /// <summary>The site's own copy of a template when it has one, otherwise the default shipped with OnRecord.</summary>
+    private async Task<string> ReadTemplateAsync(string name, CancellationToken cancellationToken)
+    {
+        if (_templatesFolder is not null)
+        {
+            var custom = Path.Combine(_templatesFolder, name);
+            if (File.Exists(custom))
+            {
+                return await File.ReadAllTextAsync(custom, cancellationToken);
+            }
+        }
+
+        return await ReadDefaultTemplateAsync(name);
+    }
+
+    /// <summary>The default template, stylesheet or script shipped with OnRecord, for a site to copy and change.</summary>
+    public static async Task<string> ReadDefaultTemplateAsync(string name)
+    {
+        var resource = typeof(StaticSiteBuilder).Assembly.GetManifestResourceStream($"OnRecord.Infrastructure.Site.Templates.{name}")
+            ?? throw new ArgumentException($"There is no default template named '{name}'.", nameof(name));
+        await using (resource)
+        {
+            using var reader = new StreamReader(resource, Encoding.UTF8);
+            return await reader.ReadToEndAsync();
+        }
+    }
+
+    private static string Encode(string text) => System.Text.Encodings.Web.HtmlEncoder.Create(System.Text.Unicode.UnicodeRanges.All).Encode(text);
+
+    private static bool IsSameOrInside(string path, string folder)
+    {
+        var relative = Path.GetRelativePath(folder, path);
+        return relative == "."
+            || (relative != ".."
+                && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                && !relative.StartsWith("../", StringComparison.Ordinal)
+                && !Path.IsPathRooted(relative));
+    }
+}
