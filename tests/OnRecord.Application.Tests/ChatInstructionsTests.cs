@@ -22,7 +22,8 @@ public class ChatInstructionsTests
         var text = ChatInstructions.For(RecordQueriesTests.Knowledge());
 
         Assert.Contains("A shared keyword isn't enough", text);
-        Assert.Contains("find_evidence or get_project", text);
+        Assert.Contains("list_experience for an employer or role", text);
+        Assert.Contains("A declinedTopic still applies", text);
         Assert.Contains("Answer the question that was asked in the first sentence.", text);
     }
 
@@ -33,6 +34,7 @@ public class ChatInstructionsTests
 
         Assert.Contains("Talk about Jordan", text);
         Assert.Contains("don't write \"the record says\"", text);
+        Assert.Contains("say so plainly in the answer next to what is known", text);
     }
 
     [Fact]
