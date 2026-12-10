@@ -238,6 +238,8 @@ public sealed class StaticSiteBuilderTests : IDisposable
         var resume = await File.ReadAllTextAsync(Path.Combine(Out, "resume", "index.html"));
         Assert.Contains("<link rel=\"stylesheet\" href=\"./assets/site.css\">", landing);
         Assert.Contains("<link rel=\"stylesheet\" href=\"../assets/site.css\">", resume);
+        Assert.Contains("<link rel=\"stylesheet\" href=\"./assets/onrecord.css\">", landing);
+        Assert.Contains("<link rel=\"stylesheet\" href=\"../assets/onrecord.css\">", resume);
         Assert.True(landing.IndexOf("assets/onrecord.css", StringComparison.Ordinal) < landing.IndexOf("assets/site.css", StringComparison.Ordinal));
         Assert.True(resume.IndexOf("assets/onrecord.css", StringComparison.Ordinal) < resume.IndexOf("assets/site.css", StringComparison.Ordinal));
     }
