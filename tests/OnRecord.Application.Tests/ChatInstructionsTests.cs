@@ -21,7 +21,7 @@ public class ChatInstructionsTests
     {
         var text = ChatInstructions.For(RecordQueriesTests.Knowledge());
 
-        Assert.Contains("A shared keyword isn't enough", text);
+        Assert.Contains("a shared keyword isn't enough", text);
         Assert.Contains("list_experience for an employer or role", text);
         Assert.Contains("A declinedTopic still applies", text);
         Assert.Contains("Answer the question that was asked in the first sentence.", text);
