@@ -1,0 +1,227 @@
+/*
+  OnRecord default styles for the resume page and the overview card.
+  Restyle by overriding the custom properties below in your own stylesheet, or replace this file:
+  put your own onrecord.css in the site's templates folder.
+*/
+:root {
+  color-scheme: light dark;
+  --onrecord-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --onrecord-text: #1d2127;
+  --onrecord-muted: #5b6470;
+  --onrecord-background: #ffffff;
+  --onrecord-surface: #f7f7f5;
+  --onrecord-border: #e3e5e8;
+  --onrecord-accent: #1f5fae;
+  --onrecord-radius: 12px;
+  --onrecord-space: 16px;
+  --onrecord-width: 760px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --onrecord-text: #e8eaed;
+    --onrecord-muted: #a9b1bb;
+    --onrecord-background: #15181c;
+    --onrecord-surface: #1f2328;
+    --onrecord-border: #343a42;
+    --onrecord-accent: #8ab8f0;
+  }
+}
+
+:root[data-theme="dark"] {
+  --onrecord-text: #e8eaed;
+  --onrecord-muted: #a9b1bb;
+  --onrecord-background: #15181c;
+  --onrecord-surface: #1f2328;
+  --onrecord-border: #343a42;
+  --onrecord-accent: #8ab8f0;
+}
+
+body.resume-page {
+  margin: 0;
+  font-family: var(--onrecord-font);
+  line-height: 1.5;
+  color: var(--onrecord-text);
+  background: var(--onrecord-background);
+}
+
+.resume-page a { color: var(--onrecord-accent); }
+.resume-page :focus-visible { outline: 3px solid var(--onrecord-accent); outline-offset: 2px; }
+
+.resume-actions {
+  max-width: var(--onrecord-width);
+  margin: 0 auto;
+  padding: var(--onrecord-space) 20px 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.resume-actions a,
+.resume-actions button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 16px;
+  border: 1px solid var(--onrecord-accent);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--onrecord-accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.resume-actions [hidden] { display: none; }
+
+.resume {
+  max-width: var(--onrecord-width);
+  margin: 0 auto;
+  padding: 20px 20px 40px;
+}
+
+.resume-header,
+.onrecord-overview-header {
+  display: flex;
+  gap: var(--onrecord-space);
+  align-items: center;
+}
+
+.onrecord-photo {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.resume h1 { margin: 0; font-size: 1.9rem; line-height: 1.2; }
+.resume h2 { margin: 28px 0 8px; font-size: 1.15rem; border-bottom: 1px solid var(--onrecord-border); padding-bottom: 4px; }
+.resume h3 { margin: 18px 0 2px; font-size: 1.05rem; }
+.resume h4 { margin: 0; font-size: 1rem; }
+.resume p { margin: 4px 0; }
+
+.resume-headline,
+.onrecord-overview [data-field="headline"] { color: var(--onrecord-accent); font-weight: 600; }
+
+.onrecord-meta,
+.resume-when,
+.resume-period,
+.resume-contact-note,
+.resume-project-skills,
+.resume-skill-note,
+.onrecord-provenance { color: var(--onrecord-muted); }
+
+/* Separators between fields in one line; a hidden field takes its separator with it. */
+.onrecord-meta > [data-field] + [data-field]::before,
+.resume-when > * + *::before,
+.resume-contact > * + *::before { content: " · "; color: var(--onrecord-muted); }
+/* Inline-block keeps a link's underline off its separator. */
+.resume-contact > * + *::before { display: inline-block; white-space: pre; }
+
+.resume-employer::before { content: "· "; color: var(--onrecord-muted); font-weight: 400; }
+.resume-employer { font-weight: 400; }
+
+.resume-projects {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.resume-project {
+  padding: 12px 14px;
+  background: var(--onrecord-surface);
+  border-radius: var(--onrecord-radius);
+}
+
+.resume-label { font-weight: 600; }
+
+.resume-skills { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; }
+.resume-skills dt { font-weight: 600; }
+.resume-skills dd { margin: 0; }
+
+.resume-education { margin: 0; padding-left: 1.2em; }
+.resume-credential { font-weight: 600; }
+
+.onrecord-provenance { margin-top: 28px; font-size: 0.85rem; }
+
+@media (max-width: 480px) {
+  .resume-header { flex-direction: column; align-items: flex-start; }
+  .resume-skills { grid-template-columns: 1fr; }
+  .resume-skills dd { margin-bottom: 8px; }
+}
+
+/* The overview card, as overview.html marks it up. */
+.onrecord-overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--onrecord-space);
+  padding: 24px;
+  border: 1px solid var(--onrecord-border);
+  border-radius: 16px;
+  background: var(--onrecord-background);
+  color: var(--onrecord-text);
+  font-family: var(--onrecord-font);
+}
+
+.onrecord-overview h2,
+.onrecord-overview h3,
+.onrecord-overview p { margin: 0; }
+.onrecord-overview h2 { font-size: 1.35rem; }
+.onrecord-overview h3 { font-size: 0.95rem; margin-bottom: 4px; }
+.onrecord-overview .onrecord-photo { width: 64px; height: 64px; }
+
+.onrecord-highlights {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.onrecord-highlights li {
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--onrecord-surface);
+}
+
+.onrecord-highlights a { color: inherit; font-weight: 700; }
+.onrecord-highlights .onrecord-employer,
+.onrecord-highlights .onrecord-summary { color: var(--onrecord-muted); font-size: 0.9rem; }
+
+.onrecord-skill-list,
+.onrecord-role-list { list-style: none; margin: 0; padding: 0; color: var(--onrecord-muted); }
+.onrecord-skill-list li,
+.onrecord-role-list li { display: inline; }
+.onrecord-skill-list li + li::before { content: ", "; }
+.onrecord-role-list li + li::before { content: " · "; }
+
+@media print {
+  /* Black on white whatever the theme; the selector outranks the dark-theme rules above. */
+  html:root:not([data-onrecord-print]) {
+    --onrecord-text: #000;
+    --onrecord-muted: #333;
+    --onrecord-background: #fff;
+    --onrecord-surface: #fff;
+    --onrecord-accent: #000;
+    color-scheme: light;
+  }
+
+  @page { margin: 16mm; }
+  body.resume-page { font-size: 10.5pt; }
+  .resume-actions { display: none; }
+  .resume { max-width: none; padding: 0; }
+  .resume-page a { color: inherit; text-decoration: none; }
+  .resume-contact a[href^="http"]::after { content: " (" attr(href) ")"; }
+  .resume-project { padding: 0; break-inside: avoid; }
+  .resume-role h3, .resume h2 { break-after: avoid; }
+  .onrecord-provenance { margin-top: 12px; }
+}

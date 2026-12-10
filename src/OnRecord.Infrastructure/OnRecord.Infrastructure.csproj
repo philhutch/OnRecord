@@ -4,4 +4,8 @@
     <PackageReference Include="Anthropic" />
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Default page template, stylesheet and script for the static build step. A site overrides them by name. -->
+    <EmbeddedResource Include="Site/Templates/*" LogicalName="OnRecord.Infrastructure.Site.Templates.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>
