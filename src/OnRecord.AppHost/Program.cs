@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Configuration;
-
 // Optional dev-time orchestrator for local F5 / dotnet run.
 // Neither OnRecord.ChatApi nor OnRecord.McpServer depends on this project at runtime or in production.
 var builder = DistributedApplication.CreateBuilder(args);
@@ -11,7 +9,7 @@ var chatModel = builder.AddParameter("chat-model")
 var anthropicApiKey = builder.AddParameter("anthropic-api-key", secret: true)
     .WithDescription("Anthropic API key (saved to AppHost User Secrets, masked in the dashboard).");
 
-var mcpServer = builder.AddDotnetProject("mcp-server", "../OnRecord.McpServer/OnRecord.McpServer.csproj")
+builder.AddDotnetProject("mcp-server", "../OnRecord.McpServer/OnRecord.McpServer.csproj")
     .WithHttpHealthCheck("/health")
     .WithEnvironment("Knowledge__Path", knowledgePath)
     .WithUrlForEndpoint("http", url =>
@@ -20,7 +18,7 @@ var mcpServer = builder.AddDotnetProject("mcp-server", "../OnRecord.McpServer/On
         url.DisplayText = "MCP endpoint";
     });
 
-var chatApi = builder.AddDotnetProject("chat-api", "../OnRecord.ChatApi/OnRecord.ChatApi.csproj")
+builder.AddDotnetProject("chat-api", "../OnRecord.ChatApi/OnRecord.ChatApi.csproj")
     .WithHttpHealthCheck("/health")
     .WithEnvironment("Knowledge__Path", knowledgePath)
     .WithEnvironment("Chat__Model__Model", chatModel)
@@ -30,17 +28,5 @@ var chatApi = builder.AddDotnetProject("chat-api", "../OnRecord.ChatApi/OnRecord
         url.Url = "/swagger";
         url.DisplayText = "Swagger UI";
     });
-
-// Opt-in local Azure Storage emulator (Azurite) for exercising Table Storage adapters without requiring Docker by default.
-if (builder.Configuration.GetValue("OnRecord:UseAzurite", false))
-{
-    var tables = builder.AddAzureStorage("storage")
-        .RunAsEmulator()
-        .AddTables("tables");
-
-    chatApi
-        .WithReference(tables)
-        .WaitFor(tables);
-}
 
 builder.Build().Run();

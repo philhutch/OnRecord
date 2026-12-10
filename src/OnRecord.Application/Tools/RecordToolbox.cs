@@ -92,6 +92,12 @@ public sealed class RecordToolbox
             OnRecordTelemetry.RecordToolInvocation(activity, _metrics, "chat", call.Name, Stopwatch.GetElapsedTime(started), isError: true);
             return new ToolResultContent(call.Id, JsonSerializer.Serialize(new { error = ex.Message }, RecordJson.Options), IsError: true);
         }
+        catch (Exception ex)
+        {
+            activity?.SetTag("error.type", ex.GetType().FullName);
+            OnRecordTelemetry.RecordToolInvocation(activity, _metrics, "chat", call.Name, Stopwatch.GetElapsedTime(started), isError: true);
+            throw;
+        }
     }
 
     private object GetProject(string idOrTitle) =>

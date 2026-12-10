@@ -4,12 +4,14 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 
-namespace Microsoft.Extensions.Hosting;
+namespace OnRecord.ServiceDefaults;
 
 /// <summary>
 /// Shared host wiring for OnRecord web hosts: vendor-neutral OpenTelemetry (OTLP by default, opt-in Azure Monitor),
@@ -30,7 +32,10 @@ public static class Extensions
         builder.Services.AddServiceDiscovery();
         builder.Services.ConfigureHttpClientDefaults(http =>
         {
-            http.AddStandardResilienceHandler();
+            // Never retry unsafe HTTP methods (such as POST) by default. Any future chat-model client built on
+            // IHttpClientFactory must also configure its own timeouts or opt out of the default 10s attempt timeout
+            // so long model calls are not cut off or retried outside AnswerVisitorQuestion's budget reservation.
+            http.AddStandardResilienceHandler(options => options.Retry.DisableForUnsafeHttpMethods());
             http.AddServiceDiscovery();
         });
 
@@ -96,6 +101,8 @@ public static class Extensions
     {
         builder.Services.AddHealthChecks()
             // Liveness check: verifies the process is responsive without calling external dependencies.
+            // Both hosts load and validate their knowledge folder synchronously at startup, so /health and /alive
+            // report the same check until external stores (such as durable persistence) register readiness checks.
             .AddCheck("self", () => HealthCheckResult.Healthy(), ["live"]);
 
         return builder;
@@ -119,4 +126,3 @@ public static class Extensions
         return app;
     }
 }
-

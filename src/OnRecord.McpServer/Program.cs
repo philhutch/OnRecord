@@ -4,6 +4,7 @@ using OnRecord.Application.Telemetry;
 using OnRecord.Domain.Knowledge;
 using OnRecord.Infrastructure.Knowledge;
 using OnRecord.McpServer;
+using OnRecord.ServiceDefaults;
 using ModelContextProtocol.Server;
 
 // A thin host: it loads one knowledge folder and exposes RecordQueries as MCP tools over Streamable HTTP.

@@ -10,6 +10,7 @@ using OnRecord.ChatApi;
 using OnRecord.Domain.Knowledge;
 using OnRecord.Infrastructure.Chat;
 using OnRecord.Infrastructure.Knowledge;
+using OnRecord.ServiceDefaults;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.OpenApi;
 using System.Text.Json.Nodes;
