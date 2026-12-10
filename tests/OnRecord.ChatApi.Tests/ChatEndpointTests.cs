@@ -167,6 +167,31 @@ public sealed class ChatEndpointTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(path)).StatusCode);
     }
 
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Production")]
+    public async Task Exposes_health_and_alive_probes_without_listing_them_in_openapi(string environment)
+    {
+        using var server = new ExampleServer(environment: environment);
+        using var client = server.CreateClient();
+
+        var health = await client.GetAsync("/health");
+        var alive = await client.GetAsync("/alive");
+
+        Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+        Assert.Equal("Healthy", await health.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, alive.StatusCode);
+        Assert.Equal("Healthy", await alive.Content.ReadAsStringAsync());
+
+        if (environment == "Development")
+        {
+            using var document = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json"));
+            var paths = document.RootElement.GetProperty("paths");
+            Assert.False(paths.TryGetProperty("/health", out _));
+            Assert.False(paths.TryGetProperty("/alive", out _));
+        }
+    }
+
     private static ChatModelReply Say(string text) =>
         new([new TextContent(text)], ChatStopReason.Finished, new ChatUsage(10, 5));
 

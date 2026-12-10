@@ -1,0 +1,139 @@
+using System.Diagnostics;
+using OnRecord.Application.Chat;
+using OnRecord.Application.Tools;
+
+namespace OnRecord.Application.Telemetry;
+
+/// <summary>
+/// Built-in <see cref="System.Diagnostics"/> tracing helpers for OnRecord.
+/// Records operational metadata only (outcomes, round counts, known tool names, token counts, duration) — never
+/// visitor questions, answers, tool arguments, IP addresses or client keys.
+/// </summary>
+public static class OnRecordTelemetry
+{
+    public const string Name = "OnRecord";
+
+    public static readonly ActivitySource ActivitySource = new(Name);
+
+    private static readonly HashSet<string> KnownToolNames = new(StringComparer.Ordinal)
+    {
+        RecordToolText.GetProfile,
+        RecordToolText.GetOverview,
+        RecordToolText.ListExperience,
+        RecordToolText.GetProject,
+        RecordToolText.ListSkills,
+        RecordToolText.ListEducation,
+        RecordToolText.FindEvidence,
+        RecordToolText.MatchRequirements,
+        RecordToolText.CheckQuestion,
+    };
+
+    public static string SanitizeToolName(string? toolName) =>
+        toolName is not null && KnownToolNames.Contains(toolName) ? toolName : "unknown";
+
+    public static Activity? StartChatAsk() =>
+        ActivitySource.StartActivity("chat.ask", ActivityKind.Internal);
+
+    public static Activity? StartModelCall(int round, long reservedTokens)
+    {
+        var activity = ActivitySource.StartActivity("chat.model_call", ActivityKind.Client);
+        if (activity is not null)
+        {
+            activity.SetTag("onrecord.chat.round", round);
+            activity.SetTag("onrecord.chat.tokens.reserved", reservedTokens);
+        }
+
+        return activity;
+    }
+
+    public static Activity? StartToolCall(string host, string toolName)
+    {
+        var safeName = SanitizeToolName(toolName);
+        var activity = ActivitySource.StartActivity($"{host}.tool_call", ActivityKind.Internal);
+        if (activity is not null)
+        {
+            activity.SetTag("onrecord.tool.host", host);
+            activity.SetTag("onrecord.tool.name", safeName);
+        }
+
+        return activity;
+    }
+
+    public static void RecordChatOutcome(
+        Activity? activity,
+        OnRecordMetrics? metrics,
+        ChatOutcome outcome,
+        TimeSpan duration,
+        int rounds,
+        int toolCalls,
+        long reservedTokens,
+        long inputTokens,
+        long outputTokens,
+        string? fallbackReason = null)
+    {
+        if (activity is not null)
+        {
+            activity.SetTag("onrecord.chat.outcome", outcome.ToString());
+            activity.SetTag("onrecord.chat.rounds", rounds);
+            activity.SetTag("onrecord.chat.tool_calls", toolCalls);
+            activity.SetTag("onrecord.chat.tokens.reserved", reservedTokens);
+            activity.SetTag("onrecord.chat.tokens.input", inputTokens);
+            activity.SetTag("onrecord.chat.tokens.output", outputTokens);
+            if (!string.IsNullOrEmpty(fallbackReason))
+            {
+                activity.SetTag("onrecord.chat.fallback", fallbackReason);
+            }
+        }
+
+        metrics?.RecordChatOutcome(outcome, duration, rounds);
+    }
+
+    public static void RecordModelUsage(Activity? activity, OnRecordMetrics? metrics, ChatUsage usage, ChatStopReason stopReason)
+    {
+        if (activity is not null)
+        {
+            activity.SetTag("onrecord.chat.tokens.input", usage.InputTokens);
+            activity.SetTag("onrecord.chat.tokens.output", usage.OutputTokens);
+            activity.SetTag("onrecord.chat.stop_reason", stopReason.ToString());
+        }
+
+        metrics?.RecordModelUsage(usage);
+    }
+
+    public static void RecordToolInvocation(
+        Activity? activity, OnRecordMetrics? metrics, string host, string toolName, TimeSpan duration, bool isError)
+    {
+        if (activity is not null)
+        {
+            activity.SetTag("onrecord.tool.is_error", isError);
+            if (isError)
+            {
+                activity.SetStatus(ActivityStatusCode.Error);
+            }
+        }
+
+        metrics?.RecordToolInvocation(host, toolName, duration, isError);
+    }
+
+    /// <summary>Executes a host tool invocation inside a zero-PII span and records its duration and count.</summary>
+    public static T TraceTool<T>(string host, string toolName, Func<T> execute, OnRecordMetrics? metrics = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(host);
+        ArgumentNullException.ThrowIfNull(execute);
+
+        var started = Stopwatch.GetTimestamp();
+        using var activity = StartToolCall(host, toolName);
+        try
+        {
+            var result = execute();
+            RecordToolInvocation(activity, metrics, host, toolName, Stopwatch.GetElapsedTime(started), isError: false);
+            return result;
+        }
+        catch (Exception ex)
+        {
+            activity?.SetTag("error.type", ex.GetType().FullName);
+            RecordToolInvocation(activity, metrics, host, toolName, Stopwatch.GetElapsedTime(started), isError: true);
+            throw;
+        }
+    }
+}

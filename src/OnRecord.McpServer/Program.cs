@@ -1,5 +1,6 @@
 using OnRecord.Application.Ports;
 using OnRecord.Application.Queries;
+using OnRecord.Application.Telemetry;
 using OnRecord.Domain.Knowledge;
 using OnRecord.Infrastructure.Knowledge;
 using OnRecord.McpServer;
@@ -8,6 +9,7 @@ using ModelContextProtocol.Server;
 // A thin host: it loads one knowledge folder and exposes RecordQueries as MCP tools over Streamable HTTP.
 // All the answers come from RecordQueries; nothing here decides what is true.
 var builder = WebApplication.CreateBuilder(args);
+builder.AddServiceDefaults();
 
 builder.Services.AddSingleton<IKnowledgeStore>(services =>
 {
@@ -23,6 +25,7 @@ builder.Services.AddSingleton<IKnowledgeStore>(services =>
 builder.Services.AddSingleton<KnowledgeBase>(services =>
     services.GetRequiredService<IKnowledgeStore>().LoadAsync().GetAwaiter().GetResult());
 builder.Services.AddSingleton(services => new RecordQueries(services.GetRequiredService<KnowledgeBase>()));
+builder.Services.AddSingleton<OnRecordMetrics>();
 builder.Services.AddOptions<McpServerOptions>()
     .Configure<KnowledgeBase>((options, knowledge) => options.ServerInstructions = ServerInstructions.For(knowledge));
 
@@ -36,6 +39,7 @@ var app = builder.Build();
 // Load and validate the folder now, so a broken folder stops the server at startup, not mid-conversation.
 _ = app.Services.GetRequiredService<RecordQueries>();
 
+app.MapDefaultEndpoints();
 app.MapGet("/", () => "OnRecord MCP server. Connect an MCP client to /mcp.");
 app.MapMcp("/mcp");
 

@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using OnRecord.Application.Ports;
 using OnRecord.Application.Queries;
+using OnRecord.Application.Telemetry;
 using OnRecord.Application.Tools;
 using OnRecord.Domain.Knowledge;
 
@@ -47,6 +49,7 @@ public sealed class AnswerVisitorQuestion
     private readonly IConversationLog _log;
     private readonly ChatOptions _options;
     private readonly TimeProvider _time;
+    private readonly OnRecordMetrics? _metrics;
     private readonly string _instructions;
     private readonly string _unknownAnswer;
     private readonly HashSet<string> _approvedReplies;
@@ -59,7 +62,8 @@ public sealed class AnswerVisitorQuestion
         IConversationLog log,
         KnowledgeBase knowledge,
         ChatOptions options,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        OnRecordMetrics? metrics = null)
     {
         _model = model ?? throw new ArgumentNullException(nameof(model));
         _toolbox = toolbox ?? throw new ArgumentNullException(nameof(toolbox));
@@ -69,6 +73,7 @@ public sealed class AnswerVisitorQuestion
         _options = options ?? throw new ArgumentNullException(nameof(options));
         options.Validate();
         _time = time ?? TimeProvider.System;
+        _metrics = metrics;
         _instructions = ChatInstructions.For(knowledge, options.ExtraInstructions, options.MaxSuggestions);
         _unknownAnswer = knowledge.Policy.UnknownAnswer;
 
@@ -83,37 +88,71 @@ public sealed class AnswerVisitorQuestion
     public async Task<ChatAnswer> AskAsync(VisitorQuestion question, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(question);
-        var text = question.Text?.Trim() ?? "";
-        if (text.Length == 0)
-        {
-            return Rejected(question.ConversationId, "Please type a question.");
-        }
-
-        if (text.Length > _options.MaxQuestionLength)
-        {
-            return Rejected(question.ConversationId, $"Please keep questions under {_options.MaxQuestionLength} characters.");
-        }
-
-        // One question at a time per conversation, from reading the history to logging the answer, so overlapping
-        // follow-ups each see the other's turn and can't both slip past the turn limit. (In this process only: a host
-        // that runs several instances needs the log to reject a stale append instead.)
-        var gate = question.ConversationId is { } requested ? GateFor(requested) : null;
-        if (gate is not null)
-        {
-            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
+        var started = Stopwatch.GetTimestamp();
+        using var activity = OnRecordTelemetry.StartChatAsk();
+        var stats = new AskStats();
 
         try
         {
-            return await AskSerializedAsync(question, text, cancellationToken).ConfigureAwait(false);
+            var text = question.Text?.Trim() ?? "";
+            if (text.Length == 0)
+            {
+                var rejected = Rejected(question.ConversationId, "Please type a question.");
+                RecordOutcome(activity, rejected.Outcome, started, stats);
+                return rejected;
+            }
+
+            if (text.Length > _options.MaxQuestionLength)
+            {
+                var rejected = Rejected(question.ConversationId, $"Please keep questions under {_options.MaxQuestionLength} characters.");
+                RecordOutcome(activity, rejected.Outcome, started, stats);
+                return rejected;
+            }
+
+            // One question at a time per conversation, from reading the history to logging the answer, so overlapping
+            // follow-ups each see the other's turn and can't both slip past the turn limit. (In this process only: a host
+            // that runs several instances needs the log to reject a stale append instead.)
+            var gate = question.ConversationId is { } requested ? GateFor(requested) : null;
+            if (gate is not null)
+            {
+                await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            try
+            {
+                var answer = await AskSerializedAsync(question, text, stats, cancellationToken).ConfigureAwait(false);
+                RecordOutcome(activity, answer.Outcome, started, stats);
+                return answer;
+            }
+            finally
+            {
+                gate?.Release();
+            }
         }
-        finally
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            gate?.Release();
+            activity?.SetStatus(ActivityStatusCode.Error, ex.GetType().Name);
+            activity?.SetTag("error.type", ex.GetType().FullName);
+            RecordOutcome(activity, ChatOutcome.Unavailable, started, stats);
+            throw;
         }
     }
 
-    private async Task<ChatAnswer> AskSerializedAsync(VisitorQuestion question, string text, CancellationToken cancellationToken)
+    private void RecordOutcome(Activity? activity, ChatOutcome outcome, long started, AskStats stats) =>
+        OnRecordTelemetry.RecordChatOutcome(
+            activity,
+            _metrics,
+            outcome,
+            Stopwatch.GetElapsedTime(started),
+            stats.Rounds,
+            stats.ToolCalls,
+            stats.ReservedTokens,
+            stats.InputTokens,
+            stats.OutputTokens,
+            stats.FallbackReason);
+
+    private async Task<ChatAnswer> AskSerializedAsync(
+        VisitorQuestion question, string text, AskStats stats, CancellationToken cancellationToken)
     {
         // An unknown or expired id starts a fresh conversation rather than failing.
         var conversation = question.ConversationId is { } existing
@@ -124,6 +163,7 @@ public sealed class AnswerVisitorQuestion
 
         if (history.Count >= _options.MaxTurnsPerConversation)
         {
+            stats.FallbackReason = "max_turns";
             return new ChatAnswer(ChatOutcome.LimitReached, id, _options.LimitReachedAnswer, []);
         }
 
@@ -142,6 +182,7 @@ public sealed class AnswerVisitorQuestion
         var decision = await _usageGuard.CheckAsync(usageRequest, cancellationToken).ConfigureAwait(false);
         if (!decision.Allowed)
         {
+            stats.FallbackReason = "usage_limit";
             // Hand back only an id that is already in the log.
             return new ChatAnswer(ChatOutcome.LimitReached, conversation?.Id, _options.LimitReachedAnswer, []);
         }
@@ -155,15 +196,17 @@ public sealed class AnswerVisitorQuestion
 
         messages.Add(ChatMessage.User(text));
 
-        var loop = await RunToolLoopAsync(usageRequest, messages, new EvidenceCheck(_toolbox, text), cancellationToken).ConfigureAwait(false);
+        var loop = await RunToolLoopAsync(usageRequest, messages, new EvidenceCheck(_toolbox, text), stats, cancellationToken).ConfigureAwait(false);
         if (loop.BudgetSpent)
         {
+            stats.FallbackReason = "budget_spent";
             return new ChatAnswer(ChatOutcome.LimitReached, conversation?.Id, _options.LimitReachedAnswer, []);
         }
 
         var (answer, suggestions) = ChatInstructions.SplitSuggestions(loop.Text, _options.MaxSuggestions);
         if (answer.Length == 0)
         {
+            stats.FallbackReason ??= "empty_answer";
             (answer, suggestions) = (_unknownAnswer, []);
         }
 
@@ -173,16 +216,26 @@ public sealed class AnswerVisitorQuestion
         return new ChatAnswer(ChatOutcome.Answered, id, answer, suggestions);
     }
 
+    private sealed class AskStats
+    {
+        public int Rounds;
+        public int ToolCalls;
+        public long ReservedTokens;
+        public long InputTokens;
+        public long OutputTokens;
+        public string? FallbackReason;
+    }
+
     private sealed record LoopResult(string Text, IReadOnlyList<string> ToolsCalled, bool BudgetSpent = false);
 
     private async Task<LoopResult> RunToolLoopAsync(
-        UsageRequest usageRequest, List<ChatMessage> messages, EvidenceCheck evidence, CancellationToken cancellationToken)
+        UsageRequest usageRequest, List<ChatMessage> messages, EvidenceCheck evidence, AskStats stats, CancellationToken cancellationToken)
     {
         var toolsCalled = new List<string>();
         for (var round = 0; ; round++)
         {
             var request = new ChatRequest(_instructions, messages, _toolbox.Tools);
-            var reply = await CallModelAsync(usageRequest, request, cancellationToken).ConfigureAwait(false);
+            var reply = await CallModelAsync(usageRequest, request, round + 1, stats, cancellationToken).ConfigureAwait(false);
             if (reply is null)
             {
                 return new LoopResult("", toolsCalled, BudgetSpent: true);
@@ -192,8 +245,10 @@ public sealed class AnswerVisitorQuestion
             switch (reply.StopReason)
             {
                 case ChatStopReason.Refused:
+                    stats.FallbackReason = "refused";
                     return new LoopResult(_unknownAnswer, toolsCalled);
                 case ChatStopReason.TooLong:
+                    stats.FallbackReason = "too_long";
                     // A cut-off answer (or a cut-off tool call) is never shown or logged as if it were complete.
                     return new LoopResult(_options.TooLongAnswer, toolsCalled);
                 case ChatStopReason.ToolCalls when calls.Count > 0:
@@ -202,11 +257,17 @@ public sealed class AnswerVisitorQuestion
                     // Only an answer backed by the record goes to the visitor; otherwise the policy's fallback.
                     var body = Normalize(ChatInstructions.SplitSuggestions(reply.Text, 0).Answer);
                     var accepted = evidence.Accepts(body) || _approvedReplies.Contains(body);
+                    if (!accepted)
+                    {
+                        stats.FallbackReason = "unbacked";
+                    }
+
                     return new LoopResult(accepted ? reply.Text : _unknownAnswer, toolsCalled);
             }
 
             if (round + 1 >= _options.MaxToolRounds)
             {
+                stats.FallbackReason = "max_rounds";
                 return new LoopResult(_unknownAnswer, toolsCalled);
             }
 
@@ -215,6 +276,7 @@ public sealed class AnswerVisitorQuestion
             foreach (var call in calls)
             {
                 toolsCalled.Add(call.Name);
+                stats.ToolCalls++;
                 var result = _toolbox.Run(call);
                 evidence.Add(call, result);
                 results.Add(result);
@@ -226,27 +288,41 @@ public sealed class AnswerVisitorQuestion
     }
 
     /// <summary>Reserves budget for one model call, makes it and settles the reservation. Null when the budget is spent.</summary>
-    private async Task<ChatModelReply?> CallModelAsync(UsageRequest usageRequest, ChatRequest request, CancellationToken cancellationToken)
+    private async Task<ChatModelReply?> CallModelAsync(
+        UsageRequest usageRequest, ChatRequest request, int round, AskStats stats, CancellationToken cancellationToken)
     {
-        var reservation = await _usageGuard.ReserveAsync(usageRequest, EstimateTokens(request), cancellationToken).ConfigureAwait(false);
+        var estimatedTokens = EstimateTokens(request);
+        var reservation = await _usageGuard.ReserveAsync(usageRequest, estimatedTokens, cancellationToken).ConfigureAwait(false);
         if (reservation is null)
         {
             return null;
         }
+
+        stats.Rounds++;
+        stats.ReservedTokens += reservation.Tokens;
+        _metrics?.RecordTokenReservation(reservation.Tokens);
+
+        using var modelActivity = OnRecordTelemetry.StartModelCall(round, reservation.Tokens);
 
         ChatModelReply reply;
         try
         {
             reply = await _model.CompleteAsync(request, cancellationToken).ConfigureAwait(false);
         }
-        catch
+        catch (Exception ex)
         {
+            modelActivity?.SetStatus(ActivityStatusCode.Error, ex.GetType().Name);
+            modelActivity?.SetTag("error.type", ex.GetType().FullName);
             // Failed or cancelled: the provider may still have billed it, so settle the full reservation on its own
             // day. Settling (rather than leaving it open) keeps a failure from holding budget forever.
             await _usageGuard.SettleAsync(reservation, new ChatUsage(reservation.Tokens, 0), CancellationToken.None)
                 .ConfigureAwait(false);
             throw;
         }
+
+        stats.InputTokens += reply.Usage.InputTokens;
+        stats.OutputTokens += reply.Usage.OutputTokens;
+        OnRecordTelemetry.RecordModelUsage(modelActivity, _metrics, reply.Usage, reply.StopReason);
 
         await _usageGuard.SettleAsync(reservation, reply.Usage, CancellationToken.None).ConfigureAwait(false);
         return reply;

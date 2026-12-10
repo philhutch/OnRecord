@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\OnRecord.Infrastructure\OnRecord.Infrastructure.csproj" />
+    <ProjectReference Include="..\OnRecord.ServiceDefaults\OnRecord.ServiceDefaults.csproj" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
   </ItemGroup>
 </Project>
