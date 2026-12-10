@@ -27,6 +27,15 @@ public class ChatInstructionsTests
     }
 
     [Fact]
+    public void Talks_about_the_person_directly_instead_of_quoting_the_record()
+    {
+        var text = ChatInstructions.For(RecordQueriesTests.Knowledge());
+
+        Assert.Contains("Talk about Jordan", text);
+        Assert.Contains("don't write \"the record says\"", text);
+    }
+
+    [Fact]
     public void Asks_for_as_many_follow_ups_as_the_settings_allow()
     {
         var knowledge = RecordQueriesTests.Knowledge();
