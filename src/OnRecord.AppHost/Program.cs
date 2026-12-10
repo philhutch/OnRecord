@@ -38,6 +38,15 @@ var sitePreview = builder.AddDotnetProject("site-preview", "../OnRecord.SitePrev
     .WithEnvironment("Site__ApiBase", chatApi.GetEndpoint("http"))
     .WithUrlForEndpoint("http", url => url.DisplayText = "Site preview");
 
+// Optional: a site's own templates folder (page templates and site.css), so the preview looks like the real site.
+// Set Parameters:site-templates in User Secrets; leave it unset for the default templates. Relative paths resolve from
+// the site preview's project folder, like knowledge-path.
+var siteTemplates = builder.Configuration["Parameters:site-templates"];
+if (!string.IsNullOrWhiteSpace(siteTemplates))
+{
+    sitePreview.WithEnvironment("Site__Templates", siteTemplates);
+}
+
 // The browser calls chat-api from the preview's origin, so allow it there (CORS), as a real site would.
 chatApi.WithEnvironment("Chat__AllowedOrigins__0", sitePreview.GetEndpoint("http"));
 

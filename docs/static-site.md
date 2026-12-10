@@ -17,6 +17,7 @@ It loads the folder with `FileKnowledgeStore`, so a folder that doesn't validate
 | `overview.json` | The overview card's data: the same JSON as the `get_overview` lookup. |
 | `overview.html` | The overview card as a plain HTML fragment, for the landing page to include as is. Highlights link to their project on the resume page. |
 | `assets/onrecord.css`, `assets/chat.js`, `assets/resume.js` | The stylesheet (all pages), the chat and theme script, and the print button script. |
+| `assets/site.css` | The site's own stylesheet, only when its templates folder has one (see "Make it your own"). |
 | the profile photo | At the same path it has in the knowledge folder, such as `images/jordan-placeholder.png`. |
 
 Nothing else from the knowledge folder is copied. The output folder can't be the knowledge folder or inside it. Existing files with the same names are replaced; other files in the output folder are left alone.
@@ -34,6 +35,7 @@ Everything comes from `RecordQueries`, so the pages say what the chat and MCP se
 Behaviour and look are separate (see "Behaviour separate from look" in [web-front-end.md](web-front-end.md)).
 
 - **Hide or restyle a part with CSS only.** Fields carry `data-field` attributes (`name`, `headline`, `location`, `workSetup`, `availability`, `contact`, `contactNote`, `targetRoles`, `summary`, `highlights`, `coreSkills`, `roles`), so a site can, for example, leave availability off the card: `.onrecord-overview [data-field="availability"] { display: none; }`. Separators in one-line groups (location, work setup and availability; dates and place; email and links) follow the visible fields, so hiding any of them, the first included, leaves no stray " · ". Colours, fonts, spacing and radius are CSS custom properties at the top of `onrecord.css`.
+- **Add your own stylesheet.** Put a `site.css` in your templates folder (`--templates <folder>`). It is written to `assets/site.css` and both pages link it after `onrecord.css`, through the `{{siteStylesheet}}` placeholder, so it can hide or restyle parts without copying the whole default stylesheet. Without one, nothing is linked.
 - **Replace a template.** Pass `--templates <folder>`. A file there named `index.html`, `resume.html`, `onrecord.css`, `chat.js` or `resume.js` replaces the default; any file left out keeps the default. To start from the defaults, run `--export-templates <folder>` (it never overwrites a file).
 
 The page templates take these placeholders. Anything else in `{{ }}` fails the build, so a typo never reaches visitors.
@@ -44,6 +46,7 @@ The page templates take these placeholders. Anything else in `{{ }}` fails the b
 | --- | --- |
 | `{{root}}` | The path from the page to the site root (`../`), for links to `assets/` and the chat. |
 | `{{name}}`, `{{headline}}` | From `profile.yaml`, HTML-encoded. |
+| `{{siteStylesheet}}` | The `link` element for the site's own `site.css`, or nothing. |
 | `{{content}}` | The resume itself. |
 
 `index.html`:
@@ -52,6 +55,7 @@ The page templates take these placeholders. Anything else in `{{ }}` fails the b
 | --- | --- |
 | `{{root}}` | `./`, for links to `assets/` and `resume/`. |
 | `{{name}}`, `{{headline}}`, `{{location}}`, `{{workSetup}}`, `{{availability}}`, `{{email}}` | From `profile.yaml`, HTML-encoded. |
+| `{{siteStylesheet}}` | The `link` element for the site's own `site.css`, or nothing. |
 | `{{photo}}` | The photo's `img` element, or nothing. |
 | `{{profileLinks}}` | The profile's web links as `a` elements. |
 | `{{overview}}` | The overview card, the same as `overview.html`. |

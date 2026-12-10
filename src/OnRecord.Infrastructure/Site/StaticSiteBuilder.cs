@@ -16,7 +16,9 @@ namespace OnRecord.Infrastructure.Site;
 /// <item>the profile photo, at the same path it has in the knowledge folder.</item>
 /// </list>
 /// Nothing else from the knowledge folder is copied. A site overrides the page template, stylesheet or script by
-/// putting a file with the same name (<see cref="TemplateFiles"/>) in its own templates folder.
+/// putting a file with the same name (<see cref="TemplateFiles"/>) in its own templates folder. It can also add its own
+/// stylesheet, <see cref="SiteStylesheet"/>, which loads after the default one, to hide or restyle parts without
+/// copying the whole default stylesheet.
 /// </summary>
 public sealed class StaticSiteBuilder
 {
@@ -25,6 +27,12 @@ public sealed class StaticSiteBuilder
     public const string Stylesheet = "onrecord.css";
     public const string ChatScript = "chat.js";
     public const string ResumeScript = "resume.js";
+
+    /// <summary>
+    /// The site's own extra stylesheet. It has no default: when the templates folder holds one, it is written to
+    /// <c>assets/</c> and the pages link it after <see cref="Stylesheet"/> through <c>{{siteStylesheet}}</c>.
+    /// </summary>
+    public const string SiteStylesheet = "site.css";
 
     /// <summary>The files a site can override, by name.</summary>
     public static IReadOnlyList<string> TemplateFiles { get; } = [LandingTemplate, ResumeTemplate, Stylesheet, ChatScript, ResumeScript];
@@ -67,6 +75,7 @@ public sealed class StaticSiteBuilder
         var knowledge = await new FileKnowledgeStore(_knowledgeFolder).LoadAsync(cancellationToken);
         var renderer = new SiteRenderer(knowledge);
         var profile = knowledge.Profile;
+        var siteStylesheet = await ReadSiteStylesheetAsync(cancellationToken);
 
         // Render everything first, so a bad template stops the build before any file is written.
         var resumePage = SiteTemplate.Fill(
@@ -77,6 +86,7 @@ public sealed class StaticSiteBuilder
                 ["root"] = "../",
                 ["name"] = Encode(profile.Name),
                 ["headline"] = Encode(profile.Headline),
+                ["siteStylesheet"] = SiteStylesheetLink(siteStylesheet, "../"),
                 ["content"] = renderer.RenderResumeContent("../"),
             });
 
@@ -88,6 +98,7 @@ public sealed class StaticSiteBuilder
                 ["root"] = "./",
                 ["name"] = Encode(profile.Name),
                 ["headline"] = Encode(profile.Headline),
+                ["siteStylesheet"] = SiteStylesheetLink(siteStylesheet, "./"),
                 ["location"] = Encode(profile.Location),
                 ["workSetup"] = Encode(profile.WorkPreferences.WorkSetup),
                 ["availability"] = Encode(profile.WorkPreferences.Availability),
@@ -113,6 +124,11 @@ public sealed class StaticSiteBuilder
             ("assets/" + ChatScript, Utf8NoBom.GetBytes(await ReadTemplateAsync(ChatScript, cancellationToken))),
             ("assets/" + ResumeScript, Utf8NoBom.GetBytes(await ReadTemplateAsync(ResumeScript, cancellationToken))),
         };
+
+        if (siteStylesheet is not null)
+        {
+            files.Add(("assets/" + SiteStylesheet, Utf8NoBom.GetBytes(siteStylesheet)));
+        }
 
         if (profile.Photo is { } photo)
         {
@@ -150,6 +166,21 @@ public sealed class StaticSiteBuilder
 
         return await ReadDefaultTemplateAsync(name);
     }
+
+    /// <summary>The site's own extra stylesheet, or null when its templates folder has none.</summary>
+    private async Task<string?> ReadSiteStylesheetAsync(CancellationToken cancellationToken)
+    {
+        if (_templatesFolder is null)
+        {
+            return null;
+        }
+
+        var path = Path.Combine(_templatesFolder, SiteStylesheet);
+        return File.Exists(path) ? await File.ReadAllTextAsync(path, cancellationToken) : null;
+    }
+
+    private static string SiteStylesheetLink(string? siteStylesheet, string root) =>
+        siteStylesheet is null ? "" : $"<link rel=\"stylesheet\" href=\"{root}assets/{SiteStylesheet}\">";
 
     /// <summary>The default template, stylesheet or script shipped with OnRecord, for a site to copy and change.</summary>
     public static async Task<string> ReadDefaultTemplateAsync(string name)

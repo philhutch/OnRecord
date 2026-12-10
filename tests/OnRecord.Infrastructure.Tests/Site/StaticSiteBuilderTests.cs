@@ -224,6 +224,35 @@ public sealed class StaticSiteBuilderTests : IDisposable
     }
 
     [Fact]
+    public async Task A_site_stylesheet_is_written_and_linked_after_the_default()
+    {
+        var templates = Directory.CreateDirectory(Path.Combine(_scratch, "templates")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(templates, "site.css"), "[data-field=\"availability\"] { display: none; }");
+
+        var written = await new StaticSiteBuilder(Example, Out, templates).BuildAsync();
+
+        Assert.Contains("assets/site.css", written);
+        Assert.Equal("[data-field=\"availability\"] { display: none; }", await File.ReadAllTextAsync(Path.Combine(Out, "assets", "site.css")));
+
+        var landing = await File.ReadAllTextAsync(Path.Combine(Out, "index.html"));
+        var resume = await File.ReadAllTextAsync(Path.Combine(Out, "resume", "index.html"));
+        Assert.Contains("<link rel=\"stylesheet\" href=\"./assets/site.css\">", landing);
+        Assert.Contains("<link rel=\"stylesheet\" href=\"../assets/site.css\">", resume);
+        Assert.True(landing.IndexOf("assets/onrecord.css", StringComparison.Ordinal) < landing.IndexOf("assets/site.css", StringComparison.Ordinal));
+        Assert.True(resume.IndexOf("assets/onrecord.css", StringComparison.Ordinal) < resume.IndexOf("assets/site.css", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Without_a_site_stylesheet_nothing_links_one()
+    {
+        var written = await new StaticSiteBuilder(Example, Out).BuildAsync();
+
+        Assert.DoesNotContain("assets/site.css", written);
+        Assert.DoesNotContain("site.css", await File.ReadAllTextAsync(Path.Combine(Out, "index.html")));
+        Assert.DoesNotContain("site.css", await File.ReadAllTextAsync(Path.Combine(Out, "resume", "index.html")));
+    }
+
+    [Fact]
     public async Task An_unknown_placeholder_fails_before_anything_is_written()
     {
         var templates = Directory.CreateDirectory(Path.Combine(_scratch, "templates")).FullName;
