@@ -115,12 +115,41 @@ body.resume-page {
 .resume-skill-note,
 .onrecord-provenance { color: var(--onrecord-muted); }
 
-/* Separators between fields in one line; a hidden field takes its separator with it. */
-.onrecord-meta > [data-field] + [data-field]::before,
-.resume-when > * + *::before,
-.resume-contact > * + *::before { content: " · "; color: var(--onrecord-muted); }
-/* Inline-block keeps a link's underline off its separator. */
-.resume-contact > * + *::before { display: inline-block; white-space: pre; }
+/*
+  Separators between fields in one line. Each field draws its separator in the space before it. The line is shifted
+  left by that space and the strip it moved into is clipped away, so the first visible field's separator (on every
+  wrapped line too) is never shown. Hiding
+  any field, the first included, or wrapping onto a new line, never leaves a stray " · ".
+*/
+/* Scoped so the shift outranks the ".resume p" and ".onrecord-overview p" margins. */
+.resume .onrecord-meta,
+.resume .resume-when,
+.resume .resume-contact,
+.onrecord-overview .onrecord-meta {
+  --onrecord-separator-space: 1.1em;
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: calc(-1 * var(--onrecord-separator-space));
+  /* Clip only the left strip; the small negative insets leave room for a link's focus ring. */
+  clip-path: inset(-6px -6px -6px var(--onrecord-separator-space));
+}
+
+.onrecord-meta > *,
+.resume-when > *,
+.resume-contact > * {
+  position: relative;
+  margin-left: var(--onrecord-separator-space);
+}
+
+.onrecord-meta > *::before,
+.resume-when > *::before,
+.resume-contact > *::before {
+  content: "·";
+  position: absolute;
+  left: calc(-0.5 * var(--onrecord-separator-space));
+  transform: translateX(-50%);
+  color: var(--onrecord-muted);
+}
 
 .resume-employer::before { content: "· "; color: var(--onrecord-muted); font-weight: 400; }
 .resume-employer { font-weight: 400; }

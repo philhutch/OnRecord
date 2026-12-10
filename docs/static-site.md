@@ -32,7 +32,7 @@ Everything comes from `RecordQueries`, so the pages say what the chat and MCP se
 
 Behaviour and look are separate (see "Behaviour separate from look" in [web-front-end.md](web-front-end.md)).
 
-- **Hide or restyle a part with CSS only.** Fields carry `data-field` attributes (`name`, `headline`, `location`, `workSetup`, `availability`, `contact`, `contactNote`, `targetRoles`, `summary`, `highlights`, `coreSkills`, `roles`), so a site can, for example, leave availability off the card: `.onrecord-overview [data-field="availability"] { display: none; }`. Colours, fonts, spacing and radius are CSS custom properties at the top of `onrecord.css`.
+- **Hide or restyle a part with CSS only.** Fields carry `data-field` attributes (`name`, `headline`, `location`, `workSetup`, `availability`, `contact`, `contactNote`, `targetRoles`, `summary`, `highlights`, `coreSkills`, `roles`), so a site can, for example, leave availability off the card: `.onrecord-overview [data-field="availability"] { display: none; }`. Separators in one-line groups (location, work setup and availability; dates and place; email and links) follow the visible fields, so hiding any of them, the first included, leaves no stray " · ". Colours, fonts, spacing and radius are CSS custom properties at the top of `onrecord.css`.
 - **Replace a template.** Pass `--templates <folder>`. A file there named `resume.html`, `onrecord.css` or `resume.js` replaces the default; any file left out keeps the default. To start from the defaults, run `--export-templates <folder>` (it never overwrites a file).
 
 The page template `resume.html` takes these placeholders. Anything else in `{{ }}` fails the build, so a typo never reaches visitors.
