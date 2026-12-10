@@ -17,7 +17,8 @@ if (string.IsNullOrWhiteSpace(configured))
 // Relative paths resolve from the project folder, the same way the chat API and MCP server resolve them.
 var root = builder.Environment.ContentRootPath;
 var knowledge = Path.GetFullPath(configured, root);
-var templates = builder.Configuration["Site:Templates"] is { Length: > 0 } t ? Path.GetFullPath(t, root) : null;
+var templatesSetting = builder.Configuration["Site:Templates"];
+var templates = string.IsNullOrWhiteSpace(templatesSetting) ? null : Path.GetFullPath(templatesSetting, root);
 var settings = builder.Configuration.GetSection("Site").Get<SiteSettings>() ?? new SiteSettings();
 
 var output = Path.Combine(Path.GetTempPath(), "onrecord-site-preview-" + Guid.NewGuid().ToString("N"));
@@ -40,19 +41,21 @@ app.Logger.LogInformation(
     "Built the site from {Knowledge} with the chat API at {ApiBase}.",
     knowledge,
     settings.ApiBase.Length > 0 ? settings.ApiBase : "the same site");
+var files = new PhysicalFileProvider(output);
 app.Lifetime.ApplicationStopped.Register(() =>
 {
+    // Release the folder before deleting it.
+    files.Dispose();
     try
     {
         Directory.Delete(output, recursive: true);
     }
-    catch (IOException)
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
     {
-        // A temp folder left behind is harmless.
+        // A temp folder left behind (for example, locked on Windows) is harmless.
     }
 });
 
-var files = new PhysicalFileProvider(output);
 app.MapDefaultEndpoints();
 app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
 app.UseStaticFiles(new StaticFileOptions

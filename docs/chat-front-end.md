@@ -6,7 +6,7 @@ The landing page and chat that the static build step (`OnRecord.SiteBuilder`, [s
 
 **With Aspire (one step):** run `OnRecord.AppHost` (F5 in Visual Studio, or `dotnet run --project src/OnRecord.AppHost`) and open **Site preview** in the dashboard. The `site-preview` resource (`OnRecord.SitePreview`, dev only) builds the site from the same `knowledge-path` at startup with the chat pointed at `chat-api`, and `chat-api` allows the preview's origin. Restart `site-preview` from the dashboard to pick up edits to the knowledge folder. The preview starts without waiting for `chat-api`, so the overview card and resume page work while the dashboard is still asking for the model settings.
 
-`OnRecord.SitePreview` also runs on its own (`dotnet run --project src/OnRecord.SitePreview`, on http://localhost:5090 with the chat at http://localhost:5081). Settings: `Knowledge:Path`, `Site:ApiBase`, `Site:ChatDays`, `Site:LogDays`, `Site:MaxQuestionLength` and `Site:Templates` (a templates folder). It is never deployed: real sites publish the build output to a static host.
+`OnRecord.SitePreview` also runs on its own (`dotnet run --project src/OnRecord.SitePreview`, on http://localhost:5090 with the chat at http://localhost:5081). Without Aspire, start the chat API with `Chat__AllowedOrigins__0=http://localhost:5090` so it accepts the preview's calls. Settings: `Knowledge:Path`, `Site:ApiBase`, `Site:ChatDays`, `Site:LogDays`, `Site:MaxQuestionLength` and `Site:Templates` (a templates folder). It is never deployed: real sites publish the build output to a static host.
 
 **Without Aspire:**
 
