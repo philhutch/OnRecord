@@ -38,6 +38,25 @@ public class ChatInstructionsTests
     }
 
     [Fact]
+    public void Keeps_project_dates_apart_from_when_the_person_left_the_employer()
+    {
+        var text = ChatInstructions.For(RecordQueriesTests.Knowledge());
+
+        Assert.Contains("A project's start and end months are when", text);
+        Assert.Contains("take those dates only from the role's start and end in list_experience", text);
+        Assert.Contains("Never give a project's end month as the month", text);
+    }
+
+    [Fact]
+    public void Allows_dash_lists_but_no_other_markdown()
+    {
+        var text = ChatInstructions.For(RecordQueriesTests.Knowledge());
+
+        Assert.Contains("For a list, start each item on its own line with \"- \".", text);
+        Assert.Contains("headings, tables, bold or links", text);
+    }
+
+    [Fact]
     public void Asks_for_as_many_follow_ups_as_the_settings_allow()
     {
         var knowledge = RecordQueriesTests.Knowledge();

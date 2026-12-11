@@ -532,18 +532,38 @@
     return base.replace(/\/+$/, "") + "/" + path;
   }
 
-  // Answer text as paragraphs, with web addresses and email addresses as links. Never parsed as HTML.
+  // Answer text as paragraphs and bulleted lists, with web addresses and email addresses as links. Lines that start
+  // with "- ", "* " or "\u2022 " become list items. Never parsed as HTML.
+  var bullet = /^\s*(?:[-*]|\u2022)\s+/;
+
   function paragraphs(text) {
-    return String(text).split(/\n{2,}/).map(function (block) {
-      var paragraph = document.createElement("p");
-      block.split("\n").forEach(function (line, index) {
-        if (index > 0) {
-          paragraph.append(document.createElement("br"));
+    var blocks = [];
+    String(text).split(/\n{2,}/).forEach(function (block) {
+      var paragraph = null;
+      var list = null;
+      block.split("\n").forEach(function (line) {
+        if (bullet.test(line)) {
+          paragraph = null;
+          if (!list) {
+            list = document.createElement("ul");
+            blocks.push(list);
+          }
+          var item = document.createElement("li");
+          linkify(item, line.replace(bullet, ""));
+          list.append(item);
+        } else if (line.trim() !== "") {
+          list = null;
+          if (paragraph) {
+            paragraph.append(document.createElement("br"));
+          } else {
+            paragraph = document.createElement("p");
+            blocks.push(paragraph);
+          }
+          linkify(paragraph, line);
         }
-        linkify(paragraph, line);
       });
-      return paragraph;
     });
+    return blocks;
   }
 
   function linkify(parent, line) {

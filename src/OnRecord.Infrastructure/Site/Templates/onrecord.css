@@ -345,6 +345,8 @@ body.onrecord-chat-page {
 
 .onrecord-message { scroll-margin-top: 16px; overflow-wrap: anywhere; }
 .onrecord-message p { margin: 0 0 8px; }
+.onrecord-message > ul:not(.onrecord-chips) { margin: 0 0 8px; padding-left: 1.25em; }
+.onrecord-message > ul:not(.onrecord-chips) li + li { margin-top: 4px; }
 .onrecord-message > p:last-of-type { margin-bottom: 0; }
 
 .onrecord-message[data-from="visitor"] {

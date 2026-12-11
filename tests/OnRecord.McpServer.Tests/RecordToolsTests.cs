@@ -47,6 +47,7 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
         Assert.Contains("check_question", instructions);
         Assert.Contains("list_skills", instructions);
         Assert.Contains("a shared keyword isn't enough", instructions);
+        Assert.Contains("Never give a project's end month as the month Jordan Sample left", instructions);
     }
 
     [Fact]
