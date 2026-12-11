@@ -23,7 +23,7 @@ The overview chip, the resume page, "New chat" and the theme toggle work without
 - **Landing:** name, one line (headline, location, availability), the ask box, four starter chips and the notice. Header links: Full resume, the profile links from `profile.yaml`, and Contact (a `mailto:` link until the contact form, #17).
 - **Overview chip:** shows the overview card that is already in the page, built from the knowledge folder, with the other starter chips under it. No chat call, so it is instant, free and doesn't count against the rate limit.
 - **Job-posting chip:** handled in the page. Until job match (#33) exists, it focuses the ask box with the placeholder from its `data-placeholder`.
-- **Thread:** visitor bubbles right, answers left with their tap-to-ask suggestions. A `SmallTalk` answer gets the starter chips under it. Web and email addresses in answers become links; answers are never read as HTML.
+- **Thread:** visitor bubbles right, answers left with their tap-to-ask suggestions. A `SmallTalk` answer gets the starter chips under it. Answers show a small, safe set of Markdown: `#` to `######` headings (as `h3`, or `h4` from `###` down, marked `data-answer-heading`), `- ` and `1. ` lists (marked `data-answer-list`), `**bold**`, `*italic*`, `` `code` ``, `[text](https://...)` links, and web and email addresses as links. Links only go to `http`, `https` or `mailto` addresses, anything else (such as a table) shows as written, and answers are never read as HTML. "Copy chat" copies answers without the Markdown marks.
 - **Waiting:** "Checking [name]'s record…" in the status line, and the send button is disabled, so a question can't be sent twice.
 - **Errors:** for 400, 429, 503 or no connection, the question is taken back out of the thread and put back in the box, and the status line says what happened and that the overview and resume still work.
 - **Saved chat:** the messages and conversation id stay in the browser (`localStorage`) for the set number of days after the last answer, then are dropped. With 0 days they are kept in `sessionStorage`, until the tab closes. "New chat" (in the header) and "Copy chat" (under the ask box) appear once a chat has started. "New chat" also drops an answer still on its way. "Copy chat" copies what the visitor sees: parts of the overview card that a site hides with CSS (`display: none`), such as availability, are left out.
@@ -65,7 +65,7 @@ If the puzzle can't be solved (the browser's hashing fails, or it takes more tha
 Behaviour, markup and look are separate (see "Behaviour separate from look" in [web-front-end.md](web-front-end.md)).
 
 - **Copy** (starter chips, placeholder, notice) lives in `index.html`. Export the defaults with `--export-templates <folder>`, edit them, and build with `--templates <folder>`. The placeholders are listed in [static-site.md](static-site.md).
-- **Look** lives in `onrecord.css`: override the custom properties at the top, or replace the file.
+- **Look** lives in `onrecord.css`: override the custom properties at the top, or replace the file. Answer headings also read `--onrecord-answer-heading-size` and `--onrecord-answer-subheading-size`, and code reads `--onrecord-mono`, when a site sets them.
 - **Layout:** rearrange the markup freely; the script finds elements only by these `data-` attributes.
 
 | Attribute | On | What the script does with it |
