@@ -123,7 +123,7 @@ Before a request reaches the usage guard or the model, the chat endpoints apply 
 | `Chat:RateLimits:AllClientsPerMinute` | 300 | Requests from everyone together per minute. |
 | `Chat:RateLimits:MaxConcurrent` | 32 | Requests handled at the same time. |
 
-0 turns a limit off. A request over a limit gets `429` with a `Retry-After` header (seconds until the minute window reopens, or 1 for the concurrency limit) and the usual JSON body (`outcome: LimitReached`), so the reference front end shows it like any other limit. These limits are counted in each process's memory, not across the deployment: with several instances, each instance allows this much, so divide the numbers by the instance count if you scale out.
+0 turns a limit off. A request over a limit gets `429` with a `Retry-After` header (seconds until the minute window reopens, or 1 for the concurrency limit) and the usual JSON body (`outcome: LimitReached`), so the reference front end shows it like any other limit. The concurrency limit is checked first, so a request turned away because the server is busy doesn't use up the visitor's per-minute allowance. These limits are counted in each process's memory, not across the deployment: with several instances, each instance allows this much, so divide the numbers by the instance count if you scale out.
 
 ## CORS
 
