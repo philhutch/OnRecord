@@ -509,4 +509,16 @@ public class AnswerVisitorQuestionTests
         var results = model.Requests[1].Messages[^1].Content.Cast<ToolResultContent>().ToList();
         Assert.Equal(["a", "b"], results.Select(r => r.CallId));
     }
+
+    [Fact]
+    public async Task Settles_the_full_reservation_when_the_model_omits_usage()
+    {
+        var model = new ScriptedModel(
+            new ChatModelReply([new TextContent("Not on record.")], ChatStopReason.Finished, ChatUsage.None, UsageReported: false));
+
+        await Chat(model).AskAsync(Ask("Has Jordan used COBOL?"));
+
+        Assert.Equal(1, _guard.SettleCalls);
+        Assert.Equal(_guard.Reservations[0], _guard.Recorded.Total);
+    }
 }

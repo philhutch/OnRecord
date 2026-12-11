@@ -224,7 +224,7 @@ public sealed class ChatEndpointTests : IDisposable
                 // Swap only the innermost IChatClient factory so Program.cs's real UseOpenTelemetry
                 // middleware (including EnableSensitiveData = false) is exercised end-to-end.
                 services.AddKeyedSingleton<Func<IServiceProvider, IChatClient>>(
-                    "chat-client-inner",
+                    Program.InnerChatClientKey,
                     (_, _) => _ => stubClient);
             });
 

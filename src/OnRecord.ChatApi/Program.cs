@@ -80,7 +80,7 @@ switch (modelProvider)
         // The innermost client comes from a keyed factory so integration tests can swap only the transport
         // while still exercising the host's UseOpenTelemetry middleware and EnableSensitiveData = false.
         // UseFunctionInvocation is intentionally omitted so AnswerVisitorQuestion controls reservations and EvidenceCheck.
-        builder.Services.AddKeyedSingleton<Func<IServiceProvider, IChatClient>>("chat-client-inner", (_, _) => services =>
+        builder.Services.AddKeyedSingleton<Func<IServiceProvider, IChatClient>>(Program.InnerChatClientKey, (_, _) => services =>
         {
             if (string.IsNullOrWhiteSpace(modelOptions.Model))
             {
@@ -93,7 +93,7 @@ switch (modelProvider)
         });
 
         builder.Services.AddChatClient(services =>
-            services.GetRequiredKeyedService<Func<IServiceProvider, IChatClient>>("chat-client-inner")(services))
+            services.GetRequiredKeyedService<Func<IServiceProvider, IChatClient>>(Program.InnerChatClientKey)(services))
         .UseOpenTelemetry(configure: otel => otel.EnableSensitiveData = false);
 
         builder.Services.AddSingleton<IChatModel>(services =>
@@ -110,20 +110,10 @@ switch (modelProvider)
                     MaxOutputTokens = modelOptions.MaxOutputTokens,
                     // Preserve Claude prompt caching and optional effort via RawRepresentationFactory
                     // (without setting ChatOptions.Reasoning, which would also enable adaptive thinking).
-                    RawRepresentationFactory = _ =>
-                    {
-                        var parameters = new MessageCreateParams
-                        {
-                            Model = modelOptions.Model,
-                            MaxTokens = modelOptions.MaxOutputTokens,
-                            Messages = [],
-                            CacheControl = new CacheControlEphemeral(),
-                        };
-
-                        return effort is { } level
-                            ? parameters with { OutputConfig = new OutputConfig { Effort = level } }
-                            : parameters;
-                    },
+                    RawRepresentationFactory = _ => AnthropicChatModel.CreateRawParams(
+                        modelOptions.Model,
+                        modelOptions.MaxOutputTokens,
+                        effort),
                 });
         });
         break;
@@ -231,4 +221,7 @@ app.MapPost("/chat", ChatEndpoint.HandleAsync)
 app.Run();
 
 /// <summary>Visible to the tests' WebApplicationFactory.</summary>
-public partial class Program;
+public partial class Program
+{
+    public const string InnerChatClientKey = "chat-client-inner";
+}

@@ -98,12 +98,29 @@ public sealed class ChatClientChatModel : IChatModel
 
         var hasToolCalls = content.OfType<ToolCallContent>().Any();
         var stop = MapStopReason(response.FinishReason, hasToolCalls);
-        var usageReported = response.Usage is not null;
-        var usage = response.Usage is { } details
-            ? new ChatUsage(Math.Max(0, details.InputTokenCount ?? 0), Math.Max(0, details.OutputTokenCount ?? 0))
-            : ChatUsage.None;
+        var (usage, usageReported) = MapUsage(response.Usage);
 
         return new ChatModelReply(content, stop, usage, usageReported);
+    }
+
+    private static (ChatUsage Usage, bool Reported) MapUsage(UsageDetails? details)
+    {
+        if (details is null)
+        {
+            return (ChatUsage.None, false);
+        }
+
+        if (details.InputTokenCount is not null || details.OutputTokenCount is not null)
+        {
+            return (new ChatUsage(Math.Max(0, details.InputTokenCount ?? 0), Math.Max(0, details.OutputTokenCount ?? 0)), true);
+        }
+
+        if (details.TotalTokenCount is > 0)
+        {
+            return (new ChatUsage(details.TotalTokenCount.Value, 0), true);
+        }
+
+        return (ChatUsage.None, false);
     }
 
     private static void AppendMessages(List<MeaiChatMessage> destination, ChatMessage message)

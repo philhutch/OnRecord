@@ -345,6 +345,32 @@ public sealed class ChatClientChatModelTests
     }
 
     [Fact]
+    public async Task Handles_total_only_and_empty_usage_details()
+    {
+        var stub = new StubChatClient();
+        stub.Enqueue(new ChatResponse(new MeaiChatMessage(MeaiChatRole.Assistant, [new MeaiTextContent("One.")]))
+        {
+            FinishReason = ChatFinishReason.Stop,
+            Usage = new UsageDetails { TotalTokenCount = 250 },
+        });
+        stub.Enqueue(new ChatResponse(new MeaiChatMessage(MeaiChatRole.Assistant, [new MeaiTextContent("Two.")]))
+        {
+            FinishReason = ChatFinishReason.Stop,
+            Usage = new UsageDetails(),
+        });
+
+        var model = new ChatClientChatModel(stub, new ChatClientChatModelOptions { MaxOutputTokens = 512 });
+
+        var totalOnly = await model.CompleteAsync(Request(messages: [ChatMessage.User("1")]));
+        Assert.True(totalOnly.UsageReported);
+        Assert.Equal(new ChatUsage(250, 0), totalOnly.Usage);
+
+        var empty = await model.CompleteAsync(Request(messages: [ChatMessage.User("2")]));
+        Assert.False(empty.UsageReported);
+        Assert.Equal(ChatUsage.None, empty.Usage);
+    }
+
+    [Fact]
     public async Task Forwards_raw_representation_factory_and_tool_errors_through_anthropic_chat_client()
     {
         const string replyJson = """
@@ -365,14 +391,7 @@ public sealed class ChatClientChatModelTests
         {
             Model = "claude-opus-5-5",
             MaxOutputTokens = 512,
-            RawRepresentationFactory = _ => new MessageCreateParams
-            {
-                Model = "claude-opus-5-5",
-                MaxTokens = 512,
-                Messages = [],
-                CacheControl = new CacheControlEphemeral(),
-                OutputConfig = new OutputConfig { Effort = Effort.Low },
-            },
+            RawRepresentationFactory = _ => AnthropicChatModel.CreateRawParams("claude-opus-5-5", 512, Effort.Low),
         });
 
         var reply = await model.CompleteAsync(Request(messages:
