@@ -202,7 +202,7 @@ public sealed class ChatEndpointTests : IDisposable
         using var server = new ExampleServer(replaceModel: false, settings: new()
         {
             ["Chat:Model:Provider"] = "gemini",
-            ["Chat:Model:Model"] = "gemini-2.5-flash",
+            ["Chat:Model:Model"] = "gemini-3.8-flash",
             ["Chat:Model:Effort"] = "low",
             ["Chat:Model:ApiKey"] = "unused",
         });

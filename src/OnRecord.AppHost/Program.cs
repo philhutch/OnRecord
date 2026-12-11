@@ -13,7 +13,7 @@ var isGemini = string.Equals(chatProvider?.Trim(), "gemini", StringComparison.Or
 
 var chatModel = isGemini
     ? builder.AddParameter("gemini-model")
-        .WithDescription("Gemini model id for OnRecord.ChatApi (for example, gemini-2.5-flash).")
+        .WithDescription("Gemini model id for OnRecord.ChatApi (for example, gemini-3.8-flash).")
     : builder.AddParameter("chat-model")
         .WithDescription("Claude model id for OnRecord.ChatApi (for example, claude-opus-5-5).");
 var chatApiKey = isGemini

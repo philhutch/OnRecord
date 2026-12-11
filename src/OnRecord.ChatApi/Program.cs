@@ -123,7 +123,7 @@ switch (modelProvider)
         {
             if (string.IsNullOrWhiteSpace(modelOptions.Model))
             {
-                throw new InvalidOperationException("Set Chat:Model:Model (or Chat__Model__Model) to a Gemini model id, such as gemini-2.5-flash.");
+                throw new InvalidOperationException("Set Chat:Model:Model (or Chat__Model__Model) to a Gemini model id, such as gemini-3.8-flash.");
             }
 
             // The key comes from Chat:Model:ApiKey when set; otherwise Google.GenAI reads GEMINI_API_KEY / GOOGLE_API_KEY.
