@@ -16,7 +16,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Start the Table Storage emulator
+        # Azurite, so the optional Azure Table Storage adapter is tested for real.
+        run: docker run -d -p 10002:10002 mcr.microsoft.com/azure-storage/azurite azurite-table --tableHost 0.0.0.0 --skipApiVersionCheck
       - name: Build and test
+        env:
+          ONRECORD_TEST_TABLES: UseDevelopmentStorage=true
         run: dotnet test OnRecord.slnx --configuration Release
       - name: Privacy check
         env:

@@ -1,0 +1,129 @@
+using OnRecord.Application.Chat;
+using OnRecord.Application.Ports;
+using OnRecord.Infrastructure.Chat;
+using OnRecord.Infrastructure.Chat.Storage;
+
+namespace OnRecord.Infrastructure.Tests.Chat;
+
+/// <summary>The same rules as <see cref="InMemoryUsageGuardTests"/>, plus what only a durable, shared store must do.</summary>
+public class DurableUsageGuardTests
+{
+    private readonly ManualTime _time = new(new DateTimeOffset(2026, 3, 10, 22, 0, 0, TimeSpan.Zero));
+
+    private static UsageRequest From(string client) => new(client, ConversationId.New());
+
+    [Theory]
+    [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
+    public async Task Limits_questions_per_client_per_hour_across_restarts(string kind)
+    {
+        var place = DurableStores.NewLocation(kind);
+        var limits = new UsageLimits { QuestionsPerClientPerHour = 2 };
+        var guard = place.Guard(limits, _time);
+
+        Assert.True((await guard.CheckAsync(From("a"))).Allowed);
+        Assert.True((await guard.CheckAsync(From("a"))).Allowed);
+
+        var restarted = place.Guard(limits, _time);
+        Assert.False((await restarted.CheckAsync(From("a"))).Allowed);
+        Assert.True((await restarted.CheckAsync(From("b"))).Allowed);
+
+        _time.Now = _time.Now.AddMinutes(61);
+        Assert.True((await restarted.CheckAsync(From("a"))).Allowed);
+    }
+
+    [Theory]
+    [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
+    public async Task Reservations_hold_the_budget_and_settle_to_real_usage_across_restarts(string kind)
+    {
+        var place = DurableStores.NewLocation(kind);
+        var limits = new UsageLimits { DailyTokenBudget = 1000 };
+        var guard = place.Guard(limits, _time);
+
+        var held = await guard.ReserveAsync(From("a"), 600);
+        Assert.NotNull(held);
+        Assert.Null(await guard.ReserveAsync(From("b"), 500));
+
+        var restarted = place.Guard(limits, _time);
+        Assert.Null(await restarted.ReserveAsync(From("b"), 500)); // the open reservation survived
+        await restarted.SettleAsync(held, new ChatUsage(150, 50));
+        Assert.NotNull(await restarted.ReserveAsync(From("b"), 800)); // 200 used, 800 free
+        Assert.Null(await restarted.ReserveAsync(From("b"), 1));
+        Assert.False((await restarted.CheckAsync(From("c"))).Allowed); // a spent budget also stops new questions
+    }
+
+    [Theory]
+    [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
+    public async Task A_call_in_flight_over_midnight_counts_against_its_own_day(string kind)
+    {
+        var guard = DurableStores.NewLocation(kind).Guard(new UsageLimits { DailyTokenBudget = 1000 }, _time);
+        _time.Now = new DateTimeOffset(2026, 3, 10, 23, 57, 0, TimeSpan.Zero);
+        var late = await guard.ReserveAsync(From("a"), 900);
+
+        _time.Now = _time.Now.AddMinutes(5); // past midnight, within the reservation timeout
+        Assert.Null(await guard.ReserveAsync(From("b"), 1000)); // its 900 still held
+        var early = await guard.ReserveAsync(From("b"), 100);
+        Assert.NotNull(early);
+
+        await guard.SettleAsync(late!, new ChatUsage(850, 50)); // charged to yesterday, not today
+        await guard.SettleAsync(early, new ChatUsage(80, 20));
+
+        Assert.NotNull(await guard.ReserveAsync(From("c"), 900));
+        Assert.Null(await guard.ReserveAsync(From("c"), 1));
+
+        _time.Now = _time.Now.AddMinutes(-5); // a clock step back never reopens the previous day
+        Assert.Null(await guard.ReserveAsync(From("c"), 1));
+    }
+
+    [Theory]
+    [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
+    public async Task A_reservation_nobody_settles_expires(string kind)
+    {
+        var limits = new UsageLimits { DailyTokenBudget = 1000, ReservationTimeoutMinutes = 10 };
+        var guard = DurableStores.NewLocation(kind).Guard(limits, _time);
+        Assert.NotNull(await guard.ReserveAsync(From("a"), 1000)); // the server stops before settling
+
+        _time.Now = _time.Now.AddMinutes(9);
+        Assert.Null(await guard.ReserveAsync(From("b"), 1));
+
+        _time.Now = _time.Now.AddMinutes(2);
+        Assert.NotNull(await guard.ReserveAsync(From("b"), 1000));
+    }
+
+    [Theory]
+    [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
+    public async Task Concurrent_reservations_from_several_instances_never_overspend(string kind)
+    {
+        var place = DurableStores.NewLocation(kind);
+        var limits = new UsageLimits { DailyTokenBudget = 1000 };
+        var instances = Enumerable.Range(0, 4).Select(_ => place.Guard(limits, _time)).ToList();
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 20)
+            .Select(i => Task.Run(() => instances[i % instances.Count].ReserveAsync(From($"c{i}"), 100))));
+
+        Assert.Equal(10, results.Count(r => r is not null));
+    }
+
+    [Theory]
+    [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
+    public async Task Cleanup_deletes_only_clients_idle_for_an_hour(string kind)
+    {
+        var place = DurableStores.NewLocation(kind);
+        var limits = new UsageLimits { QuestionsPerClientPerHour = 1 };
+        var guard = place.Guard(limits, _time);
+        await guard.CheckAsync(From("idle"));
+        _time.Now = _time.Now.AddMinutes(30);
+        await guard.CheckAsync(From("active"));
+
+        _time.Now = _time.Now.AddMinutes(31);
+        Assert.Equal(1, await ((IStoreMaintenance)guard).PurgeExpiredAsync());
+        Assert.False((await guard.CheckAsync(From("active"))).Allowed); // still limited
+        Assert.True((await guard.CheckAsync(From("idle"))).Allowed);
+    }
+
+    [Fact]
+    public void Rejects_a_reservation_timeout_below_a_minute()
+    {
+        var place = DurableStores.NewLocation("sqlite");
+        Assert.Throws<ArgumentOutOfRangeException>(() => place.Guard(new UsageLimits { ReservationTimeoutMinutes = 0 }, _time));
+    }
+}

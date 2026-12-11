@@ -1,0 +1,178 @@
+using Azure;
+using Azure.Data.Tables;
+using OnRecord.Application.Chat;
+using OnRecord.Application.Ports;
+using OnRecord.Infrastructure.Chat;
+using OnRecord.Infrastructure.Chat.Storage;
+
+namespace OnRecord.Infrastructure.AzureTables;
+
+/// <summary>
+/// Per-client hourly limits and the daily token budget in Azure Table Storage, shared by every instance of the host.
+/// The budget is one entity holding a <see cref="BudgetLedger"/>; each change is written with the ETag it was read
+/// with (<c>If-Match</c>), and a write that lost a race reads again and retries, so instances can't overspend it.
+/// Each client's recent questions are one entity in the <c>client</c> partition, updated the same way.
+/// </summary>
+public sealed class TableUsageGuard : IUsageGuard, IStoreMaintenance
+{
+    private const string BudgetPartition = "budget";
+    private const string BudgetRow = "ledger";
+    private const string ClientPartition = "client";
+
+    private readonly AzureTablesStore _store;
+    private readonly UsageLimits _limits;
+    private readonly TimeProvider _time;
+
+    public TableUsageGuard(AzureTablesStore store, UsageLimits limits, TimeProvider? time = null)
+    {
+        _store = store ?? throw new ArgumentNullException(nameof(store));
+        _limits = limits ?? throw new ArgumentNullException(nameof(limits));
+        limits.Validate();
+        _time = time ?? TimeProvider.System;
+    }
+
+    public async Task<UsageDecision> CheckAsync(UsageRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await _store.EnsureCreatedAsync(cancellationToken).ConfigureAwait(false);
+
+        if (_limits.DailyTokenBudget > 0)
+        {
+            var (ledger, _) = await ReadAsync(BudgetPartition, BudgetRow, cancellationToken).ConfigureAwait(false);
+            var budget = BudgetLedger.Parse(ledger);
+            budget.Roll(_time.GetUtcNow());
+            if (budget.IsSpent(_limits.DailyTokenBudget))
+            {
+                return UsageDecision.Deny("The daily budget is used up.");
+            }
+        }
+
+        var admitted = false;
+        await UpdateAsync(
+            ClientPartition,
+            request.ClientKey,
+            (json, entity) =>
+            {
+                var window = QuestionWindow.Parse(json);
+                admitted = window.TryAdmit(_time.GetUtcNow(), _limits.QuestionsPerClientPerHour);
+                entity["EmptyAfter"] = window.EmptyAfter;
+                return admitted ? window.ToJson() : null;
+            },
+            cancellationToken).ConfigureAwait(false);
+        return admitted ? UsageDecision.Allow : UsageDecision.Deny("Too many questions this hour.");
+    }
+
+    public async Task<UsageReservation?> ReserveAsync(UsageRequest request, long tokens, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentOutOfRangeException.ThrowIfNegative(tokens);
+        await _store.EnsureCreatedAsync(cancellationToken).ConfigureAwait(false);
+        var id = Guid.NewGuid().ToString("N");
+        UsageReservation? reservation = null;
+        await UpdateAsync(
+            BudgetPartition,
+            BudgetRow,
+            (json, _) =>
+            {
+                reservation = null;
+                var now = _time.GetUtcNow();
+                var ledger = BudgetLedger.Parse(json);
+                ledger.Roll(now);
+                if (!ledger.TryReserve(id, tokens, _limits.DailyTokenBudget, now.AddMinutes(_limits.ReservationTimeoutMinutes)))
+                {
+                    return null;
+                }
+
+                reservation = new UsageReservation(request, tokens, ledger.Day) { Id = id };
+                return ledger.ToJson();
+            },
+            cancellationToken).ConfigureAwait(false);
+        return reservation;
+    }
+
+    public async Task SettleAsync(UsageReservation reservation, ChatUsage actual, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(reservation);
+        ArgumentNullException.ThrowIfNull(actual);
+        await _store.EnsureCreatedAsync(cancellationToken).ConfigureAwait(false);
+        await UpdateAsync(
+            BudgetPartition,
+            BudgetRow,
+            (json, _) =>
+            {
+                var ledger = BudgetLedger.Parse(json);
+                ledger.Roll(_time.GetUtcNow());
+                ledger.Settle(reservation.Id, reservation.Day, actual);
+                return ledger.ToJson();
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Deletes the entities of clients who haven't asked within the last hour.</summary>
+    public async Task<int> PurgeExpiredAsync(CancellationToken cancellationToken = default)
+    {
+        await _store.EnsureCreatedAsync(cancellationToken).ConfigureAwait(false);
+        var now = _time.GetUtcNow();
+        var filter = TableClient.CreateQueryFilter($"PartitionKey eq {ClientPartition} and EmptyAfter le {now}");
+        var deleted = 0;
+        await foreach (var entity in _store.Usage.QueryAsync<TableEntity>(filter, select: ["PartitionKey", "RowKey"], cancellationToken: cancellationToken).ConfigureAwait(false))
+        {
+            try
+            {
+                // Only if nobody asked since it was read.
+                await _store.Usage.DeleteEntityAsync(entity.PartitionKey, entity.RowKey, entity.ETag, cancellationToken).ConfigureAwait(false);
+                deleted++;
+            }
+            catch (RequestFailedException ex) when (ex.Status is 404 or 412)
+            {
+            }
+        }
+
+        return deleted;
+    }
+
+    private async Task<(string? Json, TableEntity? Entity)> ReadAsync(string partition, string row, CancellationToken cancellationToken)
+    {
+        var found = await _store.Usage.GetEntityIfExistsAsync<TableEntity>(partition, row, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return found.HasValue ? (found.Value!.GetString("State"), found.Value) : (null, null);
+    }
+
+    /// <summary>
+    /// Reads one entity, lets <paramref name="change"/> compute its new state (null: leave it as it is) and writes it
+    /// back only if nobody else wrote in between; otherwise starts over.
+    /// </summary>
+    private async Task UpdateAsync(string partition, string row, Func<string?, TableEntity, string?> change, CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < AzureTablesStore.MaxAttempts; attempt++)
+        {
+            var (json, existing) = await ReadAsync(partition, row, cancellationToken).ConfigureAwait(false);
+            var entity = existing ?? new TableEntity(partition, row);
+            var updated = change(json, entity);
+            if (updated is null)
+            {
+                return;
+            }
+
+            entity["State"] = updated;
+            try
+            {
+                if (existing is null)
+                {
+                    await _store.Usage.AddEntityAsync(entity, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    await _store.Usage.UpdateEntityAsync(entity, existing.ETag, TableUpdateMode.Replace, cancellationToken).ConfigureAwait(false);
+                }
+
+                return;
+            }
+            catch (RequestFailedException ex) when (AzureTablesStore.IsLostRace(ex))
+            {
+                await AzureTablesStore.BackOffAsync(attempt, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        throw new InvalidOperationException("The usage limits are too busy to update right now.");
+    }
+}

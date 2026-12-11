@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Optional adapter: usage limits and the conversation log in Azure Table Storage, for hosts that run several
+       instances or scale to zero. Nothing else in OnRecord depends on Azure. -->
+  <ItemGroup>
+    <ProjectReference Include="..\OnRecord.Infrastructure\OnRecord.Infrastructure.csproj" />
+    <PackageReference Include="Azure.Data.Tables" />
+    <PackageReference Include="Azure.Identity" />
+  </ItemGroup>
+</Project>

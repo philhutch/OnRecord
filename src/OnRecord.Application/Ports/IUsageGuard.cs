@@ -15,8 +15,14 @@ public sealed record UsageDecision(bool Allowed, string? Reason)
     public static UsageDecision Deny(string reason) => new(false, reason);
 }
 
-/// <summary>Tokens held against the shared budget for one model call, until the call's real usage is known.</summary>
-public sealed record UsageReservation(UsageRequest Request, long Tokens, DateOnly Day);
+/// <summary>
+/// Tokens held against the shared budget for one model call, until the call's real usage is known. <see cref="Id"/>
+/// lets a shared store find the reservation again when it is settled.
+/// </summary>
+public sealed record UsageReservation(UsageRequest Request, long Tokens, DateOnly Day)
+{
+    public string Id { get; init; } = Guid.NewGuid().ToString("N");
+}
 
 /// <summary>
 /// Keeps spending and abuse in check. Each question is admitted once (per-client limits), and every model call

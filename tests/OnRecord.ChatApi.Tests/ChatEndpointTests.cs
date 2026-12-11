@@ -127,6 +127,64 @@ public sealed class ChatEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task Limits_survive_a_restart_with_the_default_sqlite_store_and_a_client_key_secret()
+    {
+        var settings = new Dictionary<string, string>
+        {
+            ["Chat:Store:Sqlite:Path"] = Path.Combine(Path.GetTempPath(), "onrecord-tests", Guid.NewGuid().ToString("N") + ".db"),
+            ["Chat:ClientKeySecret"] = new string('k', ClientKeys.MinSecretLength),
+        };
+
+        using (var first = new ExampleServer(settings: settings))
+        {
+            first.Model.Enqueue(Say("Hello."));
+            first.Model.Enqueue(Say("Hello."));
+            var http = first.CreateClient();
+            Assert.IsType<OnRecord.Infrastructure.Chat.Sqlite.SqliteUsageGuard>(first.Services.GetRequiredService<IUsageGuard>());
+            Assert.Equal(HttpStatusCode.OK, (await http.PostAsJsonAsync("/chat", new { message = "One" })).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await http.PostAsJsonAsync("/chat", new { message = "Two" })).StatusCode);
+        }
+
+        using var restarted = new ExampleServer(settings: settings);
+        restarted.Model.Enqueue(Say("Hello."));
+        var third = await restarted.CreateClient().PostAsJsonAsync("/chat", new { message = "Three" });
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
+    }
+
+    [Fact]
+    public async Task Cleanup_runs_every_store_once()
+    {
+        using var server = new ExampleServer();
+        server.CreateClient();
+
+        Assert.Equal(0, await ChatStores.PurgeExpiredAsync(server.Services));
+        Assert.Equal(2, server.Services.GetServices<OnRecord.Infrastructure.Chat.Storage.IStoreMaintenance>().Count());
+    }
+
+    [Fact]
+    public void The_memory_store_keeps_nothing_on_disk()
+    {
+        using var server = new ExampleServer(settings: new() { ["Chat:Store:Provider"] = "memory" });
+        server.CreateClient();
+
+        Assert.IsType<OnRecord.Infrastructure.Chat.InMemoryUsageGuard>(server.Services.GetRequiredService<IUsageGuard>());
+        Assert.Empty(server.Services.GetServices<OnRecord.Infrastructure.Chat.Storage.IStoreMaintenance>());
+        Assert.False(File.Exists(server.SqlitePath));
+    }
+
+    [Theory]
+    [InlineData("Chat:Store:Provider", "bogus")]
+    [InlineData("Chat:ClientKeySecret", "too-short")]
+    [InlineData("Chat:Limits:ReservationTimeoutMinutes", "0")]
+    public void Refuses_to_start_with_a_bad_store_setting(string key, string value)
+    {
+        using var server = new ExampleServer(settings: new() { [key] = value });
+
+        Assert.ThrowsAny<Exception>(() => server.CreateClient());
+    }
+
+    [Fact]
     public void Refuses_to_start_without_a_model_id()
     {
         using var server = new ExampleServer(replaceModel: false);
@@ -490,11 +548,16 @@ public sealed class ChatEndpointTests : IDisposable
 
         public ScriptedModel Model { get; } = new();
 
+        /// <summary>A fresh database per server, unless the settings name one.</summary>
+        public string SqlitePath { get; } = settings?.GetValueOrDefault("Chat:Store:Sqlite:Path")
+            ?? Path.Combine(Path.GetTempPath(), "onrecord-tests", Guid.NewGuid().ToString("N") + ".db");
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment(environment);
             builder.UseSetting("Knowledge:Path", Example);
             builder.UseSetting("Chat:Limits:QuestionsPerClientPerHour", "2");
+            builder.UseSetting("Chat:Store:Sqlite:Path", SqlitePath);
             foreach (var (key, value) in settings ?? [])
             {
                 builder.UseSetting(key, value);
