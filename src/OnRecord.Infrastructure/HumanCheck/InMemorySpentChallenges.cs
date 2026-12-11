@@ -20,6 +20,7 @@ public sealed class InMemorySpentChallenges(TimeProvider? time = null) : ISpentC
     private void Prune()
     {
         var now = _time.GetUtcNow();
+        var forgetBefore = now - HumanCheckOptions.KeepSpentAfterExpiry;
         var last = Interlocked.Read(ref _lastPrunedTicks);
         if (now.UtcTicks - last < TimeSpan.TicksPerMinute || Interlocked.CompareExchange(ref _lastPrunedTicks, now.UtcTicks, last) != last)
         {
@@ -28,7 +29,7 @@ public sealed class InMemorySpentChallenges(TimeProvider? time = null) : ISpentC
 
         foreach (var (key, expiresAt) in _spent)
         {
-            if (expiresAt <= now)
+            if (expiresAt <= forgetBefore)
             {
                 _spent.TryRemove(key, out _);
             }

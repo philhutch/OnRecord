@@ -131,9 +131,9 @@ Before a request reaches the usage guard or the model, the chat endpoints apply 
 
 Every model call costs the site owner money, so the chat API can ask for a human check before it answers. The default is self-hosted proof of work in the ALTCHA format: no third-party script, no cookie, no personal data.
 
-1. `GET /chat/challenge` returns a puzzle: `algorithm` (`SHA-256`), `challenge`, `salt` (with an `expires` time), `signature` and `maxnumber`.
+1. `GET /chat/challenge` returns a puzzle: `algorithm` (`SHA-256`), `challenge`, `salt`, `signature` and `maxnumber`. The salt is always 24 hex digits, `?expires=` with a Unix time, and a closing `&`; the closing `&` keeps the salt and the number apart in the hash, so digits can't be moved from one to the other.
 2. The browser finds `n` (0 to `maxnumber`) where SHA-256(`salt` + `n`) in hex equals `challenge`, and sends `{ "solution": "<Base64 JSON>" }` to `POST /chat/session`. The solution is Base64 of `{ algorithm, challenge, number, salt, signature }`, as ALTCHA solvers produce it.
-3. The API checks the signature, the hash and the expiry, marks the puzzle as used (each one works once, recorded in the chosen store until it expires) and returns a signed session token with its expiry.
+3. The API checks the salt's shape, the number's range, the signature, the hash and the expiry, marks the puzzle as used (each one works once; the record is kept in the chosen store until 10 minutes after the puzzle expires), checks the expiry again, and returns a signed session token with its expiry. A malformed solution gets `400`.
 4. `POST /chat` needs that token in the `X-OnRecord-Session` header. Without a valid one it answers `401` with `WWW-Authenticate: OnRecord-HumanCheck`.
 
 The reference front end does all of this by itself (see [chat-front-end.md](chat-front-end.md#human-check)).

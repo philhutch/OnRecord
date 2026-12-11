@@ -368,6 +368,11 @@ public sealed class ChatEndpointTests : IDisposable
         ask.Headers.Add(ChatHeaders.SessionToken, token);
         Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(ask)).StatusCode);
 
+        // A solution whose number isn't a number is a bad request, not a server error.
+        var garbled = Convert.ToBase64String(Encoding.UTF8.GetBytes(
+            Encoding.UTF8.GetString(Convert.FromBase64String(solution)).Replace("\"number\":", "\"number\":\"x\",\"was\":", StringComparison.Ordinal)));
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.PostAsJsonAsync("/chat/session", new { solution = garbled })).StatusCode);
+
         // One puzzle, one session: the same solution can't mint a second token.
         Assert.Equal(HttpStatusCode.BadRequest, (await http.PostAsJsonAsync("/chat/session", new { solution })).StatusCode);
 

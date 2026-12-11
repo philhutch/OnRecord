@@ -1,5 +1,6 @@
 using OnRecord.Application.Ports;
 using OnRecord.Infrastructure.Chat.Storage;
+using OnRecord.Infrastructure.HumanCheck;
 
 namespace OnRecord.Infrastructure.Chat.Sqlite;
 
@@ -25,7 +26,7 @@ public sealed class SqliteSpentChallenges(SqliteChatStore store, TimeProvider? t
         await using var connection = await _store.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var delete = connection.CreateCommand();
         delete.CommandText = "DELETE FROM spent_challenges WHERE expires_at <= $now";
-        delete.Parameters.AddWithValue("$now", _time.GetUtcNow().UtcTicks);
+        delete.Parameters.AddWithValue("$now", (_time.GetUtcNow() - HumanCheckOptions.KeepSpentAfterExpiry).UtcTicks);
         return await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 }
