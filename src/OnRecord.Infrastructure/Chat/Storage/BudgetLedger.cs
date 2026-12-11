@@ -13,6 +13,12 @@ namespace OnRecord.Infrastructure.Chat.Storage;
 /// never settles it. An expired reservation is charged in full to its day, since the provider may well have billed
 /// the call; if the call does settle later, the charge is corrected to its real usage. So an abandoned call can never
 /// make the budget undercount.
+/// <para>
+/// Every change is keyed by reservation id and safe to apply twice, because a store may apply it again: a Table
+/// Storage write that succeeded but whose reply was lost comes back as a conflict, and the change is re-read and
+/// re-applied. Reserving an id that is already held holds nothing more; settling an id that is no longer open or
+/// expired (it was settled already) changes nothing.
+/// </para>
 /// </summary>
 public sealed class BudgetLedger
 {
@@ -69,42 +75,63 @@ public sealed class BudgetLedger
     /// <summary>True when a positive <paramref name="budget"/> has nothing left. Call <see cref="Roll"/> first.</summary>
     public bool IsSpent(long budget) => budget > 0 && Committed >= budget;
 
-    /// <summary>Holds <paramref name="tokens"/> until <paramref name="expiresAt"/>, or returns false when the budget can't cover them.</summary>
-    public bool TryReserve(string id, long tokens, long budget, DateTimeOffset expiresAt)
+    /// <summary>
+    /// Holds <paramref name="tokens"/> under <paramref name="id"/> until <paramref name="expiresAt"/> and returns the
+    /// reservation, or returns null when the budget can't cover them. If <paramref name="id"/> is already held (or
+    /// expired today and was charged), returns that reservation and holds nothing more.
+    /// </summary>
+    public OpenReservation? TryReserve(string id, long tokens, long budget, DateTimeOffset expiresAt)
     {
         ArgumentException.ThrowIfNullOrEmpty(id);
         ArgumentOutOfRangeException.ThrowIfNegative(tokens);
+        if ((Open.Find(r => r.Id == id) ?? Expired.Find(r => r.Id == id)) is { } held)
+        {
+            return held;
+        }
+
         if (budget > 0 && Committed + tokens > budget)
+        {
+            return null;
+        }
+
+        var reservation = new OpenReservation(id, Day, tokens, expiresAt);
+        Open.Add(reservation);
+        return reservation;
+    }
+
+    /// <summary>
+    /// Replaces a reservation with real usage and returns true, or returns false when there was nothing to settle
+    /// (it was settled already). A reservation from an earlier day was covered by that day's budget, so its usage isn't
+    /// charged to today. One that expired today was already charged in full, so the charge is corrected to the real
+    /// usage rather than added to.
+    /// </summary>
+    public bool Settle(string id, DateOnly reservedOn, ChatUsage actual)
+    {
+        ArgumentNullException.ThrowIfNull(actual);
+        var open = Open.Find(r => r.Id == id);
+        var expired = Expired.Find(r => r.Id == id);
+        if (open is null && expired is null)
         {
             return false;
         }
 
-        Open.Add(new OpenReservation(id, Day, tokens, expiresAt));
-        return true;
-    }
-
-    /// <summary>
-    /// Replaces a reservation with real usage. A reservation from an earlier day was covered by that day's budget, so its
-    /// usage isn't charged to today. One that expired today was already charged in full, so the charge is corrected
-    /// to the real usage rather than added to.
-    /// </summary>
-    public void Settle(string id, DateOnly reservedOn, ChatUsage actual)
-    {
-        ArgumentNullException.ThrowIfNull(actual);
-        Open.RemoveAll(r => r.Id == id);
-        if (reservedOn != Day)
+        if (open is not null)
         {
-            return;
+            Open.Remove(open);
         }
 
-        var expired = Expired.Find(r => r.Id == id);
         if (expired is not null)
         {
             Expired.Remove(expired);
             Settled = Math.Max(0, Settled - expired.Tokens);
         }
 
-        Settled += actual.Total;
+        if (reservedOn == Day)
+        {
+            Settled += actual.Total;
+        }
+
+        return true;
     }
 }
 
