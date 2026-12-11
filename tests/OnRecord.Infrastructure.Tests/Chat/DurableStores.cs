@@ -28,7 +28,7 @@ public static class DurableStores
         }
     }
 
-    /// <summary>A fresh, empty place to keep data. Call <see cref="Location.Open"/> again to simulate a restart.</summary>
+    /// <summary>A fresh, empty place to keep data. Call <see cref="Location.Guard"/> or <see cref="Location.Log"/> again to simulate a restart.</summary>
     public static Location NewLocation(string kind) => kind switch
     {
         "sqlite" => new Location(kind, Path.Combine(Path.GetTempPath(), "onrecord-tests", Guid.NewGuid().ToString("N") + ".db")),

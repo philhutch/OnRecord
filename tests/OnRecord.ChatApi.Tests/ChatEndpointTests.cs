@@ -185,6 +185,16 @@ public sealed class ChatEndpointTests : IDisposable
         Assert.ThrowsAny<Exception>(() => server.CreateClient());
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("                                ", false)]
+    [InlineData("0123456789abcdef0123456789abcdef", true)]
+    public void Treats_a_blank_client_key_secret_as_unset(string? secret, bool stable)
+    {
+        Assert.Equal(stable, new ClientKeys(secret).IsStable);
+    }
+
     [Fact]
     public async Task A_burst_from_one_visitor_gets_429_before_the_model_is_called()
     {
