@@ -16,7 +16,7 @@ public sealed record RoleProject(string Id, string Title, string? Period, string
 
 /// <summary>
 /// One project in full. <see cref="Start"/> and <see cref="End"/> are when the person worked on the project; the
-/// <see cref="Role"/> it belongs to carries the employer and the role's own period, which is when they joined and left.
+/// <see cref="Role"/> it belongs to carries the employer and the role's own period. A role can end in a promotion to a later role at the same employer.
 /// </summary>
 public sealed record ProjectDetail(
     string Id,

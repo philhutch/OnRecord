@@ -9,6 +9,8 @@
   var THEME_KEY = "onrecord-theme";
   var CHAT_KEY = "onrecord-chat";
   var DAY_MS = 24 * 60 * 60 * 1000;
+  // A list item in an answer. Set here, before start() can run and restore a saved chat.
+  var BULLET = /^\s*(?:[-*]|\u2022)\s+/;
   var html = document.documentElement;
 
   // --- Before paint: mark that the script runs (CSS hides the no-JavaScript overview) and apply the saved theme.
@@ -533,8 +535,7 @@
   }
 
   // Answer text as paragraphs and bulleted lists, with web addresses and email addresses as links. Lines that start
-  // with "- ", "* " or "\u2022 " become list items. Never parsed as HTML.
-  var bullet = /^\s*(?:[-*]|\u2022)\s+/;
+  // with "- ", "* " or "\u2022 " (BULLET) become list items. Never parsed as HTML.
 
   function paragraphs(text) {
     var blocks = [];
@@ -542,14 +543,14 @@
       var paragraph = null;
       var list = null;
       block.split("\n").forEach(function (line) {
-        if (bullet.test(line)) {
+        if (BULLET.test(line)) {
           paragraph = null;
           if (!list) {
             list = document.createElement("ul");
             blocks.push(list);
           }
           var item = document.createElement("li");
-          linkify(item, line.replace(bullet, ""));
+          linkify(item, line.replace(BULLET, ""));
           list.append(item);
         } else if (line.trim() !== "") {
           list = null;

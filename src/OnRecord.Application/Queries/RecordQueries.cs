@@ -357,7 +357,7 @@ public sealed class RecordQueries
 
     /// <summary>
     /// Finds a project the same way as <see cref="GetProject"/> and adds the role it sits under, so a reader sees the
-    /// role's own period (when the person joined and left) next to the project's dates.
+    /// role's own period next to the project's dates. A role's end isn't always leaving the employer: a later role there may follow.
     /// </summary>
     public ProjectDetail? GetProjectDetail(string idOrTitle)
     {

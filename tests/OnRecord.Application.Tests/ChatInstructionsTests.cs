@@ -45,6 +45,8 @@ public class ChatInstructionsTests
         Assert.Contains("A project's start and end months are when", text);
         Assert.Contains("take those dates only from the role's period", text);
         Assert.Contains("Never give a project's end month as the month", text);
+        Assert.Contains("A role can also end in a promotion", text);
+        Assert.Contains("only when no later role at that employer follows", text);
     }
 
     [Fact]
