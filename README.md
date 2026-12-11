@@ -97,9 +97,14 @@ Settings (in `appsettings.json`, or environment variables such as `Chat__Limits_
 | `Chat:MaxSuggestions` | 3 | Most follow-up questions suggested with an answer (0 for none). |
 | `Chat:ExtraInstructions` | (none) | Your own style rules, added after the engine's rules. |
 | `Chat:AllowedOrigins` | (none) | Origins allowed to call `/chat` from a browser (CORS). |
-| `Chat:TrustedProxies` | (none) | Addresses or CIDR ranges of your reverse proxy. When set, the visitor's address is read from `X-Forwarded-For` sent by those proxies. |
+| `Chat:Proxy:TrustedProxies` | (none) | Addresses or CIDR ranges of the proxies in front of the API. Only they may set the visitor's address. (`Chat:TrustedProxies` still works.) |
+| `Chat:Proxy:ForwardedForHeader` | `X-Forwarded-For` | The header that carries the visitor's address, for an edge service that sends its own. |
+| `Chat:Proxy:ForwardLimit` | 1 | How many proxies sit in front of the API. |
+| `Chat:RateLimits:PerClientPerMinute` | 10 | Requests per visitor per minute on the chat endpoints, before the usage guard or model (0 for none). |
+| `Chat:RateLimits:AllClientsPerMinute` | 300 | Requests from everyone together per minute (0 for none). |
+| `Chat:RateLimits:MaxConcurrent` | 32 | Requests handled at once (0 for none). |
 
-Behind a reverse proxy (an App Service front end, a gateway, a CDN), every request arrives from the proxy, so without `Chat:TrustedProxies` all visitors share one hourly limit. List only the proxy's own addresses: a header from anyone else is ignored. A CDN that sends the visitor's address in its own header instead needs a small change in the host.
+Behind a reverse proxy (a container platform's ingress, a gateway, an edge service), every request arrives from the proxy, so without `Chat:Proxy:TrustedProxies` all visitors share one limit. List only the proxies' own addresses: a header from anyone else is ignored. See [docs/hosting.md](docs/hosting.md#behind-a-proxy) for example settings.
 
 All settings are checked at startup: a missing model id, an unknown effort level or a limit below its minimum stops the server before it takes questions.
 
