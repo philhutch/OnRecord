@@ -458,8 +458,9 @@
           return "You: " + message.text;
         }
         if (message.kind === "overview") {
-          var card = overviewCard();
-          return "Overview: " + (card ? card.textContent.replace(/\s+/g, " ").trim() : "");
+          // The card as shown in the thread, so rules scoped to the thread apply too; every copy is the same card.
+          var card = (thread && thread.querySelector("[data-overview]")) || overviewCard();
+          return "Overview: " + (card ? visibleText(card) : "");
         }
         return "Answer: " + message.text;
       }).join("\n\n");
@@ -541,6 +542,22 @@
     span.className = "onrecord-visually-hidden";
     span.textContent = text;
     return span;
+  }
+
+  // An element's text without the parts the site's CSS hides (display: none), so copying the overview card gives
+  // what visitors see. Works on the source card too: its own container is hidden, but each part's style still applies.
+  function visibleText(element) {
+    var parts = [];
+    (function walk(node) {
+      node.childNodes.forEach(function (child) {
+        if (child.nodeType === Node.TEXT_NODE) {
+          parts.push(child.nodeValue);
+        } else if (child.nodeType === Node.ELEMENT_NODE && window.getComputedStyle(child).display !== "none") {
+          walk(child);
+        }
+      });
+    })(element);
+    return parts.join("").replace(/\s+/g, " ").trim();
   }
 
   function label(element) {
