@@ -181,7 +181,8 @@ public sealed class OnRecordTelemetryTests
                 .Where(name =>
                     name.StartsWith("Aspire", StringComparison.OrdinalIgnoreCase)
                     || name.StartsWith("OpenTelemetry", StringComparison.OrdinalIgnoreCase)
-                    || name.StartsWith("Azure.", StringComparison.OrdinalIgnoreCase))
+                    || name.StartsWith("Azure.", StringComparison.OrdinalIgnoreCase)
+                    || name.StartsWith("Microsoft.Extensions.AI", StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
             Assert.Empty(forbidden);

@@ -15,6 +15,8 @@ public sealed class ServiceDefaultsTests
     public void Telemetry_source_name_matches_application_telemetry()
     {
         Assert.Equal(OnRecordTelemetry.Name, Extensions.TelemetrySourceName);
+        Assert.Equal("Experimental.Microsoft.Extensions.AI", Extensions.AiClientExperimentalSourceName);
+        Assert.Equal("Microsoft.Extensions.AI", Extensions.AiClientSourceName);
     }
 
     [Theory]
