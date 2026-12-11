@@ -230,6 +230,8 @@ if (cleanupOnly)
 {
     var deleted = await ChatStores.PurgeExpiredAsync(app.Services);
     app.Logger.LogInformation("Cleanup deleted {Count} expired records.", deleted);
+    // Flushes the console log before the process exits, so a scheduled job's output isn't lost.
+    await app.DisposeAsync();
     return;
 }
 

@@ -184,6 +184,16 @@ public sealed class ChatEndpointTests : IDisposable
         Assert.ThrowsAny<Exception>(() => server.CreateClient());
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("                                ", false)]
+    [InlineData("0123456789abcdef0123456789abcdef", true)]
+    public void Treats_a_blank_client_key_secret_as_unset(string? secret, bool stable)
+    {
+        Assert.Equal(stable, new ClientKeys(secret).IsStable);
+    }
+
     [Fact]
     public void Refuses_to_start_without_a_model_id()
     {

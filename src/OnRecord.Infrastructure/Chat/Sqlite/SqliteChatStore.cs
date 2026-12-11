@@ -53,6 +53,7 @@ public sealed class SqliteChatStore
             Mode = SqliteOpenMode.ReadWriteCreate,
             Cache = SqliteCacheMode.Private,
             Pooling = true,
+            ForeignKeys = true,
             // Waits this long for another writer's lock before giving up.
             DefaultTimeout = 30,
         }.ToString();
@@ -68,9 +69,6 @@ public sealed class SqliteChatStore
         _ = _ready.Value;
         var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var pragma = connection.CreateCommand();
-        pragma.CommandText = "PRAGMA foreign_keys = ON;";
-        await pragma.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         return connection;
     }
 
