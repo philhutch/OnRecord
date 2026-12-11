@@ -179,6 +179,68 @@ public class DurableUsageGuardTests
         Assert.True(raced);
     }
 
+    [Theory]
+    [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
+    public async Task Settling_the_same_reservation_twice_counts_it_once(string kind)
+    {
+        var place = DurableStores.NewLocation(kind);
+        var guard = place.Guard(new UsageLimits { DailyTokenBudget = 150 }, _time);
+        var first = await guard.ReserveAsync(From("a"), 100);
+        Assert.NotNull(first);
+
+        await guard.SettleAsync(first, new ChatUsage(30, 10));
+        await place.Guard(new UsageLimits { DailyTokenBudget = 150 }, _time).SettleAsync(first, new ChatUsage(30, 10));
+
+        // 40 used, so 110 still fits; counted twice (80) it wouldn't.
+        Assert.NotNull(await guard.ReserveAsync(From("b"), 110));
+    }
+
+    [Fact]
+    public async Task Table_storage_counts_a_write_once_when_its_reply_is_lost_and_it_is_retried()
+    {
+        // Runs only with Table Storage available (see DurableStores); passes trivially otherwise.
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(DurableStores.TablesVariable)))
+        {
+            return;
+        }
+
+        var place = DurableStores.NewLocation("tables");
+        var guard = (OnRecord.Infrastructure.AzureTables.TableUsageGuard)place.Guard(
+            new UsageLimits { QuestionsPerClientPerHour = 2, DailyTokenBudget = 250 }, _time);
+        var loseNextReply = false;
+        var lost = 0;
+        guard.AfterWrite = () =>
+        {
+            if (loseNextReply)
+            {
+                // What the client sees when its retry of a write that already went through is refused.
+                loseNextReply = false;
+                lost++;
+                throw new Azure.RequestFailedException(412, "The write went through but its reply was lost.");
+            }
+
+            return Task.CompletedTask;
+        };
+
+        // The question is re-applied after the lost reply but counts once, so a second one this hour is allowed.
+        loseNextReply = true;
+        Assert.True((await guard.CheckAsync(From("a"))).Allowed);
+        Assert.True((await guard.CheckAsync(From("a"))).Allowed);
+        Assert.False((await guard.CheckAsync(From("a"))).Allowed);
+
+        // Held once (100), so a second 100 still fits in 250.
+        loseNextReply = true;
+        var first = await guard.ReserveAsync(From("b"), 100);
+        Assert.NotNull(first);
+        Assert.NotNull(await guard.ReserveAsync(From("c"), 100));
+
+        // Settled once at 40, so 40 + 100 open leaves room for 110; settled twice (80) it wouldn't.
+        loseNextReply = true;
+        await guard.SettleAsync(first, new ChatUsage(30, 10));
+        Assert.NotNull(await guard.ReserveAsync(From("d"), 110));
+        Assert.Equal(3, lost);
+    }
+
     [Fact]
     public void Rejects_a_reservation_timeout_below_a_minute()
     {
