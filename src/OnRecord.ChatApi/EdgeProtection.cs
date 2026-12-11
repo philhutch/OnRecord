@@ -127,10 +127,12 @@ public static class EdgeProtection
                 {
                     var response = context.HttpContext.Response;
                     response.StatusCode = StatusCodes.Status429TooManyRequests;
-                    if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
-                    {
-                        response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
-                    }
+                    // The minute windows know when they reopen. The concurrency limit doesn't, and a slot is usually
+                    // free within a second, so that rejection says to wait a second.
+                    var seconds = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter)
+                        ? Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds))
+                        : 1;
+                    response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
 
                     await response.WriteAsJsonAsync(
                         new ChatResponseBody(null, TooManyRequestsAnswer, [], ChatOutcome.LimitReached),

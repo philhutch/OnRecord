@@ -205,6 +205,42 @@ public sealed class ChatEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task The_concurrency_limit_also_says_when_to_retry()
+    {
+        var model = new GatedModel();
+        using var server = new ExampleServer(
+            settings: new() { ["Chat:RateLimits:MaxConcurrent"] = "1", ["Chat:RateLimits:PerClientPerMinute"] = "0" },
+            configureServices: services => services.AddSingleton<IChatModel>(model));
+        var http = server.CreateClient();
+
+        var first = http.PostAsJsonAsync("/chat", new { message = "Where does Jordan work?" });
+        await model.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var second = await http.PostAsJsonAsync("/chat", new { message = "And before?" });
+        model.Release.SetResult();
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(1), second.Headers.RetryAfter?.Delta);
+        Assert.Equal(HttpStatusCode.OK, (await first).StatusCode);
+    }
+
+    /// <summary>Holds the first model call open until released, to fill the concurrency limit.</summary>
+    private sealed class GatedModel : IChatModel
+    {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int MaxOutputTokens => 100;
+
+        public async Task<ChatModelReply> CompleteAsync(ChatRequest request, CancellationToken cancellationToken = default)
+        {
+            Entered.TrySetResult();
+            await Release.Task.WaitAsync(cancellationToken);
+            return Say("Jordan works at Contoso.");
+        }
+    }
+
+    [Fact]
     public async Task Reads_the_visitor_from_a_configured_header_only_when_a_trusted_proxy_sent_it()
     {
         using var server = new ExampleServer(
