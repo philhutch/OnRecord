@@ -607,13 +607,16 @@
   // the check is off, and the page stops asking.
 
   var SESSION_HEADER = "X-OnRecord-Session";
-  var TOKEN_KEY = "onrecord-session";
-  var CHECK_KEY = "onrecord-human-check";
+  var SOLVE_TIMEOUT_MS = 30000;
 
   function humanCheck(apiBase) {
     var challengeUrl = endpoint(apiBase, "chat/challenge");
     var sessionUrl = endpoint(apiBase, "chat/session");
     var tabStore = sessionStore();
+    // Kept per API, so two chats on one site that talk to different APIs don't share tokens.
+    var api = absolute(endpoint(apiBase, ""));
+    var TOKEN_KEY = "onrecord-session:" + api;
+    var CHECK_KEY = "onrecord-human-check:" + api;
     var pending = null;
 
     function saved() {
@@ -697,76 +700,136 @@
 
   // Finds n where SHA-256(salt + n) in hex is the challenge. In a worker when the page allows one, so typing stays
   // smooth; on the page itself otherwise. Hashes are checked in batches, which the browser runs side by side.
+  // Answers { number } (null when there is none) or { error }.
   function solver(scope) {
     scope.onmessage = async function (event) {
-      var task = event.data;
-      var encoder = new TextEncoder();
-      var target = task.challenge;
-      for (var start = 0; start <= task.maxnumber; start += 500) {
-        var batch = [];
-        for (var n = start; n < start + 500 && n <= task.maxnumber; n++) {
-          batch.push(crypto.subtle.digest("SHA-256", encoder.encode(task.salt + n)));
-        }
-        var digests = await Promise.all(batch);
-        for (var i = 0; i < digests.length; i++) {
-          var bytes = new Uint8Array(digests[i]);
-          var hex = "";
-          for (var j = 0; j < bytes.length; j++) {
-            hex += (bytes[j] < 16 ? "0" : "") + bytes[j].toString(16);
-          }
-          if (hex === target) {
-            scope.postMessage(start + i);
+      try {
+        var task = event.data;
+        var encoder = new TextEncoder();
+        var target = task.challenge;
+        for (var start = 0; start <= task.maxnumber; start += 500) {
+          if (scope.stopped) {
             return;
           }
+          var batch = [];
+          for (var n = start; n < start + 500 && n <= task.maxnumber; n++) {
+            batch.push(crypto.subtle.digest("SHA-256", encoder.encode(task.salt + n)));
+          }
+          var digests = await Promise.all(batch);
+          for (var i = 0; i < digests.length; i++) {
+            var bytes = new Uint8Array(digests[i]);
+            var hex = "";
+            for (var j = 0; j < bytes.length; j++) {
+              hex += (bytes[j] < 16 ? "0" : "") + bytes[j].toString(16);
+            }
+            if (hex === target) {
+              scope.postMessage({ number: start + i });
+              return;
+            }
+          }
         }
+        scope.postMessage({ number: null });
+      } catch (error) {
+        scope.postMessage({ error: String((error && error.message) || error) });
       }
-      scope.postMessage(null);
     };
   }
 
   var SOLVER = "(" + solver.toString() + ")(self);";
 
+  // Settles exactly once: with the number, with null, or with an error, and within SOLVE_TIMEOUT_MS. The worker is
+  // stopped and its blob: address released either way.
   function solve(challenge) {
-    if (!challenge || challenge.algorithm !== "SHA-256" || typeof challenge.salt !== "string" || !(challenge.maxnumber >= 0)) {
+    if (!challenge || challenge.algorithm !== "SHA-256" || typeof challenge.salt !== "string"
+      || typeof challenge.challenge !== "string" || !(challenge.maxnumber >= 0)) {
       return Promise.resolve(null);
     }
     if (!window.crypto || !window.crypto.subtle) {
       return Promise.reject(new Error("This page needs a secure (https) connection for the chat."));
     }
     var task = { challenge: challenge.challenge, salt: challenge.salt, maxnumber: challenge.maxnumber };
-    return new Promise(function (resolve) {
+    return new Promise(function (resolve, reject) {
       var worker = null;
-      try {
-        worker = new Worker(URL.createObjectURL(new Blob([SOLVER], { type: "text/javascript" })));
-      } catch (error) {
-        worker = null;
+      var url = null;
+      var onPage = null;
+      var done = false;
+      var timer = setTimeout(function () {
+        finish(new Error("The check that this is a person's browser took too long. Please try again."));
+      }, SOLVE_TIMEOUT_MS);
+
+      function release() {
+        if (worker) {
+          worker.terminate();
+          worker = null;
+        }
+        if (url) {
+          URL.revokeObjectURL(url);
+          url = null;
+        }
       }
-      if (!worker) {
-        solveHere(task).then(resolve);
+
+      function finish(error, number) {
+        if (done) {
+          return;
+        }
+        done = true;
+        clearTimeout(timer);
+        release();
+        if (onPage) {
+          onPage.stopped = true;
+        }
+        if (error) {
+          reject(error);
+        } else {
+          resolve(number);
+        }
+      }
+
+      function answer(result) {
+        if (result && typeof result.error === "string") {
+          finish(new Error("The check that this is a person's browser couldn't run here. Please reload the page and try again."));
+        } else {
+          finish(null, result && typeof result.number === "number" ? result.number : null);
+        }
+      }
+
+      // A content policy can block workers from blob: addresses; then the puzzle is solved on the page.
+      function solveOnPage() {
+        release();
+        if (done || onPage) {
+          return;
+        }
+        onPage = { postMessage: answer };
+        solver(onPage);
+        onPage.onmessage({ data: task });
+      }
+
+      try {
+        url = URL.createObjectURL(new Blob([SOLVER], { type: "text/javascript" }));
+        worker = new Worker(url);
+      } catch (error) {
+        solveOnPage();
         return;
       }
       worker.onmessage = function (event) {
-        worker.terminate();
-        resolve(event.data);
+        answer(event.data);
       };
       worker.onerror = function (event) {
-        // A content policy can block workers from blob: addresses; solve on the page instead.
         if (event && event.preventDefault) {
           event.preventDefault();
         }
-        worker.terminate();
-        solveHere(task).then(resolve);
+        solveOnPage();
       };
       worker.postMessage(task);
     });
   }
 
-  function solveHere(task) {
-    return new Promise(function (resolve) {
-      var scope = { postMessage: resolve };
-      solver(scope);
-      scope.onmessage({ data: task });
-    });
+  function absolute(url) {
+    try {
+      return new URL(url, window.location.href).href;
+    } catch (error) {
+      return url;
+    }
   }
 
   // Storage can be blocked (private modes, strict settings); the chat then simply isn't kept.

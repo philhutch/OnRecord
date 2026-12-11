@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using System.Text;
 using System.Text.Json;
 using OnRecord.Application.Ports;
@@ -12,9 +13,17 @@ namespace OnRecord.Infrastructure.HumanCheck;
 /// costs a person's browser a moment once per session and a script the same for every session it wants. Nothing is
 /// loaded from a third party, and no cookie or personal data is involved.
 /// </summary>
-public sealed class AltchaHumanCheck : IHumanCheck
+public sealed partial class AltchaHumanCheck : IHumanCheck
 {
     public const string Algorithm = "SHA-256";
+
+    /// <summary>
+    /// The only salt this check makes and accepts: 24 hex digits, the expiry, and a closing <c>&amp;</c>. Because the
+    /// hash input is salt + number and the number is digits only, the closing <c>&amp;</c> fixes where one ends and
+    /// the other starts, so digits can't be moved between the number and the expiry without changing the hash.
+    /// </summary>
+    [GeneratedRegex(@"^[0-9a-f]{24}\?expires=([0-9]{1,12})&$", RegexOptions.CultureInvariant)]
+    private static partial Regex SaltShape();
 
     private readonly byte[] _key;
     private readonly HumanCheckOptions _options;
@@ -39,7 +48,7 @@ public sealed class AltchaHumanCheck : IHumanCheck
     public HumanChallenge CreateChallenge()
     {
         var expires = _time.GetUtcNow().AddMinutes(_options.ChallengeMinutes).ToUnixTimeSeconds();
-        var salt = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(12)) + "?expires=" + expires.ToString(CultureInfo.InvariantCulture);
+        var salt = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(12)) + "?expires=" + expires.ToString(CultureInfo.InvariantCulture) + "&";
         var number = RandomNumberGenerator.GetInt32(0, (int)Math.Min(_options.MaxNumber + 1, int.MaxValue));
         var challenge = Hash(salt, number);
         return new HumanChallenge(Algorithm, challenge, salt, Sign(challenge), _options.MaxNumber);
@@ -49,16 +58,19 @@ public sealed class AltchaHumanCheck : IHumanCheck
     {
         if (!TryRead(solution, out var algorithm, out var challenge, out var salt, out var signature, out var number)
             || algorithm != Algorithm
+            || number > _options.MaxNumber
+            || ExpiresAt(salt) is not { } expiresAt
             || !FixedTimeEquals(Sign(challenge), signature)
             || !FixedTimeEquals(Hash(salt, number), challenge)
-            || ExpiresAt(salt) is not { } expiresAt
             || expiresAt <= _time.GetUtcNow())
         {
             return false;
         }
 
-        // Last, so only a valid solution is ever stored.
-        return await _spent.TrySpendAsync(challenge, expiresAt, cancellationToken).ConfigureAwait(false);
+        // Last, so only a valid solution is ever stored. Expiry is checked again afterwards: a request that waited
+        // past the expiry for the store must fail, even if a cleanup had already forgotten an earlier use.
+        return await _spent.TrySpendAsync(challenge, expiresAt, cancellationToken).ConfigureAwait(false)
+            && expiresAt > _time.GetUtcNow();
     }
 
     /// <summary>The solver's side, for tests and tools: finds the number and returns the Base64 solution.</summary>
@@ -99,26 +111,15 @@ public sealed class AltchaHumanCheck : IHumanCheck
     private static bool FixedTimeEquals(string expected, string actual) =>
         CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected), Encoding.ASCII.GetBytes(actual));
 
-    /// <summary>The <c>expires</c> parameter (Unix seconds) in the salt's query string. The salt is signed with the challenge.</summary>
+    /// <summary>The expiry (Unix seconds) in a salt of the one accepted shape, or null. The salt is covered by the signature.</summary>
     private static DateTimeOffset? ExpiresAt(string salt)
     {
-        var query = salt.IndexOf('?', StringComparison.Ordinal);
-        if (query < 0)
-        {
-            return null;
-        }
-
-        foreach (var part in salt[(query + 1)..].Split('&'))
-        {
-            if (part.StartsWith("expires=", StringComparison.Ordinal)
-                && long.TryParse(part["expires=".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
-                && seconds < 253_402_300_799)
-            {
-                return DateTimeOffset.FromUnixTimeSeconds(seconds);
-            }
-        }
-
-        return null;
+        var match = SaltShape().Match(salt);
+        return match.Success
+            && long.TryParse(match.Groups[1].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
+            && seconds < 253_402_300_799
+                ? DateTimeOffset.FromUnixTimeSeconds(seconds)
+                : null;
     }
 
     private static bool TryRead(
@@ -145,7 +146,8 @@ public sealed class AltchaHumanCheck : IHumanCheck
                 || !root.TryGetProperty("challenge", out var c) || c.ValueKind != JsonValueKind.String
                 || !root.TryGetProperty("salt", out var s) || s.ValueKind != JsonValueKind.String
                 || !root.TryGetProperty("signature", out var g) || g.ValueKind != JsonValueKind.String
-                || !root.TryGetProperty("number", out var n) || !n.TryGetInt64(out number) || number < 0)
+                || !root.TryGetProperty("number", out var n) || n.ValueKind != JsonValueKind.Number
+                || !n.TryGetInt64(out number) || number < 0)
             {
                 return false;
             }
@@ -156,7 +158,7 @@ public sealed class AltchaHumanCheck : IHumanCheck
             signature = g.GetString()!;
             return challenge.Length == 64 && signature.Length == 64;
         }
-        catch (Exception ex) when (ex is FormatException or JsonException)
+        catch (Exception ex) when (ex is FormatException or JsonException or InvalidOperationException)
         {
             return false;
         }

@@ -6,6 +6,12 @@ namespace OnRecord.Infrastructure.HumanCheck;
 /// <summary>Settings for the human check (<c>Chat:HumanCheck</c>).</summary>
 public sealed class HumanCheckOptions
 {
+    /// <summary>
+    /// How long a used challenge is remembered after it expires, so a cleanup on a server whose clock runs ahead can't
+    /// forget it while another server still accepts it.
+    /// </summary>
+    public static readonly TimeSpan KeepSpentAfterExpiry = TimeSpan.FromMinutes(10);
+
     /// <summary>Shortest accepted <see cref="Secret"/>.</summary>
     public const int MinSecretLength = 32;
 

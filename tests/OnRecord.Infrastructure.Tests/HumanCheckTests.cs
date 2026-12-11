@@ -65,6 +65,66 @@ public class HumanCheckTests
         Assert.False(await check.VerifyAsync(Convert.ToBase64String(Encoding.UTF8.GetBytes(json.ToJsonString()))));
     }
 
+    [Fact]
+    public async Task Digits_cannot_be_moved_between_the_number_and_the_expiry()
+    {
+        var check = Check();
+        JsonObject json;
+        do
+        {
+            json = JsonNode.Parse(Convert.FromBase64String(AltchaHumanCheck.Solve(check.CreateChallenge())))!.AsObject();
+        }
+        while (json["number"]!.GetValue<long>() < 10);
+
+        // salt + number is the same string either way, so the hash and signature still match; the expiry would grow.
+        var number = json["number"]!.GetValue<long>().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var salt = json["salt"]!.GetValue<string>();
+        json["salt"] = salt + number[0];
+        json["number"] = long.Parse(number[1..], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.False(await check.VerifyAsync(Encode(json)));
+
+        // The same move against the expiry digits themselves, which a salt without the closing '&' allowed.
+        json["salt"] = salt.TrimEnd('&') + number[0] + "&";
+        Assert.False(await check.VerifyAsync(Encode(json)));
+    }
+
+    [Theory]
+    [InlineData("\"5\"")]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("1.5")]
+    [InlineData("-1")]
+    [InlineData("true")]
+    public async Task A_number_that_is_not_a_whole_number_fails_without_throwing(string number)
+    {
+        var check = Check();
+        var json = JsonNode.Parse(Convert.FromBase64String(AltchaHumanCheck.Solve(check.CreateChallenge())))!.AsObject();
+        json["number"] = JsonNode.Parse(number);
+
+        Assert.False(await check.VerifyAsync(Encode(json)));
+    }
+
+    [Fact]
+    public async Task A_solution_that_expires_while_it_is_being_recorded_fails()
+    {
+        var check = Check(spent: new SlowSpentChallenges(_time, TimeSpan.FromMinutes(11)));
+        var solution = AltchaHumanCheck.Solve(check.CreateChallenge());
+
+        Assert.False(await check.VerifyAsync(solution));
+    }
+
+    private static string Encode(JsonObject json) => Convert.ToBase64String(Encoding.UTF8.GetBytes(json.ToJsonString()));
+
+    /// <summary>Records every challenge as new, but the clock moves on while it does.</summary>
+    private sealed class SlowSpentChallenges(ManualTime time, TimeSpan delay) : ISpentChallenges
+    {
+        public Task<bool> TrySpendAsync(string challenge, DateTimeOffset expiresAt, CancellationToken cancellationToken = default)
+        {
+            time.Now += delay;
+            return Task.FromResult(true);
+        }
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -81,7 +141,7 @@ public class HumanCheckTests
         Assert.Equal("SHA-256", challenge.Algorithm);
         Assert.Matches("^[0-9a-f]{64}$", challenge.Challenge);
         Assert.Matches("^[0-9a-f]{64}$", challenge.Signature);
-        Assert.Matches(@"^[0-9a-f]{24}\?expires=\d+$", challenge.Salt);
+        Assert.Matches(@"^[0-9a-f]{24}\?expires=\d+&$", challenge.Salt);
         Assert.Equal(5_000, challenge.MaxNumber);
     }
 
@@ -126,6 +186,8 @@ public class HumanCheckTests
         Assert.True(await place.Spent(_time).TrySpendAsync(new string('b', 64), expires));
 
         _time.Now = _time.Now.AddMinutes(11);
+        Assert.Equal(0, await ((OnRecord.Infrastructure.Chat.Storage.IStoreMaintenance)first).PurgeExpiredAsync()); // kept a while past expiry
+        _time.Now = _time.Now.AddMinutes(10);
         Assert.Equal(2, await ((OnRecord.Infrastructure.Chat.Storage.IStoreMaintenance)first).PurgeExpiredAsync());
     }
 

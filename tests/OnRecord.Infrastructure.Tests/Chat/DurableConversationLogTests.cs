@@ -67,4 +67,28 @@ public class DurableConversationLogTests
         Assert.NotNull(conversation);
         Assert.Equal(9, conversation.Turns.Select(t => t.Question).Distinct().Count());
     }
+
+    [Theory]
+    [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
+    public async Task Overlapping_cleanups_delete_each_turn_once_and_count_it_once(string kind)
+    {
+        var place = DurableStores.NewLocation(kind);
+        var log = place.Log(Retention, _time);
+        for (var c = 0; c < 3; c++)
+        {
+            var id = ConversationId.New();
+            for (var t = 0; t < 4; t++)
+            {
+                await log.AppendAsync(id, new ConversationTurn(_time.Now.AddMinutes(t), $"Q{t}", "A", []));
+            }
+        }
+
+        _time.Now = _time.Now.AddDays(91);
+        var counts = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ =>
+            Task.Run(() => ((IStoreMaintenance)place.Log(Retention, _time)).PurgeExpiredAsync())));
+
+        // SQLite counts conversations, Table Storage counts turn rows; either way nothing is counted twice.
+        Assert.True((kind == "sqlite" ? 3 : 12) == counts.Sum(), string.Join(",", counts));
+        Assert.Equal(0, await ((IStoreMaintenance)log).PurgeExpiredAsync());
+    }
 }

@@ -101,22 +101,7 @@ public sealed class TableConversationLog : IConversationLog, IStoreMaintenance
             expired.Add(row);
         }
 
-        // A transaction holds up to 100 operations, all in one partition.
-        foreach (var batch in expired.GroupBy(r => r.PartitionKey).SelectMany(g => g.Chunk(100)))
-        {
-            try
-            {
-                await _store.Conversations.SubmitTransactionAsync(
-                    batch.Select(r => new TableTransactionAction(TableTransactionActionType.Delete, r, ETag.All)),
-                    cancellationToken).ConfigureAwait(false);
-            }
-            catch (TableTransactionFailedException)
-            {
-                // Another purge got there first; the rest go on the next run.
-            }
-        }
-
-        return expired.Count;
+        return await AzureTablesStore.DeleteAllAsync(_store.Conversations, expired, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<List<TableEntity>> ReadTurnsAsync(ConversationId id, CancellationToken cancellationToken, IEnumerable<string>? select = null)

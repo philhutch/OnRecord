@@ -33,7 +33,9 @@ Another store (Postgres, Redis, Cosmos DB) is one class each for `IUsageGuard` a
 
 ### Reservations that are never settled
 
-Every model call reserves tokens before it starts and settles them when it ends. If a server stops in the middle, nobody settles its reservation. The SQLite and Table Storage stores drop a reservation after `Chat:Limits:ReservationTimeoutMinutes` (10 by default), so a crash can't hold budget for the rest of the day. Keep the timeout longer than the slowest model call: a reservation that expires while its call is still running frees its tokens early, so the cap can be passed by up to that call's size. The call's real usage is still charged when it settles.
+Every model call reserves tokens before it starts and settles them when it ends. If a server stops in the middle, nobody settles its reservation. After `Chat:Limits:ReservationTimeoutMinutes` (10 by default) the SQLite and Table Storage stores close the reservation and charge it in full to the day it was made, because the provider may well have billed the call. So an abandoned call can make the budget count too much, never too little. If the call was only slow and settles later the same day, its charge is corrected to the real usage rather than added to it. A reservation from before midnight that expires after midnight is charged to the day before, like any call that started then.
+
+Keep the timeout longer than the slowest model call, so a slow call isn't counted at its full reservation while it is still running.
 
 ### Retention and cleanup
 
@@ -102,6 +104,17 @@ Chat__Proxy__TrustedProxies__0=<the edge's published ranges, or 0.0.0.0/0 if onl
 Chat__Proxy__ForwardedForHeader=True-Client-IP
 ```
 
+### Before you trust a proxy
+
+The API believes whatever address the trusted proxies hand it, so check these against your real setup before going public:
+
+- **Trust as little as you can.** List the proxy's own addresses or the edge's published ranges when you know them; use `0.0.0.0/0` and `::/0` only when nothing else can reach the API.
+- **No way around the proxy.** The API's own address and port must not be reachable from the internet directly (no public IP, a firewall or platform rule, or an access restriction to the edge's ranges or a secret header it adds). Otherwise anyone can send the header themselves.
+- **The proxy writes the header, not the visitor.** Each trusted hop must add the address it saw (`X-Forwarded-For`) or overwrite the single-address header with it, never pass a visitor's copy through untouched. Check your edge's documentation for this, especially for a custom single-address header.
+- **The hop count is fixed.** `ForwardLimit` must equal the number of proxies on every path to the API. A path with fewer hops would let a visitor's own header entry be read as their address.
+
+You can check the result by sending a request with a made-up `X-Forwarded-For` through the public address and confirming it doesn't change which limit you hit.
+
 ## Request rate limits
 
 Before a request reaches the usage guard or the model, the chat endpoints apply ASP.NET Core's rate limiter. It stops bursts cheaply; the hourly question limit and the daily token budget still apply after it.
@@ -112,15 +125,15 @@ Before a request reaches the usage guard or the model, the chat endpoints apply 
 | `Chat:RateLimits:AllClientsPerMinute` | 300 | Requests from everyone together per minute. |
 | `Chat:RateLimits:MaxConcurrent` | 32 | Requests handled at the same time. |
 
-0 turns a limit off. A request over a limit gets `429` with a `Retry-After` header and the usual JSON body (`outcome: LimitReached`), so the reference front end shows it like any other limit. These limits are counted in each process's memory: with several instances, each instance allows this much.
+0 turns a limit off. A request over a limit gets `429` with a `Retry-After` header (seconds until the minute window reopens, or 1 for the concurrency limit) and the usual JSON body (`outcome: LimitReached`), so the reference front end shows it like any other limit. These limits are counted in each process's memory, not across the deployment: with several instances, each instance allows this much, so divide the numbers by the instance count if you scale out.
 
 ## Human check
 
 Every model call costs the site owner money, so the chat API can ask for a human check before it answers. The default is self-hosted proof of work in the ALTCHA format: no third-party script, no cookie, no personal data.
 
-1. `GET /chat/challenge` returns a puzzle: `algorithm` (`SHA-256`), `challenge`, `salt` (with an `expires` time), `signature` and `maxnumber`.
+1. `GET /chat/challenge` returns a puzzle: `algorithm` (`SHA-256`), `challenge`, `salt`, `signature` and `maxnumber`. The salt is always 24 hex digits, `?expires=` with a Unix time, and a closing `&`; the closing `&` keeps the salt and the number apart in the hash, so digits can't be moved from one to the other.
 2. The browser finds `n` (0 to `maxnumber`) where SHA-256(`salt` + `n`) in hex equals `challenge`, and sends `{ "solution": "<Base64 JSON>" }` to `POST /chat/session`. The solution is Base64 of `{ algorithm, challenge, number, salt, signature }`, as ALTCHA solvers produce it.
-3. The API checks the signature, the hash and the expiry, marks the puzzle as used (each one works once, recorded in the chosen store until it expires) and returns a signed session token with its expiry.
+3. The API checks the salt's shape, the number's range, the signature, the hash and the expiry, marks the puzzle as used (each one works once; the record is kept in the chosen store until 10 minutes after the puzzle expires), checks the expiry again, and returns a signed session token with its expiry. A malformed solution gets `400`.
 4. `POST /chat` needs that token in the `X-OnRecord-Session` header. Without a valid one it answers `401` with `WWW-Authenticate: OnRecord-HumanCheck`.
 
 The reference front end does all of this by itself (see [chat-front-end.md](chat-front-end.md#human-check)).
