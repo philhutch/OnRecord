@@ -85,7 +85,12 @@ public sealed class ChatClientChatModel : IChatModel
                         content.Add(new TextContent(text.Text));
                         break;
                     case FunctionCallContent call:
-                        content.Add(new ToolCallContent(call.CallId, call.Name, SerializeArguments(call.Arguments)));
+                        // Some providers (such as Gemini) may omit tool call ids. Generate a unique id so parallel
+                        // tool calls in one round stay distinguishable when their results are sent back.
+                        var callId = string.IsNullOrWhiteSpace(call.CallId)
+                            ? $"call_{Guid.NewGuid():N}"
+                            : call.CallId;
+                        content.Add(new ToolCallContent(callId, call.Name, SerializeArguments(call.Arguments)));
                         break;
                     case TextReasoningContent reasoning when !string.IsNullOrEmpty(reasoning.Text) || !string.IsNullOrEmpty(reasoning.ProtectedData):
                         content.Add(new ProviderContent(
@@ -110,14 +115,30 @@ public sealed class ChatClientChatModel : IChatModel
             return (ChatUsage.None, false);
         }
 
+        var total = Math.Max(0, details.TotalTokenCount ?? 0);
         if (details.InputTokenCount is not null || details.OutputTokenCount is not null)
         {
-            return (new ChatUsage(Math.Max(0, details.InputTokenCount ?? 0), Math.Max(0, details.OutputTokenCount ?? 0)), true);
+            var input = Math.Max(0, details.InputTokenCount ?? 0);
+            var output = Math.Max(0, details.OutputTokenCount ?? 0);
+            // Some providers (such as Google.GenAI) report thinking tokens in ReasoningTokenCount separately from
+            // OutputTokenCount while including them in TotalTokenCount. Include any uncounted remainder in output
+            // so DailyTokenBudget settles against full billed usage without double-counting providers whose
+            // OutputTokenCount already includes ReasoningTokenCount.
+            if (total > input + output)
+            {
+                output += total - (input + output);
+            }
+            else if (details.TotalTokenCount is null && details.ReasoningTokenCount is > 0)
+            {
+                output += details.ReasoningTokenCount.Value;
+            }
+
+            return (new ChatUsage(input, output), true);
         }
 
-        if (details.TotalTokenCount is > 0)
+        if (total > 0)
         {
-            return (new ChatUsage(details.TotalTokenCount.Value, 0), true);
+            return (new ChatUsage(total, 0), true);
         }
 
         return (ChatUsage.None, false);
@@ -164,6 +185,8 @@ public sealed class ChatClientChatModel : IChatModel
     {
         TextContent text => new MeaiTextContent(text.Text),
         ToolCallContent call => new FunctionCallContent(call.Id, call.Name, ToArguments(call.Arguments)),
+        // Setting Exception lets providers that inspect it (such as Anthropic) mark is_error: true; providers that
+        // ignore Exception (such as Google.GenAI) still receive the self-explanatory {"error":"..."} JSON in Result.
         ToolResultContent result => new FunctionResultContent(result.CallId, result.Result)
         {
             Exception = result.IsError ? new InvalidOperationException("The tool call failed; see the result for details.") : null,

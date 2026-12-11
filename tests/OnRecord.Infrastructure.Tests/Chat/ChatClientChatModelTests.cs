@@ -371,6 +371,86 @@ public sealed class ChatClientChatModelTests
     }
 
     [Fact]
+    public async Task Counts_separate_reasoning_tokens_against_budget_without_double_counting()
+    {
+        var stub = new StubChatClient();
+        // Gemini style: OutputTokenCount excludes ReasoningTokenCount, while TotalTokenCount includes it.
+        stub.Enqueue(new ChatResponse(new MeaiChatMessage(MeaiChatRole.Assistant, [new MeaiTextContent("Gemini reply.")]))
+        {
+            FinishReason = ChatFinishReason.Stop,
+            Usage = new UsageDetails { InputTokenCount = 100, OutputTokenCount = 20, ReasoningTokenCount = 300, TotalTokenCount = 420 },
+        });
+        // OpenAI / Anthropic style: OutputTokenCount already includes ReasoningTokenCount.
+        stub.Enqueue(new ChatResponse(new MeaiChatMessage(MeaiChatRole.Assistant, [new MeaiTextContent("Already included.")]))
+        {
+            FinishReason = ChatFinishReason.Stop,
+            Usage = new UsageDetails { InputTokenCount = 100, OutputTokenCount = 320, ReasoningTokenCount = 300, TotalTokenCount = 420 },
+        });
+        // Provider that reports ReasoningTokenCount without TotalTokenCount.
+        stub.Enqueue(new ChatResponse(new MeaiChatMessage(MeaiChatRole.Assistant, [new MeaiTextContent("No total.")]))
+        {
+            FinishReason = ChatFinishReason.Stop,
+            Usage = new UsageDetails { InputTokenCount = 100, OutputTokenCount = 20, ReasoningTokenCount = 300 },
+        });
+
+        var model = new ChatClientChatModel(stub, new ChatClientChatModelOptions { MaxOutputTokens = 512 });
+
+        var gemini = await model.CompleteAsync(Request(messages: [ChatMessage.User("1")]));
+        Assert.True(gemini.UsageReported);
+        Assert.Equal(new ChatUsage(100, 320), gemini.Usage);
+        Assert.Equal(420, gemini.Usage.Total);
+
+        var included = await model.CompleteAsync(Request(messages: [ChatMessage.User("2")]));
+        Assert.True(included.UsageReported);
+        Assert.Equal(new ChatUsage(100, 320), included.Usage);
+        Assert.Equal(420, included.Usage.Total);
+
+        var noTotal = await model.CompleteAsync(Request(messages: [ChatMessage.User("3")]));
+        Assert.True(noTotal.UsageReported);
+        Assert.Equal(new ChatUsage(100, 320), noTotal.Usage);
+        Assert.Equal(420, noTotal.Usage.Total);
+    }
+
+    [Fact]
+    public async Task Generates_distinct_call_ids_when_provider_omits_them()
+    {
+        var stub = new StubChatClient();
+        stub.Enqueue(new ChatResponse(new MeaiChatMessage(MeaiChatRole.Assistant,
+        [
+            new FunctionCallContent("", "check_question", new Dictionary<string, object?> { ["question"] = "Has Jordan used Azure SQL?" }),
+            new FunctionCallContent("   ", "find_evidence", new Dictionary<string, object?> { ["skill"] = "Azure SQL" }),
+        ]))
+        {
+            FinishReason = ChatFinishReason.ToolCalls,
+            Usage = new UsageDetails { InputTokenCount = 50, OutputTokenCount = 15 },
+        });
+        stub.Enqueue(TextReply("Done."));
+
+        var model = new ChatClientChatModel(stub, new ChatClientChatModelOptions { MaxOutputTokens = 512 });
+        var first = await model.CompleteAsync(Request(messages: [ChatMessage.User("Has Jordan used Azure SQL?")]));
+
+        var calls = first.ToolCalls.ToList();
+        Assert.Equal(2, calls.Count);
+        Assert.False(string.IsNullOrWhiteSpace(calls[0].Id));
+        Assert.False(string.IsNullOrWhiteSpace(calls[1].Id));
+        Assert.NotEqual(calls[0].Id, calls[1].Id);
+
+        await model.CompleteAsync(Request(messages:
+        [
+            ChatMessage.User("Has Jordan used Azure SQL?"),
+            new ChatMessage(ChatRole.Assistant, first.Content),
+            new ChatMessage(ChatRole.User,
+            [
+                new ToolResultContent(calls[0].Id, "{\"candidates\":[]}"),
+                new ToolResultContent(calls[1].Id, "{\"status\":\"Evidenced\"}"),
+            ]),
+        ]));
+
+        var sentResults = stub.Calls[1].Messages[^1].Contents.OfType<FunctionResultContent>().ToList();
+        Assert.Equal([calls[0].Id, calls[1].Id], sentResults.Select(r => r.CallId));
+    }
+
+    [Fact]
     public async Task Forwards_raw_representation_factory_and_tool_errors_through_anthropic_chat_client()
     {
         const string replyJson = """
