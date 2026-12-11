@@ -14,6 +14,24 @@ public sealed record ExperienceEntry(
 /// <summary>A project listed under its role, so the employer isn't repeated.</summary>
 public sealed record RoleProject(string Id, string Title, string? Period, string Summary);
 
+/// <summary>
+/// One project in full. <see cref="Start"/> and <see cref="End"/> are when the person worked on the project; the
+/// <see cref="Role"/> it belongs to carries the employer and the role's own period, which is when they joined and left.
+/// </summary>
+public sealed record ProjectDetail(
+    string Id,
+    string Title,
+    string RoleId,
+    MonthYear? Start,
+    MonthYear? End,
+    IReadOnlyList<string> Skills,
+    string Summary,
+    string Story,
+    ProjectRole? Role);
+
+/// <summary>The role a project sits under: employer, job title and the role's period.</summary>
+public sealed record ProjectRole(string Employer, string Title, string Period);
+
 public sealed record ProjectSummary(string Id, string Title, string Employer, string? Period, string Summary);
 
 public enum EvidenceStatus

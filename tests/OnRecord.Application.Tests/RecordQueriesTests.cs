@@ -191,6 +191,18 @@ public class RecordQueriesTests
     }
 
     [Fact]
+    public void GetProjectDetail_adds_the_role_and_its_period()
+    {
+        var detail = _queries.GetProjectDetail("migration");
+
+        Assert.NotNull(detail);
+        Assert.Equal("migration", detail.Id);
+        Assert.NotNull(detail.Role);
+        Assert.False(string.IsNullOrWhiteSpace(detail.Role.Period));
+        Assert.Null(_queries.GetProjectDetail("blockchain"));
+    }
+
+    [Fact]
     public void GetProject_finds_an_id_in_any_case()
     {
         Assert.Equal("reports", _queries.GetProject("REPORTS")?.Id);

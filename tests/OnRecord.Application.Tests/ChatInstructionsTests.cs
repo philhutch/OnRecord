@@ -43,7 +43,7 @@ public class ChatInstructionsTests
         var text = ChatInstructions.For(RecordQueriesTests.Knowledge());
 
         Assert.Contains("A project's start and end months are when", text);
-        Assert.Contains("take those dates only from the role's start and end in list_experience", text);
+        Assert.Contains("take those dates only from the role's period", text);
         Assert.Contains("Never give a project's end month as the month", text);
     }
 

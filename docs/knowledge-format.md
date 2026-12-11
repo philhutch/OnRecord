@@ -93,7 +93,7 @@ The problem and the outcome.
 The approach, decisions and trade-offs.
 ```
 
-A project's `start` and `end` are the months the person worked on that project, which can end well before the role does. The chatbot and MCP instructions say so, and take the dates someone joined or left an employer only from the role in `experience.yaml`. When a project's text mentions leaving, give the month the role ended (as in "when Jordan left Fabrikam in March 2018") rather than "before Jordan left", so a reader never pairs it with the project's `end`.
+A project's `start` and `end` are the months the person worked on that project, which can end well before the role does. The chatbot and MCP instructions say so, and take the dates someone joined or left an employer only from the role in `experience.yaml`; `get_project` returns that role, with its period, next to the project. So project text can say "before Jordan left" without a month: keep the leaving date in the role, in one place.
 
 ## How lookups match skills
 
