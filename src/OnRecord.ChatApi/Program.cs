@@ -195,6 +195,9 @@ builder.Services.ConfigureHttpJsonOptions(json =>
 // settings (see docs/hosting.md).
 var edge = builder.AddEdgeProtection();
 
+// A self-hosted proof-of-work check before any model call, so scripts can't spend the model budget (Chat:HumanCheck).
+var humanCheck = builder.AddHumanCheck();
+
 var app = builder.Build();
 
 if (cleanupOnly)
@@ -208,6 +211,10 @@ if (cleanupOnly)
 
 // Load the folder and check the model, limit and log settings now, so a broken setup stops the server at startup.
 _ = app.Services.GetRequiredService<AnswerVisitorQuestion>();
+if (humanCheck)
+{
+    _ = app.Services.GetRequiredService<StartVisitorSession>();
+}
 var clientKeys = app.Services.GetRequiredService<ClientKeys>();
 if (storeProvider != "memory" && !clientKeys.IsStable)
 {
@@ -229,7 +236,12 @@ if (app.Environment.IsDevelopment())
 
 app.MapDefaultEndpoints();
 app.MapGet("/", () => "OnRecord chat API. POST a question to /chat.").ExcludeFromDescription();
-app.MapPost("/chat", ChatEndpoint.HandleAsync)
+if (humanCheck)
+{
+    app.MapHumanCheck();
+}
+
+var chatEndpoint = app.MapPost("/chat", ChatEndpoint.HandleAsync)
     .RequireChatRateLimits()
     .WithTags("Chat")
     .WithSummary("Ask a question about the person on record.")
@@ -239,7 +251,12 @@ app.MapPost("/chat", ChatEndpoint.HandleAsync)
     .Produces<ChatResponseBody>(StatusCodes.Status200OK)
     .Produces<ChatResponseBody>(StatusCodes.Status400BadRequest)
     .Produces<ChatResponseBody>(StatusCodes.Status429TooManyRequests)
+    .Produces<ChatResponseBody>(StatusCodes.Status401Unauthorized)
     .Produces<ChatResponseBody>(StatusCodes.Status503ServiceUnavailable);
+if (humanCheck)
+{
+    chatEndpoint.RequireSessionToken();
+}
 
 app.Run();
 

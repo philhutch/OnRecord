@@ -3,7 +3,7 @@ using Microsoft.Data.Sqlite;
 namespace OnRecord.Infrastructure.Chat.Sqlite;
 
 /// <summary>
-/// One SQLite database file for the usage limits and the conversation log. The default store for a self-hosted
+/// One SQLite database file for the usage limits, used human-check challenges and the conversation log. The default store for a self-hosted
 /// deployment: no service to run, and the data survives restarts as long as the file sits on a persistent disk (a
 /// container volume, for example). Fits one server, or several processes on the same machine; servers on different
 /// machines need a shared store such as Azure Table Storage instead, because SQLite locking is unreliable on network
@@ -23,6 +23,11 @@ public sealed class SqliteChatStore
             empty_after INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS usage_clients_empty_after ON usage_clients (empty_after);
+        CREATE TABLE IF NOT EXISTS spent_challenges (
+            challenge TEXT PRIMARY KEY,
+            expires_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS spent_challenges_expires_at ON spent_challenges (expires_at);
         CREATE TABLE IF NOT EXISTS conversations (
             id TEXT PRIMARY KEY,
             started_at INTEGER NOT NULL

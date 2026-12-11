@@ -46,6 +46,10 @@ public static class DurableStores
             ? new SqliteConversationLog(new SqliteChatStore(Where), retention, time)
             : new TableConversationLog(Tables(), retention, time);
 
+        public ISpentChallenges Spent(TimeProvider time) => Kind == "sqlite"
+            ? new SqliteSpentChallenges(new SqliteChatStore(Where), time)
+            : new TableSpentChallenges(Tables(), time);
+
         private AzureTablesStore Tables() => new(new AzureTablesOptions
         {
             ConnectionString = Environment.GetEnvironmentVariable(TablesVariable),

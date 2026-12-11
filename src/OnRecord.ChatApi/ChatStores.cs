@@ -3,11 +3,12 @@ using OnRecord.Infrastructure.AzureTables;
 using OnRecord.Infrastructure.Chat;
 using OnRecord.Infrastructure.Chat.Sqlite;
 using OnRecord.Infrastructure.Chat.Storage;
+using OnRecord.Infrastructure.HumanCheck;
 
 namespace OnRecord.ChatApi;
 
 /// <summary>
-/// Picks where the usage limits and the conversation log are kept (<c>Chat:Store:Provider</c>):
+/// Picks where the usage limits, used human-check challenges and the conversation log are kept (<c>Chat:Store:Provider</c>):
 /// <c>sqlite</c> (the default, a file on the server's disk), <c>memory</c> (lost on restart; for tests and quick
 /// local runs) or <c>azure-tables</c> (Azure Table Storage, shared by several instances).
 /// </summary>
@@ -32,6 +33,7 @@ public static class ChatStores
             case "memory":
                 services.AddSingleton<IUsageGuard>(s => new InMemoryUsageGuard(limits, s.GetRequiredService<TimeProvider>()));
                 services.AddSingleton<IConversationLog>(s => new InMemoryConversationLog(retention, s.GetRequiredService<TimeProvider>()));
+                services.AddSingleton<ISpentChallenges>(s => new InMemorySpentChallenges(s.GetRequiredService<TimeProvider>()));
                 break;
 
             case "sqlite":
@@ -45,7 +47,8 @@ public static class ChatStores
                 });
                 services.AddSingleton(s => new SqliteUsageGuard(s.GetRequiredService<SqliteChatStore>(), limits, s.GetRequiredService<TimeProvider>()));
                 services.AddSingleton(s => new SqliteConversationLog(s.GetRequiredService<SqliteChatStore>(), retention, s.GetRequiredService<TimeProvider>()));
-                Expose<SqliteUsageGuard, SqliteConversationLog>(services);
+                services.AddSingleton(s => new SqliteSpentChallenges(s.GetRequiredService<SqliteChatStore>(), s.GetRequiredService<TimeProvider>()));
+                Expose<SqliteUsageGuard, SqliteConversationLog, SqliteSpentChallenges>(services);
                 break;
 
             case "azure-tables":
@@ -53,7 +56,8 @@ public static class ChatStores
                 services.AddSingleton(_ => new AzureTablesStore(options));
                 services.AddSingleton(s => new TableUsageGuard(s.GetRequiredService<AzureTablesStore>(), limits, s.GetRequiredService<TimeProvider>()));
                 services.AddSingleton(s => new TableConversationLog(s.GetRequiredService<AzureTablesStore>(), retention, s.GetRequiredService<TimeProvider>()));
-                Expose<TableUsageGuard, TableConversationLog>(services);
+                services.AddSingleton(s => new TableSpentChallenges(s.GetRequiredService<AzureTablesStore>(), s.GetRequiredService<TimeProvider>()));
+                Expose<TableUsageGuard, TableConversationLog, TableSpentChallenges>(services);
                 break;
 
             default:
@@ -89,14 +93,17 @@ public static class ChatStores
         return deleted;
     }
 
-    private static void Expose<TGuard, TLog>(IServiceCollection services)
+    private static void Expose<TGuard, TLog, TSpent>(IServiceCollection services)
         where TGuard : class, IUsageGuard, IStoreMaintenance
         where TLog : class, IConversationLog, IStoreMaintenance
+        where TSpent : class, ISpentChallenges, IStoreMaintenance
     {
         services.AddSingleton<IUsageGuard>(s => s.GetRequiredService<TGuard>());
         services.AddSingleton<IConversationLog>(s => s.GetRequiredService<TLog>());
+        services.AddSingleton<ISpentChallenges>(s => s.GetRequiredService<TSpent>());
         services.AddSingleton<IStoreMaintenance>(s => s.GetRequiredService<TGuard>());
         services.AddSingleton<IStoreMaintenance>(s => s.GetRequiredService<TLog>());
+        services.AddSingleton<IStoreMaintenance>(s => s.GetRequiredService<TSpent>());
     }
 }
 
