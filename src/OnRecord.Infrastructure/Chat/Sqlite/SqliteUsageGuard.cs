@@ -44,7 +44,7 @@ public sealed class SqliteUsageGuard : IUsageGuard, IStoreMaintenance
         await using var read = Command(connection, transaction, "SELECT asked FROM usage_clients WHERE client_key = $key");
         read.Parameters.AddWithValue("$key", request.ClientKey);
         var window = QuestionWindow.Parse(await read.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as string);
-        if (!window.TryAdmit(now, _limits.QuestionsPerClientPerHour))
+        if (!window.TryAdmit(Guid.NewGuid().ToString("N"), now, _limits.QuestionsPerClientPerHour))
         {
             return UsageDecision.Deny("Too many questions this hour.");
         }
@@ -65,14 +65,14 @@ public sealed class SqliteUsageGuard : IUsageGuard, IStoreMaintenance
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentOutOfRangeException.ThrowIfNegative(tokens);
+        var id = Guid.NewGuid().ToString("N");
         UsageReservation? reservation = null;
         await UpdateLedgerAsync(
             (ledger, now) =>
             {
-                var id = Guid.NewGuid().ToString("N");
-                if (ledger.TryReserve(id, tokens, _limits.DailyTokenBudget, now.AddMinutes(_limits.ReservationTimeoutMinutes)))
+                if (ledger.TryReserve(id, tokens, _limits.DailyTokenBudget, now.AddMinutes(_limits.ReservationTimeoutMinutes)) is { } held)
                 {
-                    reservation = new UsageReservation(request, tokens, ledger.Day) { Id = id };
+                    reservation = new UsageReservation(request, held.Tokens, held.Day) { Id = id };
                     return true;
                 }
 
@@ -87,11 +87,7 @@ public sealed class SqliteUsageGuard : IUsageGuard, IStoreMaintenance
         ArgumentNullException.ThrowIfNull(reservation);
         ArgumentNullException.ThrowIfNull(actual);
         return UpdateLedgerAsync(
-            (ledger, _) =>
-            {
-                ledger.Settle(reservation.Id, reservation.Day, actual);
-                return true;
-            },
+            (ledger, _) => ledger.Settle(reservation.Id, reservation.Day, actual),
             cancellationToken);
     }
 
