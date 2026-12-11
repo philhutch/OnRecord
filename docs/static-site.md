@@ -19,6 +19,7 @@ It loads the folder with `FileKnowledgeStore`, so a folder that doesn't validate
 | `assets/onrecord.css`, `assets/chat.js`, `assets/resume.js` | The stylesheet (all pages), the chat and theme script, and the print button script. |
 | `assets/site.css` | The site's own stylesheet, only when its templates folder has one (see "Make it your own"). |
 | the profile photo | At the same path it has in the knowledge folder, such as `images/jordan-placeholder.png`. |
+| `{slug}/index.html` | Each of the site's own extra pages, such as an About page (see "Make it your own"). |
 
 Nothing else from the knowledge folder is copied. The output folder can't be the knowledge folder or inside it. Existing files with the same names are replaced; other files in the output folder are left alone.
 
@@ -37,6 +38,8 @@ Behaviour and look are separate (see "Behaviour separate from look" in [web-fron
 - **Hide or restyle a part with CSS only.** Fields carry `data-field` attributes (`name`, `headline`, `location`, `workSetup`, `availability`, `contact`, `contactNote`, `targetRoles`, `summary`, `highlights`, `coreSkills`, `roles`), so a site can, for example, leave availability off the card: `.onrecord-overview [data-field="availability"] { display: none; }`. Separators in one-line groups (location, work setup and availability; dates and place; email and links) follow the visible fields, so hiding any of them, the first included, leaves no stray " · ". Colours, fonts, spacing and radius are CSS custom properties at the top of `onrecord.css`.
 - **Add your own stylesheet.** Put a `site.css` in your templates folder (`--templates <folder>`). It is written to `assets/site.css` and both pages link it after `onrecord.css`, through the `{{siteStylesheet}}` placeholder, so it can hide or restyle parts without copying the whole default stylesheet. Without one, nothing is linked.
 - **Replace a template.** Pass `--templates <folder>`. A file there named `index.html`, `resume.html`, `onrecord.css`, `chat.js` or `resume.js` replaces the default; any file left out keeps the default. To start from the defaults, run `--export-templates <folder>` (it never overwrites a file).
+
+- **Add your own pages.** Put an HTML template in a `pages/` folder inside your templates folder. `pages/about.html` is written to `about/index.html`, so it is served at `/about/`. The name is lowercase letters, digits and hyphens, and can't be `index`, `resume`, `assets` or `overview`. The copy is the site's own, written in the template; facts about the person still come from the knowledge folder through the placeholders below. For example, Jordan's site could add `pages/about.html` explaining how the chat answers questions, and link it from its own `index.html`.
 
 The page templates take these placeholders. Anything else in `{{ }}` fails the build, so a typo never reaches visitors.
 
@@ -61,6 +64,16 @@ The page templates take these placeholders. Anything else in `{{ }}` fails the b
 | `{{overview}}` | The overview card, the same as `overview.html`. |
 | `{{apiBase}}`, `{{chatDays}}`, `{{logDays}}`, `{{maxQuestionLength}}` | The chat settings below, as numbers or the address, for the script, the text area or your own copy. |
 | `{{chatKept}}`, `{{logKept}}` | For the notice: "for 7 days" (or "until you close this tab") and "for 90 days". |
+
+Extra pages (`pages/{slug}.html`):
+
+| Placeholder | Value |
+| --- | --- |
+| `{{root}}` | `../`, for links to `assets/`, the chat and `resume/`. |
+| `{{name}}`, `{{headline}}`, `{{location}}`, `{{email}}` | From `profile.yaml`, HTML-encoded. |
+| `{{siteStylesheet}}` | The `link` element for the site's own `site.css`, or nothing. |
+| `{{profileLinks}}` | The profile's web links as `a` elements. |
+| `{{lastUpdated}}` | The record's `lastUpdated` date, such as "27 November 2026". |
 
 The chat settings are build options: `--api-base`, `--chat-days`, `--log-days` and `--max-question-length` (see [chat-front-end.md](chat-front-end.md#settings)).
 

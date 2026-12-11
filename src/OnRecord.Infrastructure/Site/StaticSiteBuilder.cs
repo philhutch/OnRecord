@@ -13,7 +13,9 @@ namespace OnRecord.Infrastructure.Site;
 /// <item><c>overview.json</c>: the overview card's data, the same as the <c>get_overview</c> lookup;</item>
 /// <item><c>overview.html</c>: the overview card as a plain HTML fragment for the landing page;</item>
 /// <item><c>assets/</c>: the stylesheet, the chat script and the resume page's print button script;</item>
-/// <item>the profile photo, at the same path it has in the knowledge folder.</item>
+/// <item>the profile photo, at the same path it has in the knowledge folder;</item>
+/// <item><c>{slug}/index.html</c> for each of the site's own extra pages, <c>pages/{slug}.html</c> in its templates
+/// folder, such as an About page.</item>
 /// </list>
 /// Nothing else from the knowledge folder is copied. A site overrides the page template, stylesheet or script by
 /// putting a file with the same name (<see cref="TemplateFiles"/>) in its own templates folder. It can also add its own
@@ -33,6 +35,15 @@ public sealed class StaticSiteBuilder
     /// <c>assets/</c> and the pages link it after <see cref="Stylesheet"/> through <c>{{siteStylesheet}}</c>.
     /// </summary>
     public const string SiteStylesheet = "site.css";
+
+    /// <summary>
+    /// The folder, inside the templates folder, for the site's own extra pages. <c>pages/about.html</c> is written to
+    /// <c>about/index.html</c>, so it is served at <c>/about/</c>.
+    /// </summary>
+    public const string PagesFolder = "pages";
+
+    /// <summary>Paths the builder writes itself, so an extra page can't take them.</summary>
+    private static readonly HashSet<string> ReservedPageNames = new(StringComparer.OrdinalIgnoreCase) { "resume", "assets", "overview" };
 
     /// <summary>The files a site can override, by name.</summary>
     public static IReadOnlyList<string> TemplateFiles { get; } = [LandingTemplate, ResumeTemplate, Stylesheet, ChatScript, ResumeScript];
@@ -125,6 +136,25 @@ public sealed class StaticSiteBuilder
             ("assets/" + ResumeScript, Utf8NoBom.GetBytes(await ReadTemplateAsync(ResumeScript, cancellationToken))),
         };
 
+        foreach (var (slug, template) in await ReadExtraPagesAsync(cancellationToken))
+        {
+            var page = SiteTemplate.Fill(
+                template,
+                $"{PagesFolder}/{slug}.html",
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["root"] = "../",
+                    ["name"] = Encode(profile.Name),
+                    ["headline"] = Encode(profile.Headline),
+                    ["siteStylesheet"] = SiteStylesheetLink(siteStylesheet, "../"),
+                    ["location"] = Encode(profile.Location),
+                    ["email"] = Encode(profile.Contact.Email),
+                    ["profileLinks"] = renderer.RenderProfileLinks(),
+                    ["lastUpdated"] = Encode(profile.LastUpdated.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture)),
+                });
+            files.Add(($"{slug}/index.html", Utf8NoBom.GetBytes(page)));
+        }
+
         if (siteStylesheet is not null)
         {
             files.Add(("assets/" + SiteStylesheet, Utf8NoBom.GetBytes(siteStylesheet)));
@@ -178,6 +208,48 @@ public sealed class StaticSiteBuilder
         var path = Path.Combine(_templatesFolder, SiteStylesheet);
         return File.Exists(path) ? await File.ReadAllTextAsync(path, cancellationToken) : null;
     }
+
+    /// <summary>
+    /// The site's extra pages, <c>pages/{slug}.html</c> in its templates folder, ordered by slug. A slug is lowercase
+    /// letters, digits and hyphens, and can't be one the builder writes itself.
+    /// </summary>
+    private async Task<IReadOnlyList<(string Slug, string Template)>> ReadExtraPagesAsync(CancellationToken cancellationToken)
+    {
+        var folder = _templatesFolder is null ? null : Path.Combine(_templatesFolder, PagesFolder);
+        if (folder is null || !Directory.Exists(folder))
+        {
+            return [];
+        }
+
+        var pages = new List<(string, string)>();
+        foreach (var path in Directory.EnumerateFiles(folder).Order(StringComparer.Ordinal))
+        {
+            var fileName = Path.GetFileName(path);
+            if (!fileName.EndsWith(".html", StringComparison.Ordinal))
+            {
+                throw new SiteBuildException($"'{PagesFolder}/{fileName}' isn't a page: extra pages are .html files.");
+            }
+
+            var slug = fileName[..^".html".Length];
+            if (!IsSlug(slug))
+            {
+                throw new SiteBuildException(
+                    $"'{PagesFolder}/{fileName}': a page name is lowercase letters, digits and hyphens, such as 'about.html'.");
+            }
+
+            if (ReservedPageNames.Contains(slug) || slug == "index")
+            {
+                throw new SiteBuildException($"'{PagesFolder}/{fileName}': '{slug}' is used by the builder; choose another name.");
+            }
+
+            pages.Add((slug, await File.ReadAllTextAsync(path, cancellationToken)));
+        }
+
+        return pages;
+    }
+
+    private static bool IsSlug(string slug) =>
+        slug.Length > 0 && slug[0] != '-' && slug[^1] != '-' && slug.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-');
 
     private static string SiteStylesheetLink(string? siteStylesheet, string root) =>
         siteStylesheet is null ? "" : $"<link rel=\"stylesheet\" href=\"{root}assets/{SiteStylesheet}\">";
