@@ -355,6 +355,24 @@ public sealed class RecordQueries
             .Select(x => x.Project)
             .ToList();
 
+    /// <summary>
+    /// Finds a project the same way as <see cref="GetProject"/> and adds the role it sits under, so a reader sees the
+    /// role's own period next to the project's dates. A role's end isn't always leaving the employer: a later role there may follow.
+    /// </summary>
+    public ProjectDetail? GetProjectDetail(string idOrTitle)
+    {
+        var project = GetProject(idOrTitle);
+        if (project is null)
+        {
+            return null;
+        }
+
+        var role = _rolesById.TryGetValue(project.RoleId, out var r)
+            ? new ProjectRole(r.Employer, r.Title, FormatPeriod(r.Start, r.End))
+            : null;
+        return new ProjectDetail(project.Id, project.Title, project.RoleId, project.Start, project.End, project.Skills, project.Summary, project.Story, role);
+    }
+
     private ProjectSummary Summarize(Project project)
     {
         var employer = _rolesById.TryGetValue(project.RoleId, out var role) ? role.Employer : project.RoleId;

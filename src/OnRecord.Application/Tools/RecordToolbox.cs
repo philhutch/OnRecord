@@ -101,7 +101,7 @@ public sealed class RecordToolbox
     }
 
     private object GetProject(string idOrTitle) =>
-        (object?)_queries.GetProject(idOrTitle)
+        (object?)_queries.GetProjectDetail(idOrTitle)
         ?? new NotOnRecord(idOrTitle.Trim(), EvidenceStatus.NotOnRecord, _knowledge.Policy.UnknownAnswer);
 
     private RequirementsMatch MatchRequirements(JsonElement arguments)

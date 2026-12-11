@@ -34,7 +34,7 @@ public sealed class RecordTools(RecordQueries queries, KnowledgeBase knowledge, 
         [Description(RecordToolText.GetProjectIdOrTitle)] string idOrTitle) =>
         Trace<object>(RecordToolText.GetProject, () =>
         {
-            var project = queries.GetProject(idOrTitle);
+            var project = queries.GetProjectDetail(idOrTitle);
             return project is null
                 ? new RecordToolbox.NotOnRecord(idOrTitle.Trim(), EvidenceStatus.NotOnRecord, knowledge.Policy.UnknownAnswer)
                 : project;

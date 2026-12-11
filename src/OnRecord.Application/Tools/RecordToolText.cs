@@ -26,7 +26,7 @@ public static class RecordToolText
         "Every role, newest first, with its period and summary, and the projects done in it (id, title, period, one-line summary).";
 
     public const string GetProjectDescription =
-        "The full story of one project: what it was, how it was done, its dates and the skills it shows. Returns status NotOnRecord when no project matches.";
+        "The full story of one project: what it was, how it was done, its dates (the months the person worked on it) and the skills it shows, plus the role it sits under with the role's own period (the person may have stayed on at that employer in a later role; list_experience shows all roles). Returns status NotOnRecord when no project matches.";
 
     public const string GetProjectIdOrTitle =
         "A project id from another tool's answer, or words from the project's title in any order.";

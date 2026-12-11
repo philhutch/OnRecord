@@ -47,6 +47,8 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
         Assert.Contains("check_question", instructions);
         Assert.Contains("list_skills", instructions);
         Assert.Contains("a shared keyword isn't enough", instructions);
+        Assert.Contains("Never give a project's end month as the month Jordan Sample left", instructions);
+        Assert.Contains("A role can also end in a promotion", instructions);
     }
 
     [Fact]
@@ -104,6 +106,8 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
 
         Assert.Equal("2023-02", project.GetProperty("start").GetString());
         Assert.StartsWith("## What", project.GetProperty("story").GetString());
+        Assert.Equal("Contoso Ltd.", project.GetProperty("role").GetProperty("employer").GetString());
+        Assert.EndsWith("to present", project.GetProperty("role").GetProperty("period").GetString());
         Assert.Equal("NotOnRecord", missing.GetProperty("status").GetString());
         Assert.Contains("jordan@example.com", missing.GetProperty("message").GetString());
         Assert.Equal("order-platform-migration", byWords.GetProperty("id").GetString());

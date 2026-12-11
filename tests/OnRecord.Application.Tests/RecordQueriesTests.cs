@@ -191,6 +191,45 @@ public class RecordQueriesTests
     }
 
     [Fact]
+    public void GetProjectDetail_adds_the_role_and_its_period()
+    {
+        var detail = _queries.GetProjectDetail("migration");
+
+        Assert.NotNull(detail);
+        Assert.Equal("migration", detail.Id);
+        Assert.NotNull(detail.Role);
+        Assert.False(string.IsNullOrWhiteSpace(detail.Role.Period));
+        Assert.Null(_queries.GetProjectDetail("blockchain"));
+    }
+
+    [Fact]
+    public void GetProjectDetail_gives_the_projects_own_role_when_two_roles_at_one_employer_follow_each_other()
+    {
+        var knowledge = Knowledge() with
+        {
+            Roles =
+            [
+                new Role("contoso-dev", "Contoso Ltd.", "Developer", new MonthYear(2018, 4), new MonthYear(2022, 12), null, "Built.", ["migration"]),
+                new Role("contoso-lead", "Contoso Ltd.", "Technical Lead", new MonthYear(2023, 1), null, null, "Leads.", ["platform"]),
+            ],
+            Projects =
+            [
+                new Project("migration", "Order platform migration", "contoso-dev", new MonthYear(2021, 2), new MonthYear(2021, 8), ["C#"], "Moved.", "Story."),
+                new Project("platform", "Tenant platform", "contoso-lead", new MonthYear(2024, 1), null, ["C#"], "Ongoing.", "Story."),
+            ],
+        };
+        var queries = new RecordQueries(knowledge);
+
+        var detail = queries.GetProjectDetail("migration");
+        var experience = queries.ListExperience();
+
+        // The first role ends in a promotion, not in leaving: list_experience shows the later role at the same employer.
+        Assert.Equal(new ProjectRole("Contoso Ltd.", "Developer", "2018-04 to 2022-12"), detail?.Role);
+        Assert.Equal(["Technical Lead", "Developer"], experience.Where(e => e.Employer == "Contoso Ltd.").Select(e => e.Title));
+        Assert.EndsWith("to present", experience[0].Period);
+    }
+
+    [Fact]
     public void GetProject_finds_an_id_in_any_case()
     {
         Assert.Equal("reports", _queries.GetProject("REPORTS")?.Id);
