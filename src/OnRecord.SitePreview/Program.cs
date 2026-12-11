@@ -38,8 +38,9 @@ catch
 
 var app = builder.Build();
 app.Logger.LogInformation(
-    "Built the site from {Knowledge} with the chat API at {ApiBase}.",
+    "Built the site from {Knowledge} with {Templates} and the chat API at {ApiBase}.",
     knowledge,
+    templates is null ? "the default templates" : "the templates in " + templates,
     settings.ApiBase.Length > 0 ? settings.ApiBase : "the same site");
 var files = new PhysicalFileProvider(output);
 app.Lifetime.ApplicationStopped.Register(() =>
