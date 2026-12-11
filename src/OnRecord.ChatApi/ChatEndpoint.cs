@@ -50,12 +50,37 @@ public static class ChatEndpoint
 }
 
 /// <summary>
-/// Turns the caller's address into an opaque key for rate limits. The salt is new each time the process starts,
-/// so keys can't be matched to addresses or across restarts.
+/// Turns the caller's address into an opaque key for rate limits: an HMAC of the address, so a key can't be turned
+/// back into an address without the secret. With <c>Chat:ClientKeySecret</c> set, a visitor keeps the same key across
+/// restarts and instances, so durable limits hold; without it the secret is new each time the process starts.
 /// </summary>
 public sealed class ClientKeys
 {
-    private readonly byte[] _salt = RandomNumberGenerator.GetBytes(32);
+    /// <summary>Shortest accepted <c>Chat:ClientKeySecret</c>.</summary>
+    public const int MinSecretLength = 32;
+
+    private readonly byte[] _salt;
+
+    public ClientKeys(string? secret = null)
+    {
+        if (string.IsNullOrWhiteSpace(secret))
+        {
+            _salt = RandomNumberGenerator.GetBytes(32);
+            IsStable = false;
+            return;
+        }
+
+        if (secret.Length < MinSecretLength)
+        {
+            throw new ArgumentException($"Chat:ClientKeySecret must be at least {MinSecretLength} characters.", nameof(secret));
+        }
+
+        _salt = Encoding.UTF8.GetBytes(secret);
+        IsStable = true;
+    }
+
+    /// <summary>True when keys stay the same across restarts.</summary>
+    public bool IsStable { get; }
 
     public string For(HttpContext http)
     {

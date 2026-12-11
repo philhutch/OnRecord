@@ -20,7 +20,10 @@ using ChatOptions = OnRecord.Application.Chat.ChatOptions;
 
 // A thin host: it loads one knowledge folder and answers visitors' questions with a language model that can only
 // call the RecordQueries lookups. Nothing here decides what is true.
-var builder = WebApplication.CreateBuilder(args);
+// "--cleanup" deletes expired conversations and limit rows, then exits: for a scheduled job next to a host that
+// scales to zero and so may never run its own cleanup timer.
+var cleanupOnly = args.Contains("--cleanup", StringComparer.Ordinal);
+var builder = WebApplication.CreateBuilder(args.Where(a => a != "--cleanup").ToArray());
 builder.AddServiceDefaults();
 builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = 64 * 1024);
 
@@ -49,9 +52,13 @@ var retentionDays = chatSection.GetValue("Log:RetentionDays", 90);
 
 builder.Services.AddSingleton(chatOptions);
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton<IUsageGuard>(services => new InMemoryUsageGuard(limits, services.GetRequiredService<TimeProvider>()));
-builder.Services.AddSingleton<IConversationLog>(services =>
-    new InMemoryConversationLog(TimeSpan.FromDays(retentionDays), services.GetRequiredService<TimeProvider>()));
+limits.Validate();
+if (retentionDays < 1)
+{
+    throw new InvalidOperationException("Chat:Log:RetentionDays must be at least 1.");
+}
+
+var storeProvider = builder.AddChatStores(limits, TimeSpan.FromDays(retentionDays));
 var modelProvider = (chatSection["Model:Provider"] ?? "anthropic").Trim().ToLowerInvariant();
 if (string.IsNullOrEmpty(modelProvider))
 {
@@ -162,7 +169,7 @@ switch (modelProvider)
         break;
 }
 builder.Services.AddSingleton<AnswerVisitorQuestion>();
-builder.Services.AddSingleton<ClientKeys>();
+builder.Services.AddSingleton(services => new ClientKeys(services.GetRequiredService<IConfiguration>()["Chat:ClientKeySecret"]));
 
 // An OpenAPI document and a Swagger page for trying /chat by hand. Only served in Development (see below).
 if (builder.Environment.IsDevelopment())
@@ -219,8 +226,22 @@ if (origins.Length > 0)
 
 var app = builder.Build();
 
+if (cleanupOnly)
+{
+    var deleted = await ChatStores.PurgeExpiredAsync(app.Services);
+    app.Logger.LogInformation("Cleanup deleted {Count} expired records.", deleted);
+    // Flushes the console log before the process exits, so a scheduled job's output isn't lost.
+    await app.DisposeAsync();
+    return;
+}
+
 // Load the folder and check the model, limit and log settings now, so a broken setup stops the server at startup.
 _ = app.Services.GetRequiredService<AnswerVisitorQuestion>();
+var clientKeys = app.Services.GetRequiredService<ClientKeys>();
+if (storeProvider != "memory" && !clientKeys.IsStable)
+{
+    app.Logger.LogWarning("Chat:ClientKeySecret is not set, so per-visitor limits start over whenever the server restarts.");
+}
 
 if (trustedProxies.Length > 0)
 {

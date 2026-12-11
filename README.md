@@ -16,7 +16,8 @@ knowledge folder ──► FileKnowledgeStore ──► RecordQueries ──► 
 | --- | --- |
 | `OnRecord.Domain` | The knowledge model (profile, roles, projects, skills, FAQ, disclosure policy) and its validation. No dependencies. |
 | `OnRecord.Application` | Ports (`IKnowledgeStore`, `IChatModel`, `IUsageGuard`, `IConversationLog`), `RecordQueries`: deterministic lookups that back every tool, `RecordToolbox`: the lookups as model tools, and `AnswerVisitorQuestion`: the chatbot's tool loop. |
-| `OnRecord.Infrastructure` | Adapters. `FileKnowledgeStore` reads and validates a knowledge folder. `AnthropicChatModel` calls Claude through the official Anthropic SDK; `ChatClientChatModel` adapts any `Microsoft.Extensions.AI` `IChatClient`. `InMemoryUsageGuard` and `InMemoryConversationLog` keep limits and the conversation log in memory. |
+| `OnRecord.Infrastructure` | Adapters. `FileKnowledgeStore` reads and validates a knowledge folder. `AnthropicChatModel` calls Claude through the official Anthropic SDK; `ChatClientChatModel` adapts any `Microsoft.Extensions.AI` `IChatClient`. Usage limits and the conversation log are kept in a SQLite file by default (`SqliteUsageGuard`, `SqliteConversationLog`), or in memory for tests. |
+| `OnRecord.Infrastructure.AzureTables` | Optional adapter: usage limits and the conversation log in Azure Table Storage, for hosts that run several instances. Nothing else depends on Azure. |
 | `OnRecord.McpServer` | Host. Serves the lookups as MCP tools over Streamable HTTP at `/mcp`. |
 | `OnRecord.ChatApi` | Host. Answers visitors' questions at `POST /chat`. |
 | `OnRecord.SiteBuilder` | Host. A command line that builds the static site from a knowledge folder: the chat-first landing page with the reference chat front end, the resume page and the overview card (`SiteRenderer` and `StaticSiteBuilder` in Infrastructure). See [docs/static-site.md](docs/static-site.md) and [docs/chat-front-end.md](docs/chat-front-end.md). |
@@ -77,9 +78,17 @@ Settings (in `appsettings.json`, or environment variables such as `Chat__Limits_
 | `Chat:Model:ApiKey` | `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` | API key, if not taken from the environment (`ANTHROPIC_API_KEY` for Anthropic, `GEMINI_API_KEY` / `GOOGLE_API_KEY` for Gemini). Keep it in a secret store, never in the repository. |
 | `Chat:Model:MaxOutputTokens` | 2048 | Most tokens in one model reply. |
 | `Chat:Model:Effort` | model default | Optional Claude effort level (`anthropic` / `anthropic-meai` only): `low`, `medium`, `high`, `xhigh` or `max`. `low` usually suits short chat answers. |
-| `Chat:Limits:QuestionsPerClientPerHour` | 30 | Per-visitor limit. Visitors are told apart by a salted hash of their address that changes on every restart. |
+| `Chat:Limits:QuestionsPerClientPerHour` | 30 | Per-visitor limit. Visitors are told apart by an HMAC of their address (see `Chat:ClientKeySecret`). |
 | `Chat:Limits:DailyTokenBudget` | 1,000,000 | Site-wide model tokens per UTC day (0 for no cap). Every model call first reserves an upper bound: one input token per UTF-8 byte (a byte-level tokenizer never needs more), a fixed allowance for the provider's framing, and the full `MaxOutputTokens`, which includes reasoning. The reservation is then settled to the real usage. Open reservations count, also across UTC midnight, and a call counts against the day it reserved on, so the cap holds across rounds, concurrent questions and the day change. The bound is several times typical usage, so set the budget with headroom. Cache reads count as full input tokens here, so the cap is in tokens, not dollars. |
-| `Chat:Log:RetentionDays` | 90 | How long conversations are kept. |
+| `Chat:Limits:ReservationTimeoutMinutes` | 10 | In the SQLite or Table Storage store, when a reservation that was never settled (its server stopped mid-call) is closed and charged in full. A late settlement corrects it to real usage. Keep it longer than the slowest model call. |
+| `Chat:Log:RetentionDays` | 90 | How long conversations are kept, counted from their first question. |
+| `Chat:Store:Provider` | `sqlite` | Where limits and the log are kept: `sqlite` (a file, survives restarts), `memory` (lost on restart) or `azure-tables` (Azure Table Storage, shared by several instances). See [docs/hosting.md](docs/hosting.md). |
+| `Chat:Store:Sqlite:Path` | `data/onrecord.db` | The SQLite file, relative to the host's folder. Put it on a persistent disk (a container volume). |
+| `Chat:Store:AzureTables:ConnectionString` | (none) | Storage connection string for `azure-tables`. Keep it in a secret store. |
+| `Chat:Store:AzureTables:ServiceUri` | (none) | Table endpoint for `azure-tables` with a managed identity, instead of a connection string. |
+| `Chat:Store:AzureTables:TablePrefix` | `OnRecord` | Start of the table names (`OnRecordUsage`, `OnRecordConversations`). |
+| `Chat:Store:CleanupIntervalHours` | 6 | How often the server deletes expired conversations and idle limit rows (0 turns the timer off; run `--cleanup` as a scheduled job instead). |
+| `Chat:ClientKeySecret` | (random per start) | At least 32 characters. With it set, a visitor keeps the same limit key across restarts and instances; without it, per-visitor limits start over on every restart. Keep it in a secret store. |
 | `Chat:MaxQuestionLength` | 1000 | Longest question, in characters. |
 | `Chat:MaxToolRounds` | 6 | Most model calls per question. |
 | `Chat:MaxTurnsPerConversation` | 20 | Most questions in one conversation. |
@@ -96,9 +105,9 @@ All settings are checked at startup: a missing model id, an unknown effort level
 
 Custom hosts can also wire `ChatClientChatModel` around any other `Microsoft.Extensions.AI` `IChatClient` (OpenAI, Azure OpenAI, Gemini, Ollama). Any provider backed by `IHttpClientFactory` should configure its own timeouts or opt out of `ServiceDefaults`'s 10s default attempt timeout so long model calls are not cut off.
 
-The usage guard and conversation log are kept in memory, so they reset when the process restarts and don't work across several instances. A host that scales out, or wants the log to survive restarts, plugs in its own `IUsageGuard` and `IConversationLog`. **What the log keeps.** For each turn: the time, the question and answer text, and the names of the tools called, under the random conversation id, for `Chat:Log:RetentionDays`. Email addresses and phone numbers are masked as `[email]` and `[phone]` before saving. No address or client key is stored. Anything else a visitor types stays in the text as typed, so a question like "I'm Sam from Contoso" identifies them. Say so in the notice by the chat box. A host that needs more than this should add its own redaction in its `IConversationLog`.
+Limits and the log are kept in a SQLite file by default, so they survive restarts; see [docs/hosting.md](docs/hosting.md) for the other stores and for running several instances. **What the log keeps.** For each turn: the time, the question and answer text, and the names of the tools called, under the random conversation id, for `Chat:Log:RetentionDays`. Email addresses and phone numbers are masked as `[email]` and `[phone]` before saving. No address or client key is stored. Anything else a visitor types stays in the text as typed, so a question like "I'm Sam from Contoso" identifies them. Say so in the notice by the chat box. A host that needs more than this should add its own redaction in its `IConversationLog`.
 
-One question at a time per conversation is enforced inside one process. A host running several instances needs an `IConversationLog` that rejects an append made from stale history.
+One question at a time per conversation is enforced inside one process. Across instances, the Table Storage log never loses a turn (two appends can't take the same turn number), but two overlapping follow-ups may each miss the other's turn, so run the chat API as a single instance unless that is acceptable.
 
 ## Local orchestration & observability (.NET Aspire, optional)
 

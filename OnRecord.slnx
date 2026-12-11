@@ -4,6 +4,7 @@
     <Project Path="src/OnRecord.Application/OnRecord.Application.csproj" />
     <Project Path="src/OnRecord.ChatApi/OnRecord.ChatApi.csproj" />
     <Project Path="src/OnRecord.Domain/OnRecord.Domain.csproj" />
+    <Project Path="src/OnRecord.Infrastructure.AzureTables/OnRecord.Infrastructure.AzureTables.csproj" />
     <Project Path="src/OnRecord.Infrastructure/OnRecord.Infrastructure.csproj" />
     <Project Path="src/OnRecord.McpServer/OnRecord.McpServer.csproj" />
     <Project Path="src/OnRecord.ServiceDefaults/OnRecord.ServiceDefaults.csproj" />

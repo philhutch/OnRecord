@@ -88,3 +88,9 @@ nunit-*.xml
 
 # Local deny-list for scripts/privacy-check.sh. Never commit it.
 .privacy/
+
+# Local chat stores (Chat:Store:Sqlite:Path defaults to data/onrecord.db under the host's folder)
+data/
+*.db
+*.db-shm
+*.db-wal

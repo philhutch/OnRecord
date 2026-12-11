@@ -2,6 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="..\OnRecord.Application\OnRecord.Application.csproj" />
     <PackageReference Include="Anthropic" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
