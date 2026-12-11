@@ -123,7 +123,7 @@ switch (modelProvider)
         {
             if (string.IsNullOrWhiteSpace(modelOptions.Model))
             {
-                throw new InvalidOperationException("Set Chat:Model:Model (or Chat__Model__Model) to a Gemini model id, such as gemini-3.8-flash.");
+                throw new InvalidOperationException("Set Chat:Model:Model (or Chat__Model__Model) to a current Gemini model id, such as gemini-3.8-flash.");
             }
 
             // The key comes from Chat:Model:ApiKey when set; otherwise Google.GenAI reads GEMINI_API_KEY / GOOGLE_API_KEY.
@@ -143,7 +143,7 @@ switch (modelProvider)
             if (!string.IsNullOrWhiteSpace(modelOptions.Effort))
             {
                 throw new ArgumentException(
-                    "Chat:Model:Effort is only supported for Anthropic providers ('anthropic' or 'anthropic-meai'). Leave it empty when using 'gemini'.");
+                    "Chat:Model:Effort is not supported for 'gemini' yet. Leave it empty when using 'gemini', or use 'anthropic' / 'anthropic-meai'.");
             }
 
             return new ChatClientChatModel(

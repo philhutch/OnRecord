@@ -2,7 +2,9 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
+using Google.GenAI;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -208,6 +210,113 @@ public sealed class ChatEndpointTests : IDisposable
         });
 
         Assert.Throws<ArgumentException>(() => server.CreateClient());
+    }
+
+    [Fact]
+    public async Task Round_trips_gemini_parallel_tool_calls_thought_signature_and_thinking_usage()
+    {
+        const string thoughtSignatureBase64 = "c2lnbmF0dXJlLWJ5dGVz";
+        var round1Json = $$"""
+            {
+              "candidates": [
+                {
+                  "content": {
+                    "role": "model",
+                    "parts": [
+                      {
+                        "functionCall": { "name": "check_question", "args": { "question": "Has Jordan used Azure SQL?" } },
+                        "thoughtSignature": "{{thoughtSignatureBase64}}"
+                      },
+                      {
+                        "functionCall": { "name": "find_evidence", "args": { "skill": "Azure SQL" } }
+                      }
+                    ]
+                  },
+                  "finishReason": "STOP"
+                }
+              ],
+              "usageMetadata": {
+                "promptTokenCount": 100,
+                "candidatesTokenCount": 20,
+                "thoughtsTokenCount": 300,
+                "totalTokenCount": 420
+              }
+            }
+            """;
+        const string round2Json = """
+            {
+              "candidates": [
+                {
+                  "content": {
+                    "role": "model",
+                    "parts": [ { "text": "Yes, Jordan led the order platform migration to Azure SQL." } ]
+                  },
+                  "finishReason": "STOP"
+                }
+              ],
+              "usageMetadata": {
+                "promptTokenCount": 200,
+                "candidatesTokenCount": 15,
+                "thoughtsTokenCount": 50,
+                "totalTokenCount": 265
+              }
+            }
+            """;
+
+        var handler = new StubHttpHandler(round1Json, round2Json);
+        var geminiClient = new Client(
+            apiKey: "test-key",
+            clientOptions: new Google.GenAI.Types.ClientOptions { HttpClientFactory = () => new HttpClient(handler, disposeHandler: false) });
+        using var innerChatClient = geminiClient.AsIChatClient("gemini-3.8-flash");
+
+        using var server = new ExampleServer(
+            replaceModel: false,
+            settings: new()
+            {
+                ["Chat:Model:Provider"] = "gemini",
+                ["Chat:Model:Model"] = "gemini-3.8-flash",
+                ["Chat:Model:ApiKey"] = "unused",
+            },
+            configureServices: services =>
+            {
+                services.AddKeyedSingleton<Func<IServiceProvider, IChatClient>>(
+                    Program.InnerChatClientKey,
+                    (_, _) => _ => innerChatClient);
+            });
+
+        var activities = new ConcurrentBag<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == OnRecordTelemetry.Name,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activities.Add,
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        var response = await server.CreateClient().PostAsJsonAsync("/chat", new { message = "Has Jordan used Azure SQL?" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Answered", body.GetProperty("outcome").GetString());
+        Assert.Equal("Yes, Jordan led the order platform migration to Azure SQL.", body.GetProperty("answer").GetString());
+
+        // Round 2 outbound request must carry the thoughtSignature and separate functionResponse names for both tools.
+        Assert.Equal(2, handler.RequestBodies.Count);
+        Assert.Contains(thoughtSignatureBase64, handler.RequestBodies[1], StringComparison.Ordinal);
+
+        using var round2Request = JsonDocument.Parse(handler.RequestBodies[1]);
+        var contents = round2Request.RootElement.GetProperty("contents");
+        var toolResponseParts = contents[contents.GetArrayLength() - 1].GetProperty("parts");
+        var responseNames = toolResponseParts.EnumerateArray()
+            .Where(p => p.TryGetProperty("functionResponse", out _))
+            .Select(p => p.GetProperty("functionResponse").GetProperty("name").GetString())
+            .ToList();
+        Assert.Equal(["check_question", "find_evidence"], responseNames);
+
+        // Settled token totals must include Gemini's thinking tokens: (100+320) + (200+65) = 685.
+        var ask = Assert.Single(activities, a => a.OperationName == "chat.ask");
+        Assert.Equal(300L, ask.GetTagItem("onrecord.chat.tokens.input"));
+        Assert.Equal(385L, ask.GetTagItem("onrecord.chat.tokens.output"));
     }
 
     [Theory]
@@ -452,6 +561,22 @@ public sealed class ChatEndpointTests : IDisposable
 
             Requests.Add(request with { Messages = [.. request.Messages] });
             return Task.FromResult(_replies.Dequeue());
+        }
+    }
+
+    private sealed class StubHttpHandler(params string[] replies) : HttpMessageHandler
+    {
+        private readonly Queue<string> _replies = new(replies);
+
+        public List<string> RequestBodies { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            RequestBodies.Add(request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken));
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(_replies.Dequeue(), Encoding.UTF8, "application/json"),
+            };
         }
     }
 }
