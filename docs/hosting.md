@@ -25,7 +25,7 @@ Chat__Store__AzureTables__ConnectionString=UseDevelopmentStorage=true   # Azurit
 Chat__Store__AzureTables__ServiceUri=https://<account>.table.core.windows.net
 ```
 
-It creates two tables, `{prefix}Usage` and `{prefix}Conversations` (`Chat:Store:AzureTables:TablePrefix`, default `OnRecord`). The daily budget is one entity; each change is written only if nobody else wrote it since it was read (`If-Match` with the entity's ETag), and a write that lost the race reads again and retries. Each conversation is one partition with one entity per turn. Text longer than 30,000 characters is cut, because Table Storage holds at most 32K characters in one property.
+It creates two tables, `{prefix}Usage` and `{prefix}Conversations` (`Chat:Store:AzureTables:TablePrefix`, default `OnRecord`). The daily budget is one entity; each change is written only if nobody else wrote it since it was read (`If-Match` with the entity's ETag), and a write that lost the race reads again and retries. A write can also go through while its reply is lost, so the retry is refused as a conflict and the change is applied again; every reservation, settlement and question carries an id, so applying it again counts it once. Each conversation is one partition with one entity per turn. Text longer than 30,000 characters is cut, because Table Storage holds at most 32K characters in one property.
 
 Another store (Postgres, Redis, Cosmos DB) is one class each for `IUsageGuard` and `IConversationLog`. The shared rules for the budget live in `BudgetLedger` and `QuestionWindow`, so a new adapter only has to load, change and save them atomically.
 
