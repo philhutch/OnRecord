@@ -76,7 +76,7 @@ public static class EdgeProtection
         var proxy = chat.GetSection("Proxy").Get<ProxySettings>() ?? new ProxySettings();
         // Chat:TrustedProxies is the older name for Chat:Proxy:TrustedProxies.
         var trusted = proxy.TrustedProxies.Concat(chat.GetSection("TrustedProxies").Get<string[]>() ?? [])
-            .Where(p => !string.IsNullOrWhiteSpace(p)).Distinct(StringComparer.Ordinal).ToArray();
+            .Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).Distinct(StringComparer.Ordinal).ToArray();
         if (proxy.ForwardLimit < 1)
         {
             throw new ArgumentOutOfRangeException(nameof(ProxySettings.ForwardLimit), "Chat:Proxy:ForwardLimit must be at least 1.");
@@ -95,11 +95,11 @@ public static class EdgeProtection
             {
                 if (entry.Contains('/'))
                 {
-                    networks.Add(System.Net.IPNetwork.Parse(entry.Trim()));
+                    networks.Add(System.Net.IPNetwork.Parse(entry));
                 }
                 else
                 {
-                    proxies.Add(IPAddress.Parse(entry.Trim()));
+                    proxies.Add(IPAddress.Parse(entry));
                 }
             }
 
@@ -182,7 +182,18 @@ public static class EdgeProtection
 
     private static PartitionedRateLimiter<HttpContext> ChainedLimiter(RateLimitSettings limits)
     {
+        // A chain takes permits in order and, when a later limiter refuses, hands back the earlier leases. Only the
+        // concurrency limiter gets its slot back, so it goes first: a busy server doesn't use up a visitor's
+        // per-minute allowance. Per-client comes before all-clients, so a client over its own limit doesn't eat
+        // into everyone else's.
         var chain = new List<PartitionedRateLimiter<HttpContext>>();
+        if (limits.MaxConcurrent > 0)
+        {
+            chain.Add(PartitionedRateLimiter.Create<HttpContext, string>(http => Limited(http)
+                ? RateLimitPartition.GetConcurrencyLimiter("all", _ => new ConcurrencyLimiterOptions { PermitLimit = limits.MaxConcurrent, QueueLimit = 0 })
+                : RateLimitPartition.GetNoLimiter("")));
+        }
+
         if (limits.PerClientPerMinute > 0)
         {
             chain.Add(PartitionedRateLimiter.Create<HttpContext, string>(http => Limited(http)
@@ -196,13 +207,6 @@ public static class EdgeProtection
         {
             chain.Add(PartitionedRateLimiter.Create<HttpContext, string>(http => Limited(http)
                 ? RateLimitPartition.GetFixedWindowLimiter("all", _ => Window(limits.AllClientsPerMinute))
-                : RateLimitPartition.GetNoLimiter("")));
-        }
-
-        if (limits.MaxConcurrent > 0)
-        {
-            chain.Add(PartitionedRateLimiter.Create<HttpContext, string>(http => Limited(http)
-                ? RateLimitPartition.GetConcurrencyLimiter("all", _ => new ConcurrencyLimiterOptions { PermitLimit = limits.MaxConcurrent, QueueLimit = 0 })
                 : RateLimitPartition.GetNoLimiter("")));
         }
 

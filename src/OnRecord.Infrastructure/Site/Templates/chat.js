@@ -232,6 +232,7 @@
       var response = null;
       var body = null;
       var hookError = null;
+      var sent = null;
       // Sends once; when the API asks for the human check (401), runs it and sends once more.
       for (var attempt = 0; attempt < 2 && !hookError && mine === generation; attempt++) {
         var request = {
@@ -244,6 +245,7 @@
             setStatus("Checking this is a person's browser…");
           }
           var token = await check.token(attempt > 0);
+          sent = token || null;
           if (token) {
             request.headers[SESSION_HEADER] = token;
           }
@@ -275,7 +277,7 @@
         if (!response || response.status !== 401) {
           break;
         }
-        check.needed();
+        check.needed(sent);
       }
 
       if (mine !== generation) {
@@ -622,8 +624,12 @@
     function saved() {
       try {
         var token = JSON.parse(read(tabStore, TOKEN_KEY) || "null");
-        // A minute's margin, so a token doesn't run out on the way.
-        return token && typeof token.value === "string" && token.expiresAt - 60000 > Date.now() ? token.value : null;
+        // A margin (a minute, or a quarter of a short token's life), so a token doesn't run out on the way.
+        if (!token || typeof token.value !== "string") {
+          return null;
+        }
+        var margin = typeof token.margin === "number" ? token.margin : 60000;
+        return token.expiresAt - margin > Date.now() ? token.value : null;
       } catch (error) {
         return null;
       }
@@ -667,27 +673,44 @@
       if (!session.ok || !body || typeof body.token !== "string") {
         throw new Error((body && body.answer) || "The check that this is a person's browser didn't pass. Please reload the page and try again.");
       }
+      var expiresAt = Date.parse(body.expiresAt);
       write(tabStore, CHECK_KEY, "on");
-      write(tabStore, TOKEN_KEY, JSON.stringify({ value: body.token, expiresAt: Date.parse(body.expiresAt) }));
+      write(tabStore, TOKEN_KEY, JSON.stringify({
+        value: body.token,
+        expiresAt: expiresAt,
+        margin: Math.min(60000, Math.max(0, (expiresAt - Date.now()) / 4)),
+      }));
       return body.token;
     }
 
     return {
-      // The token to send, solving a new puzzle first when the API is known to want one (or when forced).
-      token: async function (force) {
-        if (force) {
-          remove(tabStore, TOKEN_KEY);
+      // The token to send. Solves a puzzle first when the API is known to want one, or when it has just asked
+      // (required). A puzzle already being solved (the warm-up) is waited for rather than solved twice.
+      token: async function (required) {
+        if (pending) {
+          try {
+            await pending;
+          } catch (error) {
+            if (required) {
+              throw error;
+            }
+            // Otherwise POST /chat decides whether the check is needed.
+          }
         }
         var token = saved();
-        if (token || (!force && read(tabStore, CHECK_KEY) !== "on")) {
+        if (token || (!required && read(tabStore, CHECK_KEY) !== "on")) {
           return token;
         }
         return run();
       },
-      // The API answered 401: the check is on, and the saved token (if any) is no good.
-      needed: function () {
+      // The API answered 401 to a request that carried `rejected` (or no token): the check is on, and that token is
+      // no good. A newer one, saved by a warm-up that finished meanwhile, is kept.
+      needed: function (rejected) {
         write(tabStore, CHECK_KEY, "on");
-        remove(tabStore, TOKEN_KEY);
+        var current = saved();
+        if (!current || current === rejected) {
+          remove(tabStore, TOKEN_KEY);
+        }
       },
       // Solves ahead of time, unless the check is known to be off. Errors wait for the real question.
       warmUp: function () {
@@ -741,7 +764,7 @@
   // stopped and its blob: address released either way.
   function solve(challenge) {
     if (!challenge || challenge.algorithm !== "SHA-256" || typeof challenge.salt !== "string"
-      || typeof challenge.challenge !== "string" || !(challenge.maxnumber >= 0)) {
+      || typeof challenge.challenge !== "string" || !Number.isFinite(challenge.maxnumber) || challenge.maxnumber < 0) {
       return Promise.resolve(null);
     }
     if (!window.crypto || !window.crypto.subtle) {

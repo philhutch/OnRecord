@@ -224,13 +224,48 @@ public sealed class ChatEndpointTests : IDisposable
         var http = server.CreateClient();
 
         var first = http.PostAsJsonAsync("/chat", new { message = "Where does Jordan work?" });
-        await model.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        var second = await http.PostAsJsonAsync("/chat", new { message = "And before?" });
-        model.Release.SetResult();
+        HttpResponseMessage second;
+        try
+        {
+            await model.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            second = await http.PostAsJsonAsync("/chat", new { message = "And before?" });
+        }
+        finally
+        {
+            model.Release.TrySetResult();
+        }
 
         Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
         Assert.Equal(TimeSpan.FromSeconds(1), second.Headers.RetryAfter?.Delta);
         Assert.Equal(HttpStatusCode.OK, (await first).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_request_turned_away_for_concurrency_keeps_the_visitors_per_minute_allowance()
+    {
+        var model = new GatedModel();
+        using var server = new ExampleServer(
+            settings: new() { ["Chat:RateLimits:MaxConcurrent"] = "1", ["Chat:RateLimits:PerClientPerMinute"] = "2" },
+            configureServices: services => services.AddSingleton<IChatModel>(model));
+        var http = server.CreateClient();
+
+        var first = http.PostAsJsonAsync("/chat", new { message = "Where does Jordan work?" });
+        HttpResponseMessage busy;
+        try
+        {
+            await model.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            busy = await http.PostAsJsonAsync("/chat", new { message = "And before?" });
+        }
+        finally
+        {
+            model.Release.TrySetResult();
+        }
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, busy.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await first).StatusCode);
+        // The concurrency check runs first, so the busy request didn't use up one of the two per-minute permits.
+        Assert.Equal(HttpStatusCode.OK, (await http.PostAsJsonAsync("/chat", new { message = "And before?" })).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await http.PostAsJsonAsync("/chat", new { message = "Anything else?" })).StatusCode);
     }
 
     /// <summary>Holds the first model call open until released, to fill the concurrency limit.</summary>
@@ -397,6 +432,15 @@ public sealed class ChatEndpointTests : IDisposable
         var response = await _server.CreateClient().GetAsync("/chat/challenge");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_blank_human_check_secret_counts_as_unset()
+    {
+        var settings = new Dictionary<string, string> { ["Chat:HumanCheck:Provider"] = "altcha", ["Chat:HumanCheck:Secret"] = new string(' ', 40) };
+        using var server = new ExampleServer(settings: settings);
+
+        Assert.Equal(HttpStatusCode.OK, (await server.CreateClient().GetAsync("/chat/challenge")).StatusCode);
     }
 
     [Theory]
