@@ -22,6 +22,8 @@ docker build -f src/OnRecord.McpServer/Dockerfile -t onrecord-mcp-server .
 CHAT_MODEL=claude-opus-5-5 ANTHROPIC_API_KEY=<your key> docker compose up --build
 ```
 
+Both ports are published on `127.0.0.1` only, so nothing outside your computer can reach them. To keep visitor limits and session tokens across restarts, also set `CHAT_CLIENT_KEY_SECRET` (and optionally `CHAT_HUMAN_CHECK_SECRET`) to 32 or more random characters in your environment.
+
 - Chat API: http://localhost:5081. Check it with `curl localhost:5081/health`.
 - MCP server: http://localhost:5080/mcp. Point an MCP client at it.
 - To try the reference front end, build the site with `--api-base http://localhost:5081` and serve it from http://localhost:8080 (see [chat-front-end.md](chat-front-end.md)). The compose file already allows that origin.

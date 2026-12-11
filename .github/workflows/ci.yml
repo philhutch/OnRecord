@@ -38,7 +38,8 @@ jobs:
           docker build -f src/OnRecord.McpServer/Dockerfile -t onrecord-mcp-server .
       - name: Start both with the example person
         run: |
-          docker run -d --name chat-api -p 5081:8080 -v "$PWD/examples/jordan-sample:/knowledge:ro" \
+          mkdir -p "$RUNNER_TEMP/chat-data" && chmod 777 "$RUNNER_TEMP/chat-data"
+          docker run -d --name chat-api -p 5081:8080 -v "$PWD/examples/jordan-sample:/knowledge:ro" -v "$RUNNER_TEMP/chat-data:/data" \
             -e Chat__Model__Model=smoke-test -e Chat__Model__ApiKey=unused onrecord-chat-api
           docker run -d --name mcp-server -p 5080:8080 -v "$PWD/examples/jordan-sample:/knowledge:ro" onrecord-mcp-server
       - name: Smoke test
@@ -50,7 +51,25 @@ jobs:
           test "$(curl --silent -o /dev/null -w '%{http_code}' http://localhost:5081/chat -H 'Content-Type: application/json' -d '{"message":"Hi"}')" = 401
           curl --silent --fail http://localhost:5080/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
             -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | grep -q get_profile
-          docker run --rm -v "$PWD/examples/jordan-sample:/knowledge:ro" onrecord-chat-api --cleanup
+          test "$(docker exec chat-api id -u)" = 1654
+          test "$(docker exec mcp-server id -u)" = 1654
+      - name: Cleanup job deletes expired data from the API's own store
+        run: |
+          command -v sqlite3 > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq sqlite3)
+          db="$RUNNER_TEMP/chat-data/onrecord.db"
+          docker stop chat-api > /dev/null
+          # .NET ticks: 100 ns since 0001-01-01. One conversation from 0001-01-01 (long expired), one from now.
+          now=$(( $(date +%s) * 10000000 + 621355968000000000 ))
+          sudo sqlite3 "$db" "INSERT INTO conversations VALUES ('0000000000000000000000000000dead', 0), ('00000000000000000000000000000f00', $now);
+            INSERT INTO conversation_turns VALUES ('0000000000000000000000000000dead', 1, 0, 'Q', 'A', '[]'), ('00000000000000000000000000000f00', 1, $now, 'Q', 'A', '[]');"
+          docker run --rm -v "$PWD/examples/jordan-sample:/knowledge:ro" -v "$RUNNER_TEMP/chat-data:/data" onrecord-chat-api --cleanup
+          test "$(sudo sqlite3 "$db" "SELECT group_concat(id) FROM conversations")" = 00000000000000000000000000000f00
+          test "$(sudo sqlite3 "$db" "SELECT count(*) FROM conversation_turns")" = 1
+      - name: Data survives a restart
+        run: |
+          docker start chat-api > /dev/null
+          curl --silent --fail --retry 15 --retry-delay 2 --retry-all-errors http://localhost:5081/health > /dev/null
+          test "$(sudo sqlite3 "$RUNNER_TEMP/chat-data/onrecord.db" "SELECT count(*) FROM conversations")" = 1
       - name: Show logs
         if: always()
         run: |
