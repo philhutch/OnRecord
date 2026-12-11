@@ -160,7 +160,7 @@ public sealed class ChatEndpointTests : IDisposable
         server.CreateClient();
 
         Assert.Equal(0, await ChatStores.PurgeExpiredAsync(server.Services));
-        Assert.Equal(2, server.Services.GetServices<OnRecord.Infrastructure.Chat.Storage.IStoreMaintenance>().Count());
+        Assert.Equal(3, server.Services.GetServices<OnRecord.Infrastructure.Chat.Storage.IStoreMaintenance>().Count());
     }
 
     [Fact]
@@ -303,6 +303,61 @@ public sealed class ChatEndpointTests : IDisposable
             });
             next(app);
         };
+    }
+
+    [Fact]
+    public async Task With_the_human_check_on_a_question_needs_a_session_token_from_a_solved_puzzle()
+    {
+        using var server = new ExampleServer(settings: new() { ["Chat:HumanCheck:Provider"] = "altcha", ["Chat:HumanCheck:MaxNumber"] = "2000" });
+        server.Model.Enqueue(Say("Jordan works at Contoso."));
+        var http = server.CreateClient();
+
+        var refused = await http.PostAsJsonAsync("/chat", new { message = "Where does Jordan work?" });
+        Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+        Assert.Equal(HumanCheckEndpoints.Scheme, refused.Headers.WwwAuthenticate.ToString());
+        Assert.Empty(server.Model.Requests);
+
+        var puzzle = await http.GetFromJsonAsync<JsonElement>("/chat/challenge");
+        var solution = OnRecord.Infrastructure.HumanCheck.AltchaHumanCheck.Solve(new HumanChallenge(
+            puzzle.GetProperty("algorithm").GetString()!,
+            puzzle.GetProperty("challenge").GetString()!,
+            puzzle.GetProperty("salt").GetString()!,
+            puzzle.GetProperty("signature").GetString()!,
+            puzzle.GetProperty("maxnumber").GetInt64()));
+        var session = await http.PostAsJsonAsync("/chat/session", new { solution });
+        Assert.Equal(HttpStatusCode.OK, session.StatusCode);
+        var token = (await session.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
+
+        using var ask = new HttpRequestMessage(HttpMethod.Post, "/chat") { Content = JsonContent.Create(new { message = "Where does Jordan work?" }) };
+        ask.Headers.Add(ChatHeaders.SessionToken, token);
+        Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(ask)).StatusCode);
+
+        // One puzzle, one session: the same solution can't mint a second token.
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.PostAsJsonAsync("/chat/session", new { solution })).StatusCode);
+
+        using var forged = new HttpRequestMessage(HttpMethod.Post, "/chat") { Content = JsonContent.Create(new { message = "Hi" }) };
+        forged.Headers.Add(ChatHeaders.SessionToken, token![..^2] + "xx");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await http.SendAsync(forged)).StatusCode);
+    }
+
+    [Fact]
+    public async Task With_the_human_check_off_there_is_no_challenge_endpoint()
+    {
+        var response = await _server.CreateClient().GetAsync("/chat/challenge");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Chat:HumanCheck:Provider", "captcha-service")]
+    [InlineData("Chat:HumanCheck:Secret", "too-short")]
+    [InlineData("Chat:HumanCheck:MaxNumber", "10")]
+    public void Refuses_to_start_with_a_bad_human_check_setting(string key, string value)
+    {
+        var settings = new Dictionary<string, string> { ["Chat:HumanCheck:Provider"] = "altcha", [key] = value };
+        using var server = new ExampleServer(settings: settings);
+
+        Assert.ThrowsAny<Exception>(() => server.CreateClient());
     }
 
     [Fact]
@@ -610,7 +665,7 @@ public sealed class ChatEndpointTests : IDisposable
         var paths = document.RootElement.GetProperty("paths");
         Assert.False(paths.TryGetProperty("/", out _));
         var chat = paths.GetProperty("/chat").GetProperty("post");
-        Assert.Equal(["200", "400", "429", "503"], chat.GetProperty("responses").EnumerateObject().Select(response => response.Name).Order());
+        Assert.Equal(["200", "400", "401", "429", "503"], chat.GetProperty("responses").EnumerateObject().Select(response => response.Name).Order());
         Assert.Equal(
             "What has this person built with Azure?",
             chat.GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("example").GetProperty("message").GetString());
@@ -679,6 +734,8 @@ public sealed class ChatEndpointTests : IDisposable
             builder.UseSetting("Knowledge:Path", Example);
             builder.UseSetting("Chat:Limits:QuestionsPerClientPerHour", "2");
             builder.UseSetting("Chat:Store:Sqlite:Path", SqlitePath);
+            // Most tests skip the human check; HumanCheckTests turn it on.
+            builder.UseSetting("Chat:HumanCheck:Provider", "none");
             foreach (var (key, value) in settings ?? [])
             {
                 builder.UseSetting(key, value);

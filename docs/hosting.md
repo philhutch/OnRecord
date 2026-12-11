@@ -12,6 +12,8 @@ The chat API keeps two kinds of state: the usage limits (each visitor's question
 | Memory | `memory` | No | No | Nothing |
 | Azure Table Storage | `azure-tables` | Yes | Yes | A storage account (or Azurite locally) |
 
+Used human-check puzzles are kept in the same store until they expire, so a solution can't be replayed (see [Human check](#human-check)).
+
 **SQLite** is the default because it needs no service: the file lives at `Chat:Store:Sqlite:Path` (`data/onrecord.db` under the host's folder). In a container, mount a volume there, or the file goes when the container does. Don't put it on a network file share: SQLite's locking isn't reliable there. Every check, reservation and settlement is one write transaction, so concurrent requests can't overspend the budget.
 
 **Memory** is for tests and quick local runs. Everything resets when the process stops.
@@ -111,6 +113,27 @@ Before a request reaches the usage guard or the model, the chat endpoints apply 
 | `Chat:RateLimits:MaxConcurrent` | 32 | Requests handled at the same time. |
 
 0 turns a limit off. A request over a limit gets `429` with a `Retry-After` header and the usual JSON body (`outcome: LimitReached`), so the reference front end shows it like any other limit. These limits are counted in each process's memory: with several instances, each instance allows this much.
+
+## Human check
+
+Every model call costs the site owner money, so the chat API can ask for a human check before it answers. The default is self-hosted proof of work in the ALTCHA format: no third-party script, no cookie, no personal data.
+
+1. `GET /chat/challenge` returns a puzzle: `algorithm` (`SHA-256`), `challenge`, `salt` (with an `expires` time), `signature` and `maxnumber`.
+2. The browser finds `n` (0 to `maxnumber`) where SHA-256(`salt` + `n`) in hex equals `challenge`, and sends `{ "solution": "<Base64 JSON>" }` to `POST /chat/session`. The solution is Base64 of `{ algorithm, challenge, number, salt, signature }`, as ALTCHA solvers produce it.
+3. The API checks the signature, the hash and the expiry, marks the puzzle as used (each one works once, recorded in the chosen store until it expires) and returns a signed session token with its expiry.
+4. `POST /chat` needs that token in the `X-OnRecord-Session` header. Without a valid one it answers `401` with `WWW-Authenticate: OnRecord-HumanCheck`.
+
+The reference front end does all of this by itself (see [chat-front-end.md](chat-front-end.md#human-check)).
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `Chat:HumanCheck:Provider` | `altcha` | `altcha`, or `none` to turn the check off (the Development settings turn it off so Swagger works without a token). |
+| `Chat:HumanCheck:Secret` | `Chat:ClientKeySecret`, else random per start | At least 32 characters. Signs puzzles and tokens; set the same one on every instance. Without one, tokens stop working when the server restarts and visitors quietly solve a new puzzle. |
+| `Chat:HumanCheck:MaxNumber` | 100,000 | Puzzle size: a browser tries about half this many hashes. Raise it to slow scripts down. |
+| `Chat:HumanCheck:ChallengeMinutes` | 10 | How long a puzzle can be solved and used. |
+| `Chat:HumanCheck:SessionMinutes` | 120 | How long a session token lasts. |
+
+Proof of work raises the cost of abuse; it doesn't stop a determined attacker with computing power. The rate limits, the hourly question limit and the daily token budget still apply after it. A hosted check could be added as another `IHumanCheck` adapter.
 
 ## CORS
 

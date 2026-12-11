@@ -45,10 +45,20 @@ Set when building, so the page needs no separate config file:
 
 When the pages are on one host (a static site host) and the API on another (`api.example.com`), the browser checks CORS:
 
-- List the pages' origin in the API's `Chat:AllowedOrigins`, such as `https://example.com`. The API allows `POST` with a `Content-Type` header, which is all the page sends.
+- List the pages' origin in the API's `Chat:AllowedOrigins`, such as `https://example.com`. The API allows `GET` and `POST` with the `Content-Type` and `X-OnRecord-Session` headers, which is all the page sends.
 - The page sends no cookies or credentials (`credentials: "omit"`), so no credentialed CORS is needed.
 - A header added by a `beforeSend` hook (below) must also be allowed by the API.
-- A Content Security Policy for the pages needs `connect-src` to include the API's origin. The pages have no inline scripts or styles, so `script-src 'self'` and `style-src 'self'` work.
+- A Content Security Policy for the pages needs `connect-src` to include the API's origin. The pages have no inline scripts or styles, so `script-src 'self'` and `style-src 'self'` work. The human check solves its puzzle in a worker started from a `blob:` address; allow it with `worker-src blob:`, or leave it out and the puzzle is solved on the page instead (a little less smooth while typing, same result).
+
+## Human check
+
+When the API's human check is on (`Chat:HumanCheck`, see the API's [hosting guide](hosting.md#human-check)), `chat.js` handles it with nothing to set up:
+
+1. When the visitor first focuses the ask box, it fetches a puzzle from `GET /chat/challenge` and solves it in the background. If that answers 404 (the check is off), it stops asking for the rest of the tab.
+2. It swaps the solution for a session token at `POST /chat/session` and keeps the token in `sessionStorage` (this tab only, no cookie).
+3. Every question carries the token in the `X-OnRecord-Session` header. If the API answers 401 (the token expired, or the check was turned on later), the script solves a new puzzle and sends the question once more.
+
+The puzzle is ALTCHA-compatible proof of work: find `n` where SHA-256(`salt` + `n`) in hex equals `challenge`. A browser solves the default size in well under a second; a script has to do the same for every session it wants. Nothing is loaded from another company. The page needs a secure context (https, or `localhost` while developing) for the browser's hashing.
 
 ## Make it your own
 
@@ -82,7 +92,8 @@ A site can add its own script after `chat.js` (a `defer` script runs in time) an
 
 ```js
 // Runs before each question is sent; may be async. Change the request in place, or throw to cancel the send
-// (the question goes back in the box and the error's message is shown). This is where a human check adds its token (#42).
+// (the question goes back in the box and the error's message is shown). The built-in human check has already added
+// its X-OnRecord-Session header by then.
 OnRecordChat.on("beforeSend", async (request) => {
   // request = { url, headers, body: { message, conversationId } }
   request.headers["X-Example-Token"] = await getToken();

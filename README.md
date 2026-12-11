@@ -65,6 +65,8 @@ Chat__Model__Model=claude-opus-5-5 dotnet run --project src/OnRecord.ChatApi
 curl -s localhost:5081/chat -H 'Content-Type: application/json' -d '{"message":"Has Jordan worked with Azure SQL?"}'
 ```
 
+`dotnet run` uses the Development settings, which turn the human check off. Outside Development, `POST /chat` needs a session token from a solved puzzle first; the reference front end handles that by itself ([docs/hosting.md](docs/hosting.md#human-check)).
+
 In the Development environment (the default when you run it from Visual Studio or with `dotnet run`), the API also serves a Swagger page at http://localhost:5081/swagger (which Visual Studio opens automatically on F5). Open `POST /chat`, choose **Try it out**, edit the question and choose **Execute** — or send requests directly from [src/OnRecord.ChatApi/OnRecord.ChatApi.http](src/OnRecord.ChatApi/OnRecord.ChatApi.http). To ask a follow-up, add the `conversationId` from the reply to the next request. The page and its OpenAPI document (`/openapi/v1.json`) are not served in Production.
 
 For Visual Studio, both hosts are wired for User Secrets (**Manage User Secrets** or `dotnet user-secrets`). `OnRecord.ChatApi` stops at startup until `Chat:Model:Model` is set, so put `Chat:Model:Model` (and optionally `Chat:Model:ApiKey` and a local `Knowledge:Path`) in User Secrets before pressing F5. Both projects' `appsettings.Development.json` already point at `examples/jordan-sample`; if you override `Knowledge:Path` in User Secrets, use the `(Sample)` launch profile (`OnRecord.ChatApi (Sample)` or `OnRecord.McpServer (Sample)`) to switch back to the example person without editing your secrets.
@@ -97,6 +99,10 @@ Settings (in `appsettings.json`, or environment variables such as `Chat__Limits_
 | `Chat:MaxSuggestions` | 3 | Most follow-up questions suggested with an answer (0 for none). |
 | `Chat:ExtraInstructions` | (none) | Your own style rules, added after the engine's rules. |
 | `Chat:AllowedOrigins` | (none) | Origins allowed to call `/chat` from a browser (CORS). |
+| `Chat:HumanCheck:Provider` | `altcha` | Self-hosted proof-of-work check before any model call (`none` turns it off; Development turns it off). See [docs/hosting.md](docs/hosting.md#human-check). |
+| `Chat:HumanCheck:Secret` | `Chat:ClientKeySecret`, else random | Signs puzzles and session tokens (32+ characters). Same value on every instance. |
+| `Chat:HumanCheck:MaxNumber` | 100,000 | Puzzle size. |
+| `Chat:HumanCheck:SessionMinutes` | 120 | How long a session token lasts. |
 | `Chat:Proxy:TrustedProxies` | (none) | Addresses or CIDR ranges of the proxies in front of the API. Only they may set the visitor's address. (`Chat:TrustedProxies` still works.) |
 | `Chat:Proxy:ForwardedForHeader` | `X-Forwarded-For` | The header that carries the visitor's address, for an edge service that sends its own. |
 | `Chat:Proxy:ForwardLimit` | 1 | How many proxies sit in front of the API. |

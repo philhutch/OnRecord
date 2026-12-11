@@ -21,7 +21,7 @@
   // --- Hooks for a site's own script, loaded after this one (a deferred script runs in time).
   //   OnRecordChat.on("beforeSend", async (request) => { request.headers["X-Example"] = "..."; });
   //     request = { url, headers, body: { message, conversationId } }. Change it in place; throw to cancel.
-  //     This is where a human check (proof-of-work token) gets attached.
+  //     The built-in human check has already added its session token header by then.
   //   OnRecordChat.on("afterAnswer", (element, response) => { ... });
   //     element is the answer's message element; response is the parsed POST /chat body (for example, to show sources).
   var hooks = { beforeSend: [], afterAnswer: [] };
@@ -105,7 +105,9 @@
     var name = app.getAttribute("data-name") || "this person";
     var chatDays = parseInt(app.getAttribute("data-chat-days") || "7", 10);
     var store = chatDays > 0 ? localStore() : sessionStore();
-    var chatUrl = endpoint(app.getAttribute("data-api-base") || "", "chat");
+    var apiBase = app.getAttribute("data-api-base") || "";
+    var chatUrl = endpoint(apiBase, "chat");
+    var check = humanCheck(apiBase);
     var maxLength = parseInt(question.getAttribute("maxlength") || "0", 10);
     var defaultPlaceholder = question.getAttribute("placeholder") || "";
     var coarsePointer = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
@@ -143,6 +145,10 @@
       }
     });
     question.addEventListener("input", updateCounter);
+    // Start the human check while the visitor types, so the first answer isn't kept waiting for it.
+    question.addEventListener("focus", function () {
+      check.warmUp();
+    });
 
     app.addEventListener("click", function (event) {
       var target = event.target instanceof Element ? event.target : null;
@@ -226,19 +232,34 @@
       var response = null;
       var body = null;
       var hookError = null;
-      var request = {
-        url: chatUrl,
-        headers: { "Content-Type": "application/json" },
-        body: { message: text, conversationId: state.conversationId || null },
-      };
-      try {
-        for (var i = 0; i < hooks.beforeSend.length; i++) {
-          await hooks.beforeSend[i](request);
+      // Sends once; when the API asks for the human check (401), runs it and sends once more.
+      for (var attempt = 0; attempt < 2 && !hookError && mine === generation; attempt++) {
+        var request = {
+          url: chatUrl,
+          headers: { "Content-Type": "application/json" },
+          body: { message: text, conversationId: state.conversationId || null },
+        };
+        try {
+          if (attempt > 0) {
+            setStatus("Checking this is a person's browser…");
+          }
+          var token = await check.token(attempt > 0);
+          if (token) {
+            request.headers[SESSION_HEADER] = token;
+          }
+          if (attempt > 0) {
+            setStatus("Checking " + name + "'s record…");
+          }
+          for (var i = 0; i < hooks.beforeSend.length; i++) {
+            await hooks.beforeSend[i](request);
+          }
+        } catch (error) {
+          hookError = error || new Error("");
+          break;
         }
-      } catch (error) {
-        hookError = error || new Error("");
-      }
-      if (!hookError && mine === generation) {
+        if (mine !== generation) {
+          break;
+        }
         try {
           response = await fetch(request.url, {
             method: "POST",
@@ -251,6 +272,10 @@
         } catch (error) {
           response = null;
         }
+        if (!response || response.status !== 401) {
+          break;
+        }
+        check.needed();
       }
 
       if (mine !== generation) {
@@ -300,7 +325,7 @@
       if (response.status === 429) {
         return (fromServer || "You've reached the question limit for now. ") + "The overview and full resume still work.";
       }
-      if (response.status === 400 && fromServer) {
+      if ((response.status === 400 || response.status === 401) && fromServer) {
         return fromServer.trim();
       }
       return (fromServer || "The chat can't answer right now. ") + "Your question is still in the box. The overview and full resume still work.";
@@ -572,6 +597,176 @@
 
   function isText(value) {
     return typeof value === "string" && value.length > 0;
+  }
+
+  // --- Human check -----------------------------------------------------------------------------------------------
+  //
+  // When the API asks for it (401 from POST /chat), the page gets a small proof-of-work puzzle (ALTCHA format) from
+  // the API itself, solves it in a background worker and swaps the answer for a session token, which it keeps for
+  // this tab only. Nothing is loaded from anyone else, and no cookie is set. GET /chat/challenge answering 404 means
+  // the check is off, and the page stops asking.
+
+  var SESSION_HEADER = "X-OnRecord-Session";
+  var TOKEN_KEY = "onrecord-session";
+  var CHECK_KEY = "onrecord-human-check";
+
+  function humanCheck(apiBase) {
+    var challengeUrl = endpoint(apiBase, "chat/challenge");
+    var sessionUrl = endpoint(apiBase, "chat/session");
+    var tabStore = sessionStore();
+    var pending = null;
+
+    function saved() {
+      try {
+        var token = JSON.parse(read(tabStore, TOKEN_KEY) || "null");
+        // A minute's margin, so a token doesn't run out on the way.
+        return token && typeof token.value === "string" && token.expiresAt - 60000 > Date.now() ? token.value : null;
+      } catch (error) {
+        return null;
+      }
+    }
+
+    function run() {
+      if (!pending) {
+        pending = solveOne().finally(function () { pending = null; });
+      }
+      return pending;
+    }
+
+    async function solveOne() {
+      var response = await fetch(challengeUrl, { credentials: "omit", cache: "no-store" });
+      if (response.status === 404) {
+        write(tabStore, CHECK_KEY, "off");
+        return null;
+      }
+      if (!response.ok) {
+        throw new Error("The check that this is a person's browser couldn't start. Please try again in a moment.");
+      }
+      var challenge = await response.json();
+      var number = await solve(challenge);
+      if (number === null) {
+        throw new Error("The check that this is a person's browser didn't finish. Please reload the page and try again.");
+      }
+      var solution = btoa(JSON.stringify({
+        algorithm: challenge.algorithm,
+        challenge: challenge.challenge,
+        number: number,
+        salt: challenge.salt,
+        signature: challenge.signature,
+      }));
+      var session = await fetch(sessionUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ solution: solution }),
+        credentials: "omit",
+      });
+      var body = await session.json().catch(function () { return null; });
+      if (!session.ok || !body || typeof body.token !== "string") {
+        throw new Error((body && body.answer) || "The check that this is a person's browser didn't pass. Please reload the page and try again.");
+      }
+      write(tabStore, CHECK_KEY, "on");
+      write(tabStore, TOKEN_KEY, JSON.stringify({ value: body.token, expiresAt: Date.parse(body.expiresAt) }));
+      return body.token;
+    }
+
+    return {
+      // The token to send, solving a new puzzle first when the API is known to want one (or when forced).
+      token: async function (force) {
+        if (force) {
+          remove(tabStore, TOKEN_KEY);
+        }
+        var token = saved();
+        if (token || (!force && read(tabStore, CHECK_KEY) !== "on")) {
+          return token;
+        }
+        return run();
+      },
+      // The API answered 401: the check is on, and the saved token (if any) is no good.
+      needed: function () {
+        write(tabStore, CHECK_KEY, "on");
+        remove(tabStore, TOKEN_KEY);
+      },
+      // Solves ahead of time, unless the check is known to be off. Errors wait for the real question.
+      warmUp: function () {
+        if (read(tabStore, CHECK_KEY) !== "off" && !saved()) {
+          run().catch(function () { /* tried again when the question is sent */ });
+        }
+      },
+    };
+  }
+
+  // Finds n where SHA-256(salt + n) in hex is the challenge. In a worker when the page allows one, so typing stays
+  // smooth; on the page itself otherwise. Hashes are checked in batches, which the browser runs side by side.
+  function solver(scope) {
+    scope.onmessage = async function (event) {
+      var task = event.data;
+      var encoder = new TextEncoder();
+      var target = task.challenge;
+      for (var start = 0; start <= task.maxnumber; start += 500) {
+        var batch = [];
+        for (var n = start; n < start + 500 && n <= task.maxnumber; n++) {
+          batch.push(crypto.subtle.digest("SHA-256", encoder.encode(task.salt + n)));
+        }
+        var digests = await Promise.all(batch);
+        for (var i = 0; i < digests.length; i++) {
+          var bytes = new Uint8Array(digests[i]);
+          var hex = "";
+          for (var j = 0; j < bytes.length; j++) {
+            hex += (bytes[j] < 16 ? "0" : "") + bytes[j].toString(16);
+          }
+          if (hex === target) {
+            scope.postMessage(start + i);
+            return;
+          }
+        }
+      }
+      scope.postMessage(null);
+    };
+  }
+
+  var SOLVER = "(" + solver.toString() + ")(self);";
+
+  function solve(challenge) {
+    if (!challenge || challenge.algorithm !== "SHA-256" || typeof challenge.salt !== "string" || !(challenge.maxnumber >= 0)) {
+      return Promise.resolve(null);
+    }
+    if (!window.crypto || !window.crypto.subtle) {
+      return Promise.reject(new Error("This page needs a secure (https) connection for the chat."));
+    }
+    var task = { challenge: challenge.challenge, salt: challenge.salt, maxnumber: challenge.maxnumber };
+    return new Promise(function (resolve) {
+      var worker = null;
+      try {
+        worker = new Worker(URL.createObjectURL(new Blob([SOLVER], { type: "text/javascript" })));
+      } catch (error) {
+        worker = null;
+      }
+      if (!worker) {
+        solveHere(task).then(resolve);
+        return;
+      }
+      worker.onmessage = function (event) {
+        worker.terminate();
+        resolve(event.data);
+      };
+      worker.onerror = function (event) {
+        // A content policy can block workers from blob: addresses; solve on the page instead.
+        if (event && event.preventDefault) {
+          event.preventDefault();
+        }
+        worker.terminate();
+        solveHere(task).then(resolve);
+      };
+      worker.postMessage(task);
+    });
+  }
+
+  function solveHere(task) {
+    return new Promise(function (resolve) {
+      var scope = { postMessage: resolve };
+      solver(scope);
+      scope.onmessage({ data: task });
+    });
   }
 
   // Storage can be blocked (private modes, strict settings); the chat then simply isn't kept.
