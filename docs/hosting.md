@@ -31,7 +31,9 @@ Another store (Postgres, Redis, Cosmos DB) is one class each for `IUsageGuard` a
 
 ### Reservations that are never settled
 
-Every model call reserves tokens before it starts and settles them when it ends. If a server stops in the middle, nobody settles its reservation. The SQLite and Table Storage stores drop a reservation after `Chat:Limits:ReservationTimeoutMinutes` (10 by default), so a crash can't hold budget for the rest of the day. Keep the timeout longer than the slowest model call: a reservation that expires while its call is still running frees its tokens early, so the cap can be passed by up to that call's size. The call's real usage is still charged when it settles.
+Every model call reserves tokens before it starts and settles them when it ends. If a server stops in the middle, nobody settles its reservation. After `Chat:Limits:ReservationTimeoutMinutes` (10 by default) the SQLite and Table Storage stores close the reservation and charge it in full to the day it was made, because the provider may well have billed the call. So an abandoned call can make the budget count too much, never too little. If the call was only slow and settles later the same day, its charge is corrected to the real usage rather than added to it. A reservation from before midnight that expires after midnight is charged to the day before, like any call that started then.
+
+Keep the timeout longer than the slowest model call, so a slow call isn't counted at its full reservation while it is still running.
 
 ### Retention and cleanup
 

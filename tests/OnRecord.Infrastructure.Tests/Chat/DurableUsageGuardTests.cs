@@ -76,17 +76,47 @@ public class DurableUsageGuardTests
 
     [Theory]
     [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
-    public async Task A_reservation_nobody_settles_expires(string kind)
+    public async Task A_reservation_nobody_settles_is_charged_in_full_when_it_expires(string kind)
     {
         var limits = new UsageLimits { DailyTokenBudget = 1000, ReservationTimeoutMinutes = 10 };
         var guard = DurableStores.NewLocation(kind).Guard(limits, _time);
-        Assert.NotNull(await guard.ReserveAsync(From("a"), 1000)); // the server stops before settling
+        Assert.NotNull(await guard.ReserveAsync(From("a"), 600)); // the server stops before settling
 
-        _time.Now = _time.Now.AddMinutes(9);
+        _time.Now = _time.Now.AddMinutes(11);
+        Assert.Null(await guard.ReserveAsync(From("b"), 401)); // the provider may have billed it: still counted
+        Assert.NotNull(await guard.ReserveAsync(From("b"), 400));
+    }
+
+    [Theory]
+    [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
+    public async Task A_slow_call_settled_after_its_reservation_expired_is_charged_once_at_real_usage(string kind)
+    {
+        var limits = new UsageLimits { DailyTokenBudget = 1000, ReservationTimeoutMinutes = 10 };
+        var guard = DurableStores.NewLocation(kind).Guard(limits, _time);
+        var slow = await guard.ReserveAsync(From("a"), 600);
+
+        _time.Now = _time.Now.AddMinutes(11);
+        Assert.Null(await guard.ReserveAsync(From("b"), 401)); // charged 600 while it runs on
+
+        await guard.SettleAsync(slow!, new ChatUsage(200, 100)); // replaces the 600, isn't added to it
+        Assert.NotNull(await guard.ReserveAsync(From("b"), 700));
         Assert.Null(await guard.ReserveAsync(From("b"), 1));
+    }
 
-        _time.Now = _time.Now.AddMinutes(2);
-        Assert.NotNull(await guard.ReserveAsync(From("b"), 1000));
+    [Theory]
+    [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
+    public async Task A_reservation_that_expires_after_midnight_is_charged_to_its_own_day(string kind)
+    {
+        var limits = new UsageLimits { DailyTokenBudget = 1000, ReservationTimeoutMinutes = 10 };
+        var guard = DurableStores.NewLocation(kind).Guard(limits, _time);
+        _time.Now = new DateTimeOffset(2026, 3, 10, 23, 55, 0, TimeSpan.Zero);
+        var late = await guard.ReserveAsync(From("a"), 900);
+
+        _time.Now = _time.Now.AddMinutes(11); // 00:06, expired, never settled
+        Assert.NotNull(await guard.ReserveAsync(From("b"), 1000)); // yesterday's call doesn't use today's budget
+
+        await guard.SettleAsync(late!, new ChatUsage(800, 50)); // a very late settlement still isn't charged to today
+        Assert.Null(await guard.ReserveAsync(From("c"), 1));
     }
 
     [Theory]
@@ -118,6 +148,35 @@ public class DurableUsageGuardTests
         Assert.Equal(1, await ((IStoreMaintenance)guard).PurgeExpiredAsync());
         Assert.False((await guard.CheckAsync(From("active"))).Allowed); // still limited
         Assert.True((await guard.CheckAsync(From("idle"))).Allowed);
+    }
+
+    [Fact]
+    public async Task Table_storage_retries_when_cleanup_deletes_a_client_between_read_and_write()
+    {
+        // Runs only with Table Storage available (see DurableStores); passes trivially otherwise.
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(DurableStores.TablesVariable)))
+        {
+            return;
+        }
+
+        var place = DurableStores.NewLocation("tables");
+        var guard = (OnRecord.Infrastructure.AzureTables.TableUsageGuard)place.Guard(new UsageLimits { QuestionsPerClientPerHour = 5 }, _time);
+        Assert.True((await guard.CheckAsync(From("a"))).Allowed);
+
+        var raced = false;
+        guard.BeforeWrite = async () =>
+        {
+            if (!raced)
+            {
+                raced = true;
+                _time.Now = _time.Now.AddMinutes(61);
+                Assert.Equal(1, await guard.PurgeExpiredAsync()); // cleanup deletes the row that was just read
+                _time.Now = _time.Now.AddMinutes(-61);
+            }
+        };
+
+        Assert.True((await guard.CheckAsync(From("a"))).Allowed);
+        Assert.True(raced);
     }
 
     [Fact]

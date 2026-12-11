@@ -10,9 +10,9 @@ public sealed class UsageLimits
     public long DailyTokenBudget { get; set; } = 1_000_000;
 
     /// <summary>
-    /// How long an unsettled reservation holds budget in a shared store. A reservation is normally settled within
-    /// seconds; one whose server stopped mid-call is dropped after this, so a crash can't hold budget for the rest of
-    /// the day. Keep it longer than the slowest model call.
+    /// How long an unsettled reservation stays open in a shared store. A reservation is normally settled within
+    /// seconds; one whose server stopped mid-call is then charged in full (the provider may have billed it), and a
+    /// late settlement corrects the charge to real usage. Keep it longer than the slowest model call.
     /// </summary>
     public int ReservationTimeoutMinutes { get; set; } = 10;
 

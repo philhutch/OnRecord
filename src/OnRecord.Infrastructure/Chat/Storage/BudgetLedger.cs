@@ -10,7 +10,9 @@ namespace OnRecord.Infrastructure.Chat.Storage;
 /// else wrote first), so every adapter applies the same rules as <see cref="InMemoryUsageGuard"/>:
 /// open reservations count whichever day they were made on, a call counts against the day it reserved on, and the
 /// day only moves forward. Unlike the in-memory guard, a reservation expires, because a server that stops mid-call
-/// never settles it.
+/// never settles it. An expired reservation is charged in full to its day, since the provider may well have billed
+/// the call; if the call does settle later, the charge is corrected to its real usage. So an abandoned call can never
+/// make the budget undercount.
 /// </summary>
 public sealed class BudgetLedger
 {
@@ -24,6 +26,12 @@ public sealed class BudgetLedger
 
     public List<OpenReservation> Open { get; set; } = [];
 
+    /// <summary>
+    /// Reservations that expired on <see cref="Day"/> and were charged in full, kept until the day ends so a late
+    /// settlement can replace the charge with real usage instead of adding to it.
+    /// </summary>
+    public List<OpenReservation> Expired { get; set; } = [];
+
     /// <summary>Settled usage plus every open reservation.</summary>
     [JsonIgnore]
     public long Committed => Settled + Open.Sum(r => r.Tokens);
@@ -33,15 +41,28 @@ public sealed class BudgetLedger
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 
-    /// <summary>Moves to <paramref name="now"/>'s UTC day (never back) and drops reservations that have expired.</summary>
+    /// <summary>
+    /// Moves to <paramref name="now"/>'s UTC day (never back), then charges reservations that have expired in full to
+    /// their own day: today's go into <see cref="Settled"/>, earlier days' were covered by that day's budget.
+    /// </summary>
     public void Roll(DateTimeOffset now)
     {
-        Open.RemoveAll(r => r.ExpiresAt <= now);
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         if (today > Day)
         {
             Day = today;
             Settled = 0;
+            Expired.Clear();
+        }
+
+        foreach (var expired in Open.Where(r => r.ExpiresAt <= now).ToList())
+        {
+            Open.Remove(expired);
+            if (expired.Day == Day)
+            {
+                Settled += expired.Tokens;
+                Expired.Add(expired);
+            }
         }
     }
 
@@ -64,16 +85,26 @@ public sealed class BudgetLedger
 
     /// <summary>
     /// Replaces a reservation with real usage. A reservation from an earlier day was covered by that day's budget, so its
-    /// usage isn't charged to today. One that already expired is still charged if it is from today.
+    /// usage isn't charged to today. One that expired today was already charged in full, so the charge is corrected
+    /// to the real usage rather than added to.
     /// </summary>
     public void Settle(string id, DateOnly reservedOn, ChatUsage actual)
     {
         ArgumentNullException.ThrowIfNull(actual);
         Open.RemoveAll(r => r.Id == id);
-        if (reservedOn == Day)
+        if (reservedOn != Day)
         {
-            Settled += actual.Total;
+            return;
         }
+
+        var expired = Expired.Find(r => r.Id == id);
+        if (expired is not null)
+        {
+            Expired.Remove(expired);
+            Settled = Math.Max(0, Settled - expired.Tokens);
+        }
+
+        Settled += actual.Total;
     }
 }
 

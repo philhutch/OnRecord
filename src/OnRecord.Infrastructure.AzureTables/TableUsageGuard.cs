@@ -114,22 +114,18 @@ public sealed class TableUsageGuard : IUsageGuard, IStoreMaintenance
         await _store.EnsureCreatedAsync(cancellationToken).ConfigureAwait(false);
         var now = _time.GetUtcNow();
         var filter = TableClient.CreateQueryFilter($"PartitionKey eq {ClientPartition} and EmptyAfter le {now}");
-        var deleted = 0;
+        var idle = new List<TableEntity>();
         await foreach (var entity in _store.Usage.QueryAsync<TableEntity>(filter, select: ["PartitionKey", "RowKey"], cancellationToken: cancellationToken).ConfigureAwait(false))
         {
-            try
-            {
-                // Only if nobody asked since it was read.
-                await _store.Usage.DeleteEntityAsync(entity.PartitionKey, entity.RowKey, entity.ETag, cancellationToken).ConfigureAwait(false);
-                deleted++;
-            }
-            catch (RequestFailedException ex) when (ex.Status is 404 or 412)
-            {
-            }
+            idle.Add(entity);
         }
 
-        return deleted;
+        // Each only if nobody asked since it was read (its ETag).
+        return await AzureTablesStore.DeleteAllAsync(_store.Usage, idle, cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>Test hook: runs between the read and the write of each update, to stage a race.</summary>
+    internal Func<Task>? BeforeWrite { get; set; }
 
     private async Task<(string? Json, TableEntity? Entity)> ReadAsync(string partition, string row, CancellationToken cancellationToken)
     {
@@ -153,6 +149,11 @@ public sealed class TableUsageGuard : IUsageGuard, IStoreMaintenance
                 return;
             }
 
+            if (BeforeWrite is not null)
+            {
+                await BeforeWrite().ConfigureAwait(false);
+            }
+
             entity["State"] = updated;
             try
             {
@@ -167,8 +168,10 @@ public sealed class TableUsageGuard : IUsageGuard, IStoreMaintenance
 
                 return;
             }
-            catch (RequestFailedException ex) when (AzureTablesStore.IsLostRace(ex))
+            catch (RequestFailedException ex) when (AzureTablesStore.IsLostRace(ex) || (existing is not null && ex.Status == 404))
             {
+                // 409/412: someone else wrote first. 404 on a replace: cleanup deleted the entity after it was read,
+                // so it is added afresh next time round. (A missing table fails the read or add instead, and isn't retried.)
                 await AzureTablesStore.BackOffAsync(attempt, cancellationToken).ConfigureAwait(false);
             }
         }
