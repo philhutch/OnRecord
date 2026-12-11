@@ -45,8 +45,9 @@ public static class HumanCheckEndpoints
 
         // One secret for both signatures (each gets its own derived key). Falls back to Chat:ClientKeySecret, then to
         // random bytes, in which case challenges and tokens don't survive a restart and visitors solve a new puzzle.
-        var configured = string.IsNullOrEmpty(options.Secret) ? builder.Configuration["Chat:ClientKeySecret"] : options.Secret;
-        var secret = string.IsNullOrEmpty(configured) ? RandomNumberGenerator.GetBytes(32) : Encoding.UTF8.GetBytes(configured);
+        // A blank value counts as unset, as it does for Chat:ClientKeySecret.
+        var configured = string.IsNullOrWhiteSpace(options.Secret) ? builder.Configuration["Chat:ClientKeySecret"] : options.Secret;
+        var secret = string.IsNullOrWhiteSpace(configured) ? RandomNumberGenerator.GetBytes(32) : Encoding.UTF8.GetBytes(configured);
         var services = builder.Services;
         services.AddSingleton(options);
         services.AddSingleton<IHumanCheck>(s => new AltchaHumanCheck(

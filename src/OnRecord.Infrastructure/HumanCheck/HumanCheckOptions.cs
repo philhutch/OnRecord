@@ -49,7 +49,7 @@ public sealed class HumanCheckOptions
             throw new ArgumentOutOfRangeException(nameof(SessionMinutes), "Chat:HumanCheck:ChallengeMinutes and SessionMinutes must be at least 1.");
         }
 
-        if (!string.IsNullOrEmpty(Secret) && Secret.Length < MinSecretLength)
+        if (!string.IsNullOrWhiteSpace(Secret) && Secret.Length < MinSecretLength)
         {
             throw new ArgumentException($"Chat:HumanCheck:Secret must be at least {MinSecretLength} characters.", nameof(Secret));
         }

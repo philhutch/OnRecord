@@ -434,6 +434,15 @@ public sealed class ChatEndpointTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Fact]
+    public async Task A_blank_human_check_secret_counts_as_unset()
+    {
+        var settings = new Dictionary<string, string> { ["Chat:HumanCheck:Provider"] = "altcha", ["Chat:HumanCheck:Secret"] = new string(' ', 40) };
+        using var server = new ExampleServer(settings: settings);
+
+        Assert.Equal(HttpStatusCode.OK, (await server.CreateClient().GetAsync("/chat/challenge")).StatusCode);
+    }
+
     [Theory]
     [InlineData("Chat:HumanCheck:Provider", "captcha-service")]
     [InlineData("Chat:HumanCheck:Secret", "too-short")]
