@@ -458,7 +458,8 @@
           return "You: " + message.text;
         }
         if (message.kind === "overview") {
-          var card = overviewCard();
+          // The card as shown in the thread, so rules scoped to the thread apply too; every copy is the same card.
+          var card = (thread && thread.querySelector("[data-overview]")) || overviewCard();
           return "Overview: " + (card ? visibleText(card) : "");
         }
         return "Answer: " + message.text;
