@@ -21,6 +21,8 @@ namespace OnRecord.ServiceDefaults;
 public static class Extensions
 {
     public const string TelemetrySourceName = "OnRecord";
+    public const string AiClientExperimentalSourceName = "Experimental.Microsoft.Extensions.AI";
+    public const string AiClientSourceName = "Microsoft.Extensions.AI";
     public const string HealthEndpointPath = "/health";
     public const string AlivenessEndpointPath = "/alive";
 
@@ -57,12 +59,16 @@ public static class Extensions
                 metrics.AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()
                     .AddRuntimeInstrumentation()
-                    .AddMeter(TelemetrySourceName);
+                    .AddMeter(TelemetrySourceName)
+                    .AddMeter(AiClientExperimentalSourceName)
+                    .AddMeter(AiClientSourceName);
             })
             .WithTracing(tracing =>
             {
                 tracing.AddSource(builder.Environment.ApplicationName)
                     .AddSource(TelemetrySourceName)
+                    .AddSource(AiClientExperimentalSourceName)
+                    .AddSource(AiClientSourceName)
                     .AddAspNetCoreInstrumentation(options =>
                         // Keep probe traffic out of trace waterfalls.
                         options.Filter = context =>

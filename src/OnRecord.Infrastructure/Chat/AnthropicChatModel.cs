@@ -147,7 +147,22 @@ public sealed class AnthropicChatModel : IChatModel
         };
     }
 
-    private static Effort ParseEffort(string effort) => effort.Trim().ToLowerInvariant() switch
+    public static MessageCreateParams CreateRawParams(string model, int maxOutputTokens, Effort? effort = null)
+    {
+        var parameters = new MessageCreateParams
+        {
+            Model = model,
+            MaxTokens = maxOutputTokens,
+            Messages = [],
+            CacheControl = new CacheControlEphemeral(),
+        };
+
+        return effort is { } level
+            ? parameters with { OutputConfig = new OutputConfig { Effort = level } }
+            : parameters;
+    }
+
+    public static Effort ParseEffort(string effort) => effort.Trim().ToLowerInvariant() switch
     {
         "low" => Effort.Low,
         "medium" => Effort.Medium,

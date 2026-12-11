@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json.Serialization;
 using Anthropic;
+using Anthropic.Models.Messages;
 using OnRecord.Application.Chat;
 using OnRecord.Application.Ports;
 using OnRecord.Application.Queries;
@@ -12,8 +13,10 @@ using OnRecord.Infrastructure.Chat;
 using OnRecord.Infrastructure.Knowledge;
 using OnRecord.ServiceDefaults;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.AI;
 using Microsoft.OpenApi;
 using System.Text.Json.Nodes;
+using ChatOptions = OnRecord.Application.Chat.ChatOptions;
 
 // A thin host: it loads one knowledge folder and answers visitors' questions with a language model that can only
 // call the RecordQueries lookups. Nothing here decides what is true.
@@ -49,18 +52,77 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IUsageGuard>(services => new InMemoryUsageGuard(limits, services.GetRequiredService<TimeProvider>()));
 builder.Services.AddSingleton<IConversationLog>(services =>
     new InMemoryConversationLog(TimeSpan.FromDays(retentionDays), services.GetRequiredService<TimeProvider>()));
-builder.Services.AddSingleton<IChatModel>(services =>
+var modelProvider = (chatSection["Model:Provider"] ?? "anthropic").Trim().ToLowerInvariant();
+if (string.IsNullOrEmpty(modelProvider))
 {
-    if (string.IsNullOrWhiteSpace(modelOptions.Model))
-    {
-        throw new InvalidOperationException("Set Chat:Model:Model (or Chat__Model__Model) to a Claude model id, such as claude-opus-5-5.");
-    }
+    modelProvider = "anthropic";
+}
 
-    // The key comes from Chat:Model:ApiKey when set; otherwise the SDK reads ANTHROPIC_API_KEY.
-    var apiKey = services.GetRequiredService<IConfiguration>()["Chat:Model:ApiKey"];
-    var client = string.IsNullOrWhiteSpace(apiKey) ? new AnthropicClient() : new AnthropicClient { ApiKey = apiKey };
-    return new AnthropicChatModel(client, modelOptions);
-});
+switch (modelProvider)
+{
+    case "anthropic":
+        builder.Services.AddSingleton<IChatModel>(services =>
+        {
+            if (string.IsNullOrWhiteSpace(modelOptions.Model))
+            {
+                throw new InvalidOperationException("Set Chat:Model:Model (or Chat__Model__Model) to a Claude model id, such as claude-opus-5-5.");
+            }
+
+            // The key comes from Chat:Model:ApiKey when set; otherwise the SDK reads ANTHROPIC_API_KEY.
+            var apiKey = services.GetRequiredService<IConfiguration>()["Chat:Model:ApiKey"];
+            var client = string.IsNullOrWhiteSpace(apiKey) ? new AnthropicClient() : new AnthropicClient { ApiKey = apiKey };
+            return new AnthropicChatModel(client, modelOptions);
+        });
+        break;
+
+    case "anthropic-meai":
+        // Wire the Microsoft.Extensions.AI IChatClient pipeline in the composition root so DI owns disposal.
+        // The innermost client comes from a keyed factory so integration tests can swap only the transport
+        // while still exercising the host's UseOpenTelemetry middleware and EnableSensitiveData = false.
+        // UseFunctionInvocation is intentionally omitted so AnswerVisitorQuestion controls reservations and EvidenceCheck.
+        builder.Services.AddKeyedSingleton<Func<IServiceProvider, IChatClient>>(Program.InnerChatClientKey, (_, _) => services =>
+        {
+            if (string.IsNullOrWhiteSpace(modelOptions.Model))
+            {
+                throw new InvalidOperationException("Set Chat:Model:Model (or Chat__Model__Model) to a Claude model id, such as claude-opus-5-5.");
+            }
+
+            var apiKey = services.GetRequiredService<IConfiguration>()["Chat:Model:ApiKey"];
+            var client = string.IsNullOrWhiteSpace(apiKey) ? new AnthropicClient() : new AnthropicClient { ApiKey = apiKey };
+            return client.AsIChatClient(modelOptions.Model);
+        });
+
+        builder.Services.AddChatClient(services =>
+            services.GetRequiredKeyedService<Func<IServiceProvider, IChatClient>>(Program.InnerChatClientKey)(services))
+        .UseOpenTelemetry(configure: otel => otel.EnableSensitiveData = false);
+
+        builder.Services.AddSingleton<IChatModel>(services =>
+        {
+            var effort = string.IsNullOrWhiteSpace(modelOptions.Effort)
+                ? (Effort?)null
+                : AnthropicChatModel.ParseEffort(modelOptions.Effort);
+
+            return new ChatClientChatModel(
+                services.GetRequiredService<IChatClient>(),
+                new ChatClientChatModelOptions
+                {
+                    Model = modelOptions.Model,
+                    MaxOutputTokens = modelOptions.MaxOutputTokens,
+                    // Preserve Claude prompt caching and optional effort via RawRepresentationFactory
+                    // (without setting ChatOptions.Reasoning, which would also enable adaptive thinking).
+                    RawRepresentationFactory = _ => AnthropicChatModel.CreateRawParams(
+                        modelOptions.Model,
+                        modelOptions.MaxOutputTokens,
+                        effort),
+                });
+        });
+        break;
+
+    default:
+        builder.Services.AddSingleton<IChatModel>(_ =>
+            throw new ArgumentException($"Unknown Chat:Model:Provider '{modelProvider}'. Use 'anthropic' or 'anthropic-meai'."));
+        break;
+}
 builder.Services.AddSingleton<AnswerVisitorQuestion>();
 builder.Services.AddSingleton<ClientKeys>();
 
@@ -159,4 +221,7 @@ app.MapPost("/chat", ChatEndpoint.HandleAsync)
 app.Run();
 
 /// <summary>Visible to the tests' WebApplicationFactory.</summary>
-public partial class Program;
+public partial class Program
+{
+    public const string InnerChatClientKey = "chat-client-inner";
+}

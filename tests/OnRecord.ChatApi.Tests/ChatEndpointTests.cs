@@ -1,12 +1,24 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using OnRecord.Application.Chat;
 using OnRecord.Application.Ports;
+using OnRecord.Application.Telemetry;
+using OnRecord.ServiceDefaults;
+using MeaiChatMessage = Microsoft.Extensions.AI.ChatMessage;
+using MeaiChatOptions = Microsoft.Extensions.AI.ChatOptions;
+using MeaiChatRole = Microsoft.Extensions.AI.ChatRole;
+using MeaiTextContent = Microsoft.Extensions.AI.TextContent;
+using TextContent = OnRecord.Application.Chat.TextContent;
+using ToolCallContent = OnRecord.Application.Chat.ToolCallContent;
+using ToolResultContent = OnRecord.Application.Chat.ToolResultContent;
 
 namespace OnRecord.ChatApi.Tests;
 
@@ -137,6 +149,143 @@ public sealed class ChatEndpointTests : IDisposable
     }
 
     [Fact]
+    public void Refuses_to_start_with_an_unknown_model_provider()
+    {
+        using var server = new ExampleServer(replaceModel: false, settings: new()
+        {
+            ["Chat:Model:Provider"] = "bogus",
+            ["Chat:Model:Model"] = "claude-opus-5-5",
+        });
+
+        Assert.Throws<ArgumentException>(() => server.CreateClient());
+    }
+
+    [Fact]
+    public void Refuses_to_start_with_an_unknown_effort_level_for_anthropic_meai()
+    {
+        using var server = new ExampleServer(replaceModel: false, settings: new()
+        {
+            ["Chat:Model:Provider"] = "anthropic-meai",
+            ["Chat:Model:Model"] = "claude-opus-5-5",
+            ["Chat:Model:Effort"] = "loww",
+            ["Chat:Model:ApiKey"] = "unused",
+        });
+
+        Assert.Throws<ArgumentException>(() => server.CreateClient());
+    }
+
+    [Fact]
+    public void Refuses_to_start_without_a_model_id_for_anthropic_meai()
+    {
+        using var server = new ExampleServer(replaceModel: false, settings: new()
+        {
+            ["Chat:Model:Provider"] = "anthropic-meai",
+        });
+
+        Assert.Throws<InvalidOperationException>(() => server.CreateClient());
+    }
+
+    [Fact]
+    public async Task Answers_through_meai_provider_and_emits_zero_pii_gen_ai_telemetry()
+    {
+        const string sentinelQuestion = "SECRET-MEAI-QUESTION-412 about Azure SQL";
+        const string sentinelAnswer = "SECRET-MEAI-ANSWER-513 from the order platform migration.";
+
+        var stubClient = new StubMeaiChatClient();
+        stubClient.Enqueue(new ChatResponse(new MeaiChatMessage(MeaiChatRole.Assistant,
+        [
+            new FunctionCallContent("c0", "check_question", new Dictionary<string, object?> { ["question"] = sentinelQuestion }),
+            new FunctionCallContent("c1", "find_evidence", new Dictionary<string, object?> { ["skill"] = "Azure SQL" }),
+        ]))
+        {
+            FinishReason = ChatFinishReason.ToolCalls,
+            Usage = new UsageDetails { InputTokenCount = 80, OutputTokenCount = 15 },
+        });
+        stubClient.Enqueue(new ChatResponse(new MeaiChatMessage(MeaiChatRole.Assistant,
+        [
+            new MeaiTextContent(sentinelAnswer),
+        ]))
+        {
+            FinishReason = ChatFinishReason.Stop,
+            Usage = new UsageDetails { InputTokenCount = 140, OutputTokenCount = 20 },
+        });
+
+        using var server = new ExampleServer(
+            replaceModel: false,
+            settings: new()
+            {
+                ["Chat:Model:Provider"] = "anthropic-meai",
+                ["Chat:Model:Model"] = "test-meai-model",
+                ["Chat:Model:Effort"] = "low",
+                ["Chat:Model:ApiKey"] = "unused",
+            },
+            configureServices: services =>
+            {
+                // Swap only the innermost IChatClient factory so Program.cs's real UseOpenTelemetry
+                // middleware (including EnableSensitiveData = false) is exercised end-to-end.
+                services.AddKeyedSingleton<Func<IServiceProvider, IChatClient>>(
+                    Program.InnerChatClientKey,
+                    (_, _) => _ => stubClient);
+            });
+
+        var activities = new ConcurrentBag<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source =>
+                source.Name == OnRecordTelemetry.Name
+                || source.Name == Extensions.AiClientExperimentalSourceName
+                || source.Name == Extensions.AiClientSourceName,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activities.Add,
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        var response = await server.CreateClient().PostAsJsonAsync("/chat", new { message = sentinelQuestion });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Answered", body.GetProperty("outcome").GetString());
+        Assert.Equal(sentinelAnswer, body.GetProperty("answer").GetString());
+
+        var genAiSpans = activities
+            .Where(a => a.Source.Name is Extensions.AiClientExperimentalSourceName or Extensions.AiClientSourceName)
+            .ToList();
+        Assert.Equal(2, genAiSpans.Count);
+        Assert.All(genAiSpans, span =>
+        {
+            Assert.Equal("chat", span.GetTagItem("gen_ai.operation.name"));
+            Assert.Equal("test-meai-model", span.GetTagItem("gen_ai.request.model"));
+            Assert.Equal("chat.model_call", span.Parent?.OperationName);
+        });
+
+        var inputTokens = genAiSpans.Select(s => Convert.ToInt64(s.GetTagItem("gen_ai.usage.input_tokens"))).Order().ToList();
+        var outputTokens = genAiSpans.Select(s => Convert.ToInt64(s.GetTagItem("gen_ai.usage.output_tokens"))).Order().ToList();
+        Assert.Equal([80L, 140L], inputTokens);
+        Assert.Equal([15L, 20L], outputTokens);
+
+        foreach (var forbidden in new[] { sentinelQuestion, sentinelAnswer, "Azure SQL" })
+        {
+            foreach (var activity in activities)
+            {
+                Assert.DoesNotContain(forbidden, activity.DisplayName, StringComparison.OrdinalIgnoreCase);
+                foreach (var tag in activity.TagObjects)
+                {
+                    Assert.DoesNotContain(forbidden, tag.Value?.ToString() ?? "", StringComparison.OrdinalIgnoreCase);
+                }
+
+                foreach (var evt in activity.Events)
+                {
+                    Assert.DoesNotContain(forbidden, evt.Name, StringComparison.OrdinalIgnoreCase);
+                    foreach (var tag in evt.Tags)
+                    {
+                        Assert.DoesNotContain(forbidden, tag.Value?.ToString() ?? "", StringComparison.OrdinalIgnoreCase);
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
     public async Task Serves_a_swagger_page_in_development()
     {
         using var server = new ExampleServer(environment: "Development");
@@ -195,7 +344,11 @@ public sealed class ChatEndpointTests : IDisposable
     private static ChatModelReply Say(string text) =>
         new([new TextContent(text)], ChatStopReason.Finished, new ChatUsage(10, 5));
 
-    private sealed class ExampleServer(bool replaceModel = true, Dictionary<string, string>? settings = null, string environment = "Production") : WebApplicationFactory<Program>
+    private sealed class ExampleServer(
+        bool replaceModel = true,
+        Dictionary<string, string>? settings = null,
+        string environment = "Production",
+        Action<IServiceCollection>? configureServices = null) : WebApplicationFactory<Program>
     {
         private static readonly string Example = Path.Combine(AppContext.BaseDirectory, "examples", "jordan-sample");
 
@@ -215,6 +368,39 @@ public sealed class ChatEndpointTests : IDisposable
             {
                 builder.ConfigureTestServices(services => services.AddSingleton<IChatModel>(Model));
             }
+
+            if (configureServices is not null)
+            {
+                builder.ConfigureTestServices(configureServices);
+            }
+        }
+    }
+
+    private sealed class StubMeaiChatClient : IChatClient
+    {
+        private readonly Queue<ChatResponse> _replies = new();
+
+        public void Enqueue(ChatResponse response) => _replies.Enqueue(response);
+
+        public Task<ChatResponse> GetResponseAsync(
+            IEnumerable<MeaiChatMessage> messages,
+            MeaiChatOptions? options = null,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(_replies.Dequeue());
+
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<MeaiChatMessage> messages,
+            MeaiChatOptions? options = null,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public object? GetService(Type serviceType, object? serviceKey = null) =>
+            serviceType == typeof(ChatClientMetadata)
+                ? new ChatClientMetadata("stub-provider", defaultModelId: "test-meai-model")
+                : null;
+
+        public void Dispose()
+        {
         }
     }
 

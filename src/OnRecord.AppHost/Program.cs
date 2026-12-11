@@ -47,6 +47,15 @@ if (!string.IsNullOrWhiteSpace(siteTemplates))
     sitePreview.WithEnvironment("Site__Templates", siteTemplates);
 }
 
+// Optional: chat model provider ("anthropic" by default, or "anthropic-meai" to run through Microsoft.Extensions.AI
+// with gen_ai.* OpenTelemetry traces and metrics in the Aspire dashboard). Set Parameters:chat-provider in User Secrets
+// or select the "https (MEAI)" launch profile.
+var chatProvider = builder.Configuration["Parameters:chat-provider"];
+if (!string.IsNullOrWhiteSpace(chatProvider))
+{
+    chatApi.WithEnvironment("Chat__Model__Provider", chatProvider);
+}
+
 // The browser calls chat-api from the preview's origin, so allow it there (CORS), as a real site would.
 chatApi.WithEnvironment("Chat__AllowedOrigins__0", sitePreview.GetEndpoint("http"));
 

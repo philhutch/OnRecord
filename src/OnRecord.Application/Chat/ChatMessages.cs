@@ -63,7 +63,11 @@ public sealed record ChatUsage(long InputTokens, long OutputTokens)
         new(a.InputTokens + b.InputTokens, a.OutputTokens + b.OutputTokens);
 }
 
-public sealed record ChatModelReply(IReadOnlyList<ChatContent> Content, ChatStopReason StopReason, ChatUsage Usage)
+public sealed record ChatModelReply(
+    IReadOnlyList<ChatContent> Content,
+    ChatStopReason StopReason,
+    ChatUsage Usage,
+    bool UsageReported = true)
 {
     public IEnumerable<ToolCallContent> ToolCalls => Content.OfType<ToolCallContent>();
 
