@@ -1,0 +1,14 @@
+# Only the source the images build from goes into the build context. Knowledge folders are mounted at run time
+# (or copied by a site's own Dockerfile), so examples/ stays out too.
+**/bin/
+**/obj/
+**/data/
+**/*.db
+**/*.db-*
+.git/
+.vs/
+.privacy/
+tests/
+examples/
+docs/
+*.md
