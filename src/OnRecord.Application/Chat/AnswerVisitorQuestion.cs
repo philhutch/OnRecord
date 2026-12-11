@@ -324,7 +324,10 @@ public sealed class AnswerVisitorQuestion
         stats.OutputTokens += reply.Usage.OutputTokens;
         OnRecordTelemetry.RecordModelUsage(modelActivity, _metrics, reply.Usage, reply.StopReason);
 
-        await _usageGuard.SettleAsync(reservation, reply.Usage, CancellationToken.None).ConfigureAwait(false);
+        // If a provider omitted usage (for example a local or OpenAI-compatible server), settle the full
+        // reservation so the daily token budget still holds.
+        var settledUsage = reply.UsageReported ? reply.Usage : new ChatUsage(reservation.Tokens, 0);
+        await _usageGuard.SettleAsync(reservation, settledUsage, CancellationToken.None).ConfigureAwait(false);
         return reply;
     }
 

@@ -161,13 +161,13 @@ public sealed class ChatEndpointTests : IDisposable
     }
 
     [Fact]
-    public void Refuses_to_start_when_effort_is_set_for_anthropic_meai()
+    public void Refuses_to_start_with_an_unknown_effort_level_for_anthropic_meai()
     {
         using var server = new ExampleServer(replaceModel: false, settings: new()
         {
             ["Chat:Model:Provider"] = "anthropic-meai",
             ["Chat:Model:Model"] = "claude-opus-5-5",
-            ["Chat:Model:Effort"] = "low",
+            ["Chat:Model:Effort"] = "loww",
             ["Chat:Model:ApiKey"] = "unused",
         });
 
@@ -216,12 +216,16 @@ public sealed class ChatEndpointTests : IDisposable
             {
                 ["Chat:Model:Provider"] = "anthropic-meai",
                 ["Chat:Model:Model"] = "test-meai-model",
+                ["Chat:Model:Effort"] = "low",
                 ["Chat:Model:ApiKey"] = "unused",
             },
             configureServices: services =>
             {
-                services.AddChatClient(stubClient)
-                    .UseOpenTelemetry(configure: otel => otel.EnableSensitiveData = false);
+                // Swap only the innermost IChatClient factory so Program.cs's real UseOpenTelemetry
+                // middleware (including EnableSensitiveData = false) is exercised end-to-end.
+                services.AddKeyedSingleton<Func<IServiceProvider, IChatClient>>(
+                    "chat-client-inner",
+                    (_, _) => _ => stubClient);
             });
 
         var activities = new ConcurrentBag<Activity>();

@@ -72,7 +72,7 @@ Settings (in `appsettings.json`, or environment variables such as `Chat__Limits_
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `Chat:Model:Provider` | `anthropic` | Model adapter: `anthropic` (native `AnthropicChatModel` with prompt caching and `Effort`) or `anthropic-meai` (Anthropic SDK through `Microsoft.Extensions.AI` `IChatClient` and `ChatClientChatModel` with `gen_ai.*` OpenTelemetry telemetry). Custom hosts can also wire `ChatClientChatModel` around any other `IChatClient` (OpenAI, Azure OpenAI, Gemini, Ollama); any provider using `IHttpClientFactory` should configure its own timeouts or opt out of `ServiceDefaults`'s 10s default attempt timeout. |
+| `Chat:Model:Provider` | `anthropic` | Model adapter: `anthropic` (native `AnthropicChatModel`) or `anthropic-meai` (Anthropic SDK via `Microsoft.Extensions.AI` `IChatClient` and `ChatClientChatModel` with `gen_ai.*` OpenTelemetry telemetry). Both preserve Claude prompt caching and `Chat:Model:Effort`. |
 | `Chat:Model:Model` | (required) | The Claude model id. Pick one that fits your budget. |
 | `Chat:Model:ApiKey` | `ANTHROPIC_API_KEY` | API key, if not taken from the environment. Keep it in a secret store, never in the repository. |
 | `Chat:Model:MaxOutputTokens` | 2048 | Most tokens in one model reply. |
@@ -93,6 +93,8 @@ Settings (in `appsettings.json`, or environment variables such as `Chat__Limits_
 Behind a reverse proxy (an App Service front end, a gateway, a CDN), every request arrives from the proxy, so without `Chat:TrustedProxies` all visitors share one hourly limit. List only the proxy's own addresses: a header from anyone else is ignored. A CDN that sends the visitor's address in its own header instead needs a small change in the host.
 
 All settings are checked at startup: a missing model id, an unknown effort level or a limit below its minimum stops the server before it takes questions.
+
+Custom hosts can also wire `ChatClientChatModel` around any other `Microsoft.Extensions.AI` `IChatClient` (OpenAI, Azure OpenAI, Gemini, Ollama). Any provider backed by `IHttpClientFactory` should configure its own timeouts or opt out of `ServiceDefaults`'s 10s default attempt timeout so long model calls are not cut off.
 
 The usage guard and conversation log are kept in memory, so they reset when the process restarts and don't work across several instances. A host that scales out, or wants the log to survive restarts, plugs in its own `IUsageGuard` and `IConversationLog`. **What the log keeps.** For each turn: the time, the question and answer text, and the names of the tools called, under the random conversation id, for `Chat:Log:RetentionDays`. Email addresses and phone numbers are masked as `[email]` and `[phone]` before saving. No address or client key is stored. Anything else a visitor types stays in the text as typed, so a question like "I'm Sam from Contoso" identifies them. Say so in the notice by the chat box. A host that needs more than this should add its own redaction in its `IConversationLog`.
 

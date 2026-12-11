@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <!-- Composition-root middleware pipeline (AddChatClient / ChatClientBuilder / UseOpenTelemetry). -->
     <PackageReference Include="Microsoft.Extensions.AI" />
     <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" />
   </ItemGroup>

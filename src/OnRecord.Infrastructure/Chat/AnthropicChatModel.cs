@@ -147,7 +147,7 @@ public sealed class AnthropicChatModel : IChatModel
         };
     }
 
-    private static Effort ParseEffort(string effort) => effort.Trim().ToLowerInvariant() switch
+    public static Effort ParseEffort(string effort) => effort.Trim().ToLowerInvariant() switch
     {
         "low" => Effort.Low,
         "medium" => Effort.Medium,

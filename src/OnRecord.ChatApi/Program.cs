@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json.Serialization;
 using Anthropic;
+using Anthropic.Models.Messages;
 using OnRecord.Application.Chat;
 using OnRecord.Application.Ports;
 using OnRecord.Application.Queries;
@@ -76,9 +77,10 @@ switch (modelProvider)
 
     case "anthropic-meai":
         // Wire the Microsoft.Extensions.AI IChatClient pipeline in the composition root so DI owns disposal.
-        // UseOpenTelemetry emits standard gen_ai.* traces/metrics with sensitive data unconditionally disabled;
+        // The innermost client comes from a keyed factory so integration tests can swap only the transport
+        // while still exercising the host's UseOpenTelemetry middleware and EnableSensitiveData = false.
         // UseFunctionInvocation is intentionally omitted so AnswerVisitorQuestion controls reservations and EvidenceCheck.
-        builder.Services.AddChatClient(services =>
+        builder.Services.AddKeyedSingleton<Func<IServiceProvider, IChatClient>>("chat-client-inner", (_, _) => services =>
         {
             if (string.IsNullOrWhiteSpace(modelOptions.Model))
             {
@@ -88,16 +90,17 @@ switch (modelProvider)
             var apiKey = services.GetRequiredService<IConfiguration>()["Chat:Model:ApiKey"];
             var client = string.IsNullOrWhiteSpace(apiKey) ? new AnthropicClient() : new AnthropicClient { ApiKey = apiKey };
             return client.AsIChatClient(modelOptions.Model);
-        })
+        });
+
+        builder.Services.AddChatClient(services =>
+            services.GetRequiredKeyedService<Func<IServiceProvider, IChatClient>>("chat-client-inner")(services))
         .UseOpenTelemetry(configure: otel => otel.EnableSensitiveData = false);
 
         builder.Services.AddSingleton<IChatModel>(services =>
         {
-            if (!string.IsNullOrWhiteSpace(modelOptions.Effort))
-            {
-                throw new ArgumentException(
-                    "Chat:Model:Effort is only supported when Chat:Model:Provider is 'anthropic'. Leave it empty for 'anthropic-meai' or switch to 'anthropic'.");
-            }
+            var effort = string.IsNullOrWhiteSpace(modelOptions.Effort)
+                ? (Effort?)null
+                : AnthropicChatModel.ParseEffort(modelOptions.Effort);
 
             return new ChatClientChatModel(
                 services.GetRequiredService<IChatClient>(),
@@ -105,6 +108,22 @@ switch (modelProvider)
                 {
                     Model = modelOptions.Model,
                     MaxOutputTokens = modelOptions.MaxOutputTokens,
+                    // Preserve Claude prompt caching and optional effort via RawRepresentationFactory
+                    // (without setting ChatOptions.Reasoning, which would also enable adaptive thinking).
+                    RawRepresentationFactory = _ =>
+                    {
+                        var parameters = new MessageCreateParams
+                        {
+                            Model = modelOptions.Model,
+                            MaxTokens = modelOptions.MaxOutputTokens,
+                            Messages = [],
+                            CacheControl = new CacheControlEphemeral(),
+                        };
+
+                        return effort is { } level
+                            ? parameters with { OutputConfig = new OutputConfig { Effort = level } }
+                            : parameters;
+                    },
                 });
         });
         break;

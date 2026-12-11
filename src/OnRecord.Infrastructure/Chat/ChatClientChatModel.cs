@@ -64,6 +64,7 @@ public sealed class ChatClientChatModel : IChatModel
             ToolMode = ChatToolMode.Auto,
             AllowMultipleToolCalls = true,
             Tools = request.Tools.Count > 0 ? request.Tools.Select(ToTool).ToList<AITool>() : null,
+            RawRepresentationFactory = _options.RawRepresentationFactory,
         };
 
         return (messages, options);
@@ -97,11 +98,12 @@ public sealed class ChatClientChatModel : IChatModel
 
         var hasToolCalls = content.OfType<ToolCallContent>().Any();
         var stop = MapStopReason(response.FinishReason, hasToolCalls);
+        var usageReported = response.Usage is not null;
         var usage = response.Usage is { } details
             ? new ChatUsage(Math.Max(0, details.InputTokenCount ?? 0), Math.Max(0, details.OutputTokenCount ?? 0))
             : ChatUsage.None;
 
-        return new ChatModelReply(content, stop, usage);
+        return new ChatModelReply(content, stop, usage, usageReported);
     }
 
     private static void AppendMessages(List<MeaiChatMessage> destination, ChatMessage message)
@@ -145,7 +147,10 @@ public sealed class ChatClientChatModel : IChatModel
     {
         TextContent text => new MeaiTextContent(text.Text),
         ToolCallContent call => new FunctionCallContent(call.Id, call.Name, ToArguments(call.Arguments)),
-        ToolResultContent result => new FunctionResultContent(result.CallId, result.Result),
+        ToolResultContent result => new FunctionResultContent(result.CallId, result.Result)
+        {
+            Exception = result.IsError ? new InvalidOperationException("The tool call failed; see the result for details.") : null,
+        },
         ProviderContent { Kind: ReasoningKind } p => ToReasoning(p.Data),
         _ => throw new NotSupportedException($"Can't send {content.GetType().Name} through an IChatClient adapter."),
     };

@@ -1,4 +1,8 @@
+using System.Net;
+using System.Text;
 using System.Text.Json;
+using Anthropic;
+using Anthropic.Models.Messages;
 using Microsoft.Extensions.AI;
 using OnRecord.Application.Chat;
 using OnRecord.Application.Ports;
@@ -157,7 +161,7 @@ public sealed class ChatClientChatModelTests
         var errResult = Assert.IsType<FunctionResultContent>(messages[2].Contents[1]);
         Assert.Equal("call_2", errResult.CallId);
         Assert.Contains("unknown_tool", errResult.Result?.ToString());
-        Assert.Null(errResult.Exception);
+        Assert.NotNull(errResult.Exception);
     }
 
     [Fact]
@@ -301,6 +305,111 @@ public sealed class ChatClientChatModelTests
         Assert.Equal(options.TooLongAnswer, answer.Answer);
     }
 
+    [Fact]
+    public async Task Settles_full_reservation_when_provider_omits_usage()
+    {
+        var knowledge = await new FileKnowledgeStore(ExampleFolder).LoadAsync();
+        var time = new ManualTime(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero));
+        var toolbox = new RecordToolbox(new RecordQueries(knowledge), knowledge);
+
+        var stub = new StubChatClient();
+        stub.Enqueue(new ChatResponse(new MeaiChatMessage(MeaiChatRole.Assistant, [new MeaiTextContent("Not on record.")]))
+        {
+            FinishReason = ChatFinishReason.Stop,
+            Usage = null,
+        });
+
+        var model = new ChatClientChatModel(stub, new ChatClientChatModelOptions { MaxOutputTokens = 512 });
+        var direct = await model.CompleteAsync(Request(messages: [ChatMessage.User("Hi")]));
+        Assert.False(direct.UsageReported);
+        Assert.Equal(ChatUsage.None, direct.Usage);
+
+        // Run through AnswerVisitorQuestion: when Usage is null, the full reservation must stay charged to the daily cap.
+        stub.Enqueue(new ChatResponse(new MeaiChatMessage(MeaiChatRole.Assistant, [new MeaiTextContent("Not on record.")]))
+        {
+            FinishReason = ChatFinishReason.Stop,
+            Usage = null,
+        });
+
+        const long budget = 20_000;
+        var guard = new InMemoryUsageGuard(new UsageLimits { QuestionsPerClientPerHour = 10, DailyTokenBudget = budget }, time);
+        var log = new InMemoryConversationLog(TimeSpan.FromDays(30), time);
+        var chat = new AnswerVisitorQuestion(model, toolbox, guard, log, knowledge, new ChatOptions(), time);
+
+        var answer = await chat.AskAsync(new VisitorQuestion("Has Jordan used COBOL?", null, "visitor-1"));
+
+        Assert.Equal(ChatOutcome.Answered, answer.Outcome);
+        // If Usage = null had settled to 0, a full-budget reservation would succeed; instead it must be denied.
+        var fullBudgetReservation = await guard.ReserveAsync(new UsageRequest("visitor-1", answer.ConversationId!.Value), budget);
+        Assert.Null(fullBudgetReservation);
+    }
+
+    [Fact]
+    public async Task Forwards_raw_representation_factory_and_tool_errors_through_anthropic_chat_client()
+    {
+        const string replyJson = """
+            {
+              "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+              "content": [ { "type": "text", "text": "Done." } ],
+              "stop_reason": "end_turn", "stop_sequence": null,
+              "usage": { "input_tokens": 40, "output_tokens": 10, "cache_read_input_tokens": 100, "cache_creation_input_tokens": 20 }
+            }
+            """;
+
+        var handler = new StubHttpHandler(replyJson);
+        using var httpClient = new HttpClient(handler);
+        var anthropic = new AnthropicClient { ApiKey = "test-key", HttpClient = httpClient, MaxRetries = 0 };
+        using var chatClient = anthropic.AsIChatClient("claude-opus-5-5");
+
+        var model = new ChatClientChatModel(chatClient, new ChatClientChatModelOptions
+        {
+            Model = "claude-opus-5-5",
+            MaxOutputTokens = 512,
+            RawRepresentationFactory = _ => new MessageCreateParams
+            {
+                Model = "claude-opus-5-5",
+                MaxTokens = 512,
+                Messages = [],
+                CacheControl = new CacheControlEphemeral(),
+                OutputConfig = new OutputConfig { Effort = Effort.Low },
+            },
+        });
+
+        var reply = await model.CompleteAsync(Request(messages:
+        [
+            ChatMessage.User("Has Jordan used Azure SQL?"),
+            new ChatMessage(ChatRole.Assistant, [new ToolCallContent("toolu_1", "unknown_tool", JsonSerializer.SerializeToElement(new { }))]),
+            new ChatMessage(ChatRole.User, [new ToolResultContent("toolu_1", "{\"error\":\"Unknown tool.\"}", IsError: true)]),
+        ]));
+
+        Assert.Equal("Done.", reply.Text);
+        Assert.Equal(new ChatUsage(160, 10), reply.Usage);
+
+        using var body = JsonDocument.Parse(handler.LastBody!);
+        var root = body.RootElement;
+        Assert.Equal("ephemeral", root.GetProperty("cache_control").GetProperty("type").GetString());
+        Assert.Equal("low", root.GetProperty("output_config").GetProperty("effort").GetString());
+        Assert.False(root.TryGetProperty("thinking", out _));
+
+        var toolResultBlock = root.GetProperty("messages")[2].GetProperty("content")[0];
+        Assert.Equal("tool_result", toolResultBlock.GetProperty("type").GetString());
+        Assert.True(toolResultBlock.GetProperty("is_error").GetBoolean());
+    }
+
+    private sealed class StubHttpHandler(string reply) : HttpMessageHandler
+    {
+        public string? LastBody { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            LastBody = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(reply, Encoding.UTF8, "application/json"),
+            };
+        }
+    }
+
     private static ChatResponse TextReply(string text) => new(new MeaiChatMessage(MeaiChatRole.Assistant, [new MeaiTextContent(text)]))
     {
         FinishReason = ChatFinishReason.Stop,
@@ -330,7 +439,7 @@ public sealed class ChatClientChatModelTests
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
-        public object? GetService(Type serviceType, object? serviceKey = null) =>
+        public object? GetService(System.Type serviceType, object? serviceKey = null) =>
             serviceType == typeof(ChatClientMetadata)
                 ? new ChatClientMetadata("stub-provider", defaultModelId: "stub-model")
                 : null;
