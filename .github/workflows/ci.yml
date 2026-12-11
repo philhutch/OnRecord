@@ -44,7 +44,7 @@ jobs:
           docker run -d --name mcp-server -p 5080:8080 -v "$PWD/examples/jordan-sample:/knowledge:ro" onrecord-mcp-server
       - name: Smoke test
         run: |
-          for url in localhost:5081/health localhost:5081/alive localhost:5080/health; do
+          for url in localhost:5081/health localhost:5081/alive localhost:5080/health localhost:5080/alive; do
             curl --silent --fail --retry 15 --retry-delay 2 --retry-all-errors "http://$url" > /dev/null
           done
           curl --silent --fail http://localhost:5081/chat/challenge | grep -q '"algorithm":"SHA-256"'

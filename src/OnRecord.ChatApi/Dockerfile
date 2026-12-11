@@ -20,7 +20,7 @@ RUN dotnet publish src/OnRecord.ChatApi/OnRecord.ChatApi.csproj --configuration 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 # /data holds the SQLite store (Chat:Store:Provider=sqlite); mount a volume there so it outlives the container.
-RUN mkdir -p /data /knowledge && chown "$APP_UID" /data
+RUN mkdir -p /data /knowledge && chown "$APP_UID:$APP_UID" /data
 COPY --from=build /app .
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     Knowledge__Path=/knowledge \
