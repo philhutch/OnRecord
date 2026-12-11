@@ -54,6 +54,68 @@ The conversation log holds the question and answer text (emails and phone number
 
 The limit store holds, for up to an hour after a visitor's last question, an opaque key for that visitor and the times of their questions. The key is an HMAC of their address. Set `Chat:ClientKeySecret` (at least 32 random characters, kept in a secret store) so the key stays the same across restarts and instances; otherwise a new secret is made each time the server starts, and per-visitor limits start over with it. The daily budget is not affected either way.
 
+## Behind a proxy
+
+The chat API tells visitors apart by their address, for the per-visitor limits. Behind a proxy every connection comes from the proxy, so the API has to read the visitor's address from a header the proxy adds. It only does that for the proxies you list, so a visitor can't pick their own address by sending the header themselves.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `Chat:Proxy:TrustedProxies` | (none) | Addresses or CIDR ranges of the proxies in front of the API. |
+| `Chat:Proxy:ForwardedForHeader` | `X-Forwarded-For` | The header that carries the visitor's address. |
+| `Chat:Proxy:ForwardLimit` | 1 | How many proxies sit in front of the API: how many addresses to read from the right of the header. Every one of them must be trusted. |
+
+Examples:
+
+**Bare, no proxy.** Leave everything unset. The connection's own address is used.
+
+**Behind your own reverse proxy** (nginx, Caddy, a load balancer) at 10.0.0.5:
+
+```
+Chat__Proxy__TrustedProxies__0=10.0.0.5
+```
+
+**Behind a container platform's ingress** whose address isn't fixed, when the API can only be reached through the ingress (no public port of its own):
+
+```
+Chat__Proxy__TrustedProxies__0=0.0.0.0/0
+Chat__Proxy__TrustedProxies__1=::/0
+```
+
+Trusting every address is only safe when nothing but the ingress can reach the API. With `ForwardLimit` 1, only the last address in the header is read, which is the one the ingress added.
+
+**Behind an edge service and a platform ingress** (two hops: the edge adds the visitor's address, then the ingress adds the edge server's):
+
+```
+Chat__Proxy__TrustedProxies__0=0.0.0.0/0
+Chat__Proxy__TrustedProxies__1=::/0
+Chat__Proxy__ForwardLimit=2
+```
+
+Lock the API down so it only accepts traffic from the edge service (most platforms can filter by the edge's published ranges or by a header the edge adds), or a visitor could skip the edge and write the second address themselves.
+
+**Behind an edge service that sends its own single-address header**, such as `CF-Connecting-IP` or `True-Client-IP`:
+
+```
+Chat__Proxy__TrustedProxies__0=<the edge's published ranges, or 0.0.0.0/0 if only the edge can reach the API>
+Chat__Proxy__ForwardedForHeader=True-Client-IP
+```
+
+## Request rate limits
+
+Before a request reaches the usage guard or the model, the chat endpoints apply ASP.NET Core's rate limiter. It stops bursts cheaply; the hourly question limit and the daily token budget still apply after it.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `Chat:RateLimits:PerClientPerMinute` | 10 | Requests per visitor per minute. |
+| `Chat:RateLimits:AllClientsPerMinute` | 300 | Requests from everyone together per minute. |
+| `Chat:RateLimits:MaxConcurrent` | 32 | Requests handled at the same time. |
+
+0 turns a limit off. A request over a limit gets `429` with a `Retry-After` header and the usual JSON body (`outcome: LimitReached`), so the reference front end shows it like any other limit. These limits are counted in each process's memory: with several instances, each instance allows this much.
+
+## CORS
+
+`Chat:AllowedOrigins` lists the sites allowed to call the API from a browser. The API allows `GET` and `POST`, the `Content-Type` and `X-OnRecord-Session` (session token) request headers, and lets the page read `Retry-After`.
+
 ## Several instances
 
 - **Limits:** use `azure-tables` (or your own shared store) and set the same `Chat:ClientKeySecret` on every instance.

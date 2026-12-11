@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json.Serialization;
 using Anthropic;
 using Anthropic.Models.Messages;
@@ -12,7 +11,6 @@ using OnRecord.Domain.Knowledge;
 using OnRecord.Infrastructure.Chat;
 using OnRecord.Infrastructure.Knowledge;
 using OnRecord.ServiceDefaults;
-using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.AI;
 using Microsoft.OpenApi;
 using System.Text.Json.Nodes;
@@ -192,37 +190,10 @@ if (builder.Environment.IsDevelopment())
 builder.Services.ConfigureHttpJsonOptions(json =>
     json.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
-// Behind a reverse proxy the connection comes from the proxy, so every visitor would share one rate limit.
-// Trust X-Forwarded-For only from the proxies listed here (addresses or CIDR ranges).
-var trustedProxies = chatSection.GetSection("TrustedProxies").Get<string[]>() ?? [];
-if (trustedProxies.Length > 0)
-{
-    builder.Services.Configure<ForwardedHeadersOptions>(forwarded =>
-    {
-        forwarded.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
-        forwarded.ForwardLimit = 1;
-        forwarded.KnownProxies.Clear();
-        forwarded.KnownIPNetworks.Clear();
-        foreach (var proxy in trustedProxies)
-        {
-            if (proxy.Contains('/'))
-            {
-                forwarded.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(proxy));
-            }
-            else
-            {
-                forwarded.KnownProxies.Add(IPAddress.Parse(proxy));
-            }
-        }
-    });
-}
-
-var origins = chatSection.GetSection("AllowedOrigins").Get<string[]>() ?? [];
-if (origins.Length > 0)
-{
-    builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy =>
-        policy.WithOrigins(origins).WithMethods("POST").WithHeaders("Content-Type")));
-}
+// Behind a reverse proxy the connection comes from the proxy, so every visitor would share one rate limit. The
+// proxies to trust, the header that carries the visitor's address, request rate limits and CORS all come from
+// settings (see docs/hosting.md).
+var edge = builder.AddEdgeProtection();
 
 var app = builder.Build();
 
@@ -241,15 +212,7 @@ if (storeProvider != "memory" && !clientKeys.IsStable)
     app.Logger.LogWarning("Chat:ClientKeySecret is not set, so per-visitor limits start over whenever the server restarts.");
 }
 
-if (trustedProxies.Length > 0)
-{
-    app.UseForwardedHeaders();
-}
-
-if (origins.Length > 0)
-{
-    app.UseCors();
-}
+app.UseEdgeProtection(edge);
 
 if (app.Environment.IsDevelopment())
 {
@@ -265,6 +228,7 @@ if (app.Environment.IsDevelopment())
 app.MapDefaultEndpoints();
 app.MapGet("/", () => "OnRecord chat API. POST a question to /chat.").ExcludeFromDescription();
 app.MapPost("/chat", ChatEndpoint.HandleAsync)
+    .RequireChatRateLimits()
     .WithTags("Chat")
     .WithSummary("Ask a question about the person on record.")
     .WithDescription("Leave conversationId out for the first question, then send back the one from the reply. "

@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Google.GenAI;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -182,6 +183,126 @@ public sealed class ChatEndpointTests : IDisposable
         using var server = new ExampleServer(settings: new() { [key] = value });
 
         Assert.ThrowsAny<Exception>(() => server.CreateClient());
+    }
+
+    [Fact]
+    public async Task A_burst_from_one_visitor_gets_429_before_the_model_is_called()
+    {
+        using var server = new ExampleServer(settings: new() { ["Chat:RateLimits:PerClientPerMinute"] = "1" });
+        server.Model.Enqueue(Say("Hello."));
+        var http = server.CreateClient();
+
+        Assert.Equal(HttpStatusCode.OK, (await http.PostAsJsonAsync("/chat", new { message = "One" })).StatusCode);
+        var second = await http.PostAsJsonAsync("/chat", new { message = "Two" });
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
+        Assert.True(second.Headers.RetryAfter?.Delta > TimeSpan.Zero);
+        var body = await second.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("LimitReached", body.GetProperty("outcome").GetString());
+        Assert.Equal(EdgeProtection.TooManyRequestsAnswer, body.GetProperty("answer").GetString());
+        Assert.Single(server.Model.Requests);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health")).StatusCode); // probes aren't limited
+    }
+
+    [Fact]
+    public async Task Reads_the_visitor_from_a_configured_header_only_when_a_trusted_proxy_sent_it()
+    {
+        using var server = new ExampleServer(
+            settings: new()
+            {
+                ["Chat:RateLimits:PerClientPerMinute"] = "1",
+                ["Chat:Limits:QuestionsPerClientPerHour"] = "100",
+                ["Chat:Proxy:TrustedProxies:0"] = "10.0.0.0/24",
+                ["Chat:Proxy:ForwardedForHeader"] = "X-Client-IP",
+            },
+            configureServices: services => services.AddSingleton<IStartupFilter, TestRemoteAddress>());
+        var http = server.CreateClient();
+
+        Assert.Equal(HttpStatusCode.OK, (await Hi(http, remote: "10.0.0.1", ("X-Client-IP", "203.0.113.5"))).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await Hi(http, remote: "10.0.0.2", ("X-Client-IP", "203.0.113.5"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Hi(http, remote: "10.0.0.1", ("X-Client-IP", "203.0.113.6"))).StatusCode);
+
+        // Not a trusted proxy: the header is ignored and the connection's own address counts.
+        Assert.Equal(HttpStatusCode.OK, (await Hi(http, remote: "198.51.100.9", ("X-Client-IP", "203.0.113.7"))).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await Hi(http, remote: "198.51.100.9", ("X-Client-IP", "203.0.113.8"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Reads_the_visitor_through_two_proxies_when_the_forward_limit_is_two()
+    {
+        using var server = new ExampleServer(
+            settings: new()
+            {
+                ["Chat:RateLimits:PerClientPerMinute"] = "1",
+                ["Chat:Limits:QuestionsPerClientPerHour"] = "100",
+                ["Chat:Proxy:TrustedProxies:0"] = "0.0.0.0/0",
+                ["Chat:Proxy:ForwardLimit"] = "2",
+            },
+            configureServices: services => services.AddSingleton<IStartupFilter, TestRemoteAddress>());
+        var http = server.CreateClient();
+
+        // The edge adds the visitor, the platform ingress adds the edge server; each request may use a different edge.
+        Assert.Equal(HttpStatusCode.OK, (await Hi(http, remote: "10.0.0.1", ("X-Forwarded-For", "203.0.113.5, 192.0.2.1"))).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await Hi(http, remote: "10.0.0.1", ("X-Forwarded-For", "203.0.113.5, 192.0.2.2"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Hi(http, remote: "10.0.0.1", ("X-Forwarded-For", "203.0.113.6, 192.0.2.1"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Cors_lets_a_browser_send_the_session_token_header()
+    {
+        using var server = new ExampleServer(settings: new() { ["Chat:AllowedOrigins:0"] = "https://jordan.example" });
+        using var preflight = new HttpRequestMessage(HttpMethod.Options, "/chat");
+        preflight.Headers.Add("Origin", "https://jordan.example");
+        preflight.Headers.Add("Access-Control-Request-Method", "POST");
+        preflight.Headers.Add("Access-Control-Request-Headers", "content-type," + ChatHeaders.SessionToken.ToLowerInvariant());
+
+        var response = await server.CreateClient().SendAsync(preflight);
+
+        Assert.True(response.Headers.TryGetValues("Access-Control-Allow-Headers", out var allowed));
+        Assert.Contains(ChatHeaders.SessionToken.ToLowerInvariant(), string.Join(",", allowed).ToLowerInvariant(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Chat:Proxy:ForwardLimit", "0")]
+    [InlineData("Chat:Proxy:TrustedProxies:0", "not-an-address")]
+    [InlineData("Chat:RateLimits:PerClientPerMinute", "-1")]
+    public void Refuses_to_start_with_a_bad_proxy_or_rate_limit_setting(string key, string value)
+    {
+        using var server = new ExampleServer(settings: new() { [key] = value });
+
+        Assert.ThrowsAny<Exception>(() => server.CreateClient());
+    }
+
+    private static Task<HttpResponseMessage> Hi(HttpClient http, string remote, params (string Name, string Value)[] headers)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/chat") { Content = JsonContent.Create(new { message = "Hi!" }) };
+        request.Headers.Add(TestRemoteAddress.Header, remote);
+        foreach (var (name, value) in headers)
+        {
+            request.Headers.Add(name, value);
+        }
+
+        return http.SendAsync(request);
+    }
+
+    /// <summary>The test server has no real connection, so this sets the connection's address from a test header.</summary>
+    private sealed class TestRemoteAddress : IStartupFilter
+    {
+        public const string Header = "X-Test-Remote";
+
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((http, nextMiddleware) =>
+            {
+                if (http.Request.Headers.TryGetValue(Header, out var remote))
+                {
+                    http.Connection.RemoteIpAddress = IPAddress.Parse(remote.ToString());
+                }
+
+                return nextMiddleware(http);
+            });
+            next(app);
+        };
     }
 
     [Fact]
