@@ -4,10 +4,23 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 var knowledgePath = builder.AddParameter("knowledge-path")
     .WithDescription("Path to the knowledge folder (defaults to examples/jordan-sample).");
-var chatModel = builder.AddParameter("chat-model")
-    .WithDescription("Claude model id for OnRecord.ChatApi (for example, claude-opus-5-5).");
-var anthropicApiKey = builder.AddParameter("anthropic-api-key", secret: true)
-    .WithDescription("Anthropic API key (saved to AppHost User Secrets, masked in the dashboard).");
+
+// Optional: chat model provider ("anthropic" by default, "anthropic-meai" for Claude via Microsoft.Extensions.AI,
+// or "gemini" for Google AI Studio Gemini via Microsoft.Extensions.AI). Set Parameters:chat-provider in User Secrets
+// or select the "https (MEAI)" or "https (Gemini)" launch profile.
+var chatProvider = builder.Configuration["Parameters:chat-provider"];
+var isGemini = string.Equals(chatProvider?.Trim(), "gemini", StringComparison.OrdinalIgnoreCase);
+
+var chatModel = isGemini
+    ? builder.AddParameter("gemini-model")
+        .WithDescription("Gemini model id for OnRecord.ChatApi (for example, gemini-2.5-flash).")
+    : builder.AddParameter("chat-model")
+        .WithDescription("Claude model id for OnRecord.ChatApi (for example, claude-opus-5-5).");
+var chatApiKey = isGemini
+    ? builder.AddParameter("gemini-api-key", secret: true)
+        .WithDescription("Google AI Studio Gemini API key (saved to AppHost User Secrets, masked in the dashboard).")
+    : builder.AddParameter("anthropic-api-key", secret: true)
+        .WithDescription("Anthropic API key (saved to AppHost User Secrets, masked in the dashboard).");
 
 builder.AddDotnetProject("mcp-server", "../OnRecord.McpServer/OnRecord.McpServer.csproj")
     .WithHttpHealthCheck("/health")
@@ -22,12 +35,17 @@ var chatApi = builder.AddDotnetProject("chat-api", "../OnRecord.ChatApi/OnRecord
     .WithHttpHealthCheck("/health")
     .WithEnvironment("Knowledge__Path", knowledgePath)
     .WithEnvironment("Chat__Model__Model", chatModel)
-    .WithEnvironment("Chat__Model__ApiKey", anthropicApiKey)
+    .WithEnvironment("Chat__Model__ApiKey", chatApiKey)
     .WithUrlForEndpoint("http", url =>
     {
         url.Url = "/swagger";
         url.DisplayText = "Swagger UI";
     });
+
+if (!string.IsNullOrWhiteSpace(chatProvider))
+{
+    chatApi.WithEnvironment("Chat__Model__Provider", chatProvider);
+}
 
 // Dev-only preview of the static site (landing page, chat, resume page), built from the same knowledge folder at
 // startup with the chat pointed at chat-api. The two refer to each other's address, so neither waits for the other:
@@ -45,15 +63,6 @@ var siteTemplates = builder.Configuration["Parameters:site-templates"];
 if (!string.IsNullOrWhiteSpace(siteTemplates))
 {
     sitePreview.WithEnvironment("Site__Templates", siteTemplates);
-}
-
-// Optional: chat model provider ("anthropic" by default, or "anthropic-meai" to run through Microsoft.Extensions.AI
-// with gen_ai.* OpenTelemetry traces and metrics in the Aspire dashboard). Set Parameters:chat-provider in User Secrets
-// or select the "https (MEAI)" launch profile.
-var chatProvider = builder.Configuration["Parameters:chat-provider"];
-if (!string.IsNullOrWhiteSpace(chatProvider))
-{
-    chatApi.WithEnvironment("Chat__Model__Provider", chatProvider);
 }
 
 // The browser calls chat-api from the preview's origin, so allow it there (CORS), as a real site would.

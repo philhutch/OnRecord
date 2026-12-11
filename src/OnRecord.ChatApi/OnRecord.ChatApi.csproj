@@ -3,6 +3,7 @@
     <UserSecretsId>712cb9fc-3f17-4256-be7b-7c88fe35e4e9</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Google.GenAI" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <!-- Composition-root middleware pipeline (AddChatClient / ChatClientBuilder / UseOpenTelemetry). -->
     <PackageReference Include="Microsoft.Extensions.AI" />

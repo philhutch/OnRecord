@@ -118,9 +118,47 @@ switch (modelProvider)
         });
         break;
 
+    case "gemini":
+        builder.Services.AddKeyedSingleton<Func<IServiceProvider, IChatClient>>(Program.InnerChatClientKey, (_, _) => services =>
+        {
+            if (string.IsNullOrWhiteSpace(modelOptions.Model))
+            {
+                throw new InvalidOperationException("Set Chat:Model:Model (or Chat__Model__Model) to a Gemini model id, such as gemini-2.5-flash.");
+            }
+
+            // The key comes from Chat:Model:ApiKey when set; otherwise Google.GenAI reads GEMINI_API_KEY / GOOGLE_API_KEY.
+            var apiKey = services.GetRequiredService<IConfiguration>()["Chat:Model:ApiKey"];
+            var client = string.IsNullOrWhiteSpace(apiKey)
+                ? new Google.GenAI.Client()
+                : new Google.GenAI.Client(apiKey: apiKey);
+            return client.AsIChatClient(modelOptions.Model);
+        });
+
+        builder.Services.AddChatClient(services =>
+            services.GetRequiredKeyedService<Func<IServiceProvider, IChatClient>>(Program.InnerChatClientKey)(services))
+        .UseOpenTelemetry(configure: otel => otel.EnableSensitiveData = false);
+
+        builder.Services.AddSingleton<IChatModel>(services =>
+        {
+            if (!string.IsNullOrWhiteSpace(modelOptions.Effort))
+            {
+                throw new ArgumentException(
+                    "Chat:Model:Effort is only supported for Anthropic providers ('anthropic' or 'anthropic-meai'). Leave it empty when using 'gemini'.");
+            }
+
+            return new ChatClientChatModel(
+                services.GetRequiredService<IChatClient>(),
+                new ChatClientChatModelOptions
+                {
+                    Model = modelOptions.Model,
+                    MaxOutputTokens = modelOptions.MaxOutputTokens,
+                });
+        });
+        break;
+
     default:
         builder.Services.AddSingleton<IChatModel>(_ =>
-            throw new ArgumentException($"Unknown Chat:Model:Provider '{modelProvider}'. Use 'anthropic' or 'anthropic-meai'."));
+            throw new ArgumentException($"Unknown Chat:Model:Provider '{modelProvider}'. Use 'anthropic', 'anthropic-meai' or 'gemini'."));
         break;
 }
 builder.Services.AddSingleton<AnswerVisitorQuestion>();

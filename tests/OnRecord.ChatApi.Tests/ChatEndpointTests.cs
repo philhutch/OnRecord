@@ -186,7 +186,34 @@ public sealed class ChatEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task Answers_through_meai_provider_and_emits_zero_pii_gen_ai_telemetry()
+    public void Refuses_to_start_without_a_model_id_for_gemini()
+    {
+        using var server = new ExampleServer(replaceModel: false, settings: new()
+        {
+            ["Chat:Model:Provider"] = "gemini",
+        });
+
+        Assert.Throws<InvalidOperationException>(() => server.CreateClient());
+    }
+
+    [Fact]
+    public void Refuses_to_start_when_effort_is_set_for_gemini()
+    {
+        using var server = new ExampleServer(replaceModel: false, settings: new()
+        {
+            ["Chat:Model:Provider"] = "gemini",
+            ["Chat:Model:Model"] = "gemini-2.5-flash",
+            ["Chat:Model:Effort"] = "low",
+            ["Chat:Model:ApiKey"] = "unused",
+        });
+
+        Assert.Throws<ArgumentException>(() => server.CreateClient());
+    }
+
+    [Theory]
+    [InlineData("anthropic-meai", "low")]
+    [InlineData("gemini", "")]
+    public async Task Answers_through_meai_provider_and_emits_zero_pii_gen_ai_telemetry(string provider, string effort)
     {
         const string sentinelQuestion = "SECRET-MEAI-QUESTION-412 about Azure SQL";
         const string sentinelAnswer = "SECRET-MEAI-ANSWER-513 from the order platform migration.";
@@ -214,9 +241,9 @@ public sealed class ChatEndpointTests : IDisposable
             replaceModel: false,
             settings: new()
             {
-                ["Chat:Model:Provider"] = "anthropic-meai",
+                ["Chat:Model:Provider"] = provider,
                 ["Chat:Model:Model"] = "test-meai-model",
-                ["Chat:Model:Effort"] = "low",
+                ["Chat:Model:Effort"] = effort,
                 ["Chat:Model:ApiKey"] = "unused",
             },
             configureServices: services =>
