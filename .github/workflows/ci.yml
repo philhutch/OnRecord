@@ -27,3 +27,32 @@ jobs:
         env:
           PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}
         run: scripts/privacy-check.sh --all
+
+  container-images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the images
+        run: |
+          docker build -f src/OnRecord.ChatApi/Dockerfile -t onrecord-chat-api .
+          docker build -f src/OnRecord.McpServer/Dockerfile -t onrecord-mcp-server .
+      - name: Start both with the example person
+        run: |
+          docker run -d --name chat-api -p 5081:8080 -v "$PWD/examples/jordan-sample:/knowledge:ro" \
+            -e Chat__Model__Model=smoke-test -e Chat__Model__ApiKey=unused onrecord-chat-api
+          docker run -d --name mcp-server -p 5080:8080 -v "$PWD/examples/jordan-sample:/knowledge:ro" onrecord-mcp-server
+      - name: Smoke test
+        run: |
+          for url in localhost:5081/health localhost:5081/alive localhost:5080/health; do
+            curl --silent --fail --retry 15 --retry-delay 2 --retry-all-errors "http://$url" > /dev/null
+          done
+          curl --silent --fail http://localhost:5081/chat/challenge | grep -q '"algorithm":"SHA-256"'
+          test "$(curl --silent -o /dev/null -w '%{http_code}' http://localhost:5081/chat -H 'Content-Type: application/json' -d '{"message":"Hi"}')" = 401
+          curl --silent --fail http://localhost:5080/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | grep -q get_profile
+          docker run --rm -v "$PWD/examples/jordan-sample:/knowledge:ro" onrecord-chat-api --cleanup
+      - name: Show logs
+        if: always()
+        run: |
+          docker logs chat-api || true
+          docker logs mcp-server || true

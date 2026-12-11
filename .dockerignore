@@ -1,0 +1,12 @@
+# Only the source the images build from goes into the build context.
+**/bin/
+**/obj/
+**/data/
+**/*.db
+**/*.db-*
+.git/
+.vs/
+.privacy/
+tests/
+docs/
+*.md

@@ -1,0 +1,31 @@
+# Runs the chat API and the MCP server locally as containers, with the made-up example person.
+#   CHAT_MODEL=<model id> ANTHROPIC_API_KEY=<key> docker compose up --build
+# Chat API: http://localhost:5081 (GET /health, GET /chat/challenge, POST /chat). MCP server: http://localhost:5080/mcp.
+# See docs/containers.md. Keys come from your environment at run time; never write them into this file.
+services:
+  chat-api:
+    build:
+      context: .
+      dockerfile: src/OnRecord.ChatApi/Dockerfile
+    ports:
+      - "5081:8080"
+    environment:
+      Chat__Model__Model: ${CHAT_MODEL:?Set CHAT_MODEL to a model id}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # The page built with the static site builder, served from http://localhost:8080.
+      Chat__AllowedOrigins__0: http://localhost:8080
+    volumes:
+      - ./examples/jordan-sample:/knowledge:ro
+      - chat-data:/data
+
+  mcp-server:
+    build:
+      context: .
+      dockerfile: src/OnRecord.McpServer/Dockerfile
+    ports:
+      - "5080:8080"
+    volumes:
+      - ./examples/jordan-sample:/knowledge:ro
+
+volumes:
+  chat-data:

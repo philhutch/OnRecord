@@ -120,6 +120,16 @@ Limits and the log are kept in a SQLite file by default, so they survive restart
 
 One question at a time per conversation is enforced inside one process. Across instances, the Table Storage log never loses a turn (two appends can't take the same turn number), but two overlapping follow-ups may each miss the other's turn, so run the chat API as a single instance unless that is acceptable.
 
+## Containers
+
+`src/OnRecord.ChatApi/Dockerfile` and `src/OnRecord.McpServer/Dockerfile` build images on the official .NET 10 ASP.NET runtime image, running as a non-root user. `compose.yaml` runs both with the example person:
+
+```
+CHAT_MODEL=claude-opus-5-5 ANTHROPIC_API_KEY=<your key> docker compose up --build
+```
+
+See [docs/containers.md](docs/containers.md) for the knowledge folder, settings and secrets, storage, probes and the cleanup job, and [docs/hosting.md](docs/hosting.md) for stores, proxies, rate limits and the human check.
+
 ## Local orchestration & observability (.NET Aspire, optional)
 
 To run both hosts, plus a preview of the web site, together with a live traces, metrics and logs dashboard, launch `OnRecord.AppHost` (set it as the Startup Project in Visual Studio and press **F5**, or run it from the command line):
