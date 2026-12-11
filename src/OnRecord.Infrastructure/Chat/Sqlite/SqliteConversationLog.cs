@@ -9,16 +9,14 @@ namespace OnRecord.Infrastructure.Chat.Sqlite;
 /// <summary>
 /// The conversation log in a SQLite file. Same rules as <see cref="InMemoryConversationLog"/>: a conversation is
 /// dropped once <c>retention</c> has passed since it started. Expired conversations are hidden on read and deleted
-/// by <see cref="PurgeExpiredAsync"/>, which also runs from appends at most once an hour.
+/// by <see cref="PurgeExpiredAsync"/>, which the host's cleanup timer or <c>--cleanup</c> job runs, never a
+/// visitor's request.
 /// </summary>
 public sealed class SqliteConversationLog : IConversationLog, IStoreMaintenance
 {
-    private static readonly TimeSpan PurgeEvery = TimeSpan.FromHours(1);
-
     private readonly SqliteChatStore _store;
     private readonly TimeSpan _retention;
     private readonly TimeProvider _time;
-    private long _lastPurgedTicks = DateTimeOffset.MinValue.UtcTicks;
 
     public SqliteConversationLog(SqliteChatStore store, TimeSpan retention, TimeProvider? time = null)
     {
@@ -64,7 +62,6 @@ public sealed class SqliteConversationLog : IConversationLog, IStoreMaintenance
     public async Task AppendAsync(ConversationId id, ConversationTurn turn, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(turn);
-        await PurgeIfDueAsync(cancellationToken).ConfigureAwait(false);
 
         await using var connection = await _store.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = connection.BeginTransaction();
@@ -101,16 +98,4 @@ public sealed class SqliteConversationLog : IConversationLog, IStoreMaintenance
     }
 
     private DateTimeOffset Cutoff => _time.GetUtcNow() - _retention;
-
-    private async Task PurgeIfDueAsync(CancellationToken cancellationToken)
-    {
-        var now = _time.GetUtcNow().UtcTicks;
-        var last = Interlocked.Read(ref _lastPurgedTicks);
-        if (now - last < PurgeEvery.Ticks || Interlocked.CompareExchange(ref _lastPurgedTicks, now, last) != last)
-        {
-            return;
-        }
-
-        await PurgeExpiredAsync(cancellationToken).ConfigureAwait(false);
-    }
 }

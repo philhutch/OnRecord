@@ -54,6 +54,39 @@ public class DurableConversationLogTests
 
     [Theory]
     [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
+    public async Task Appends_leave_deleting_to_the_cleanup_job(string kind)
+    {
+        var log = DurableStores.NewLocation(kind).Log(Retention, _time);
+        var old = ConversationId.New();
+        await log.AppendAsync(old, new ConversationTurn(_time.Now, "Q", "A", []));
+
+        _time.Now = _time.Now.AddDays(91);
+        await log.AppendAsync(ConversationId.New(), new ConversationTurn(_time.Now, "Q", "A", []));
+
+        // A visitor's turn never runs housekeeping, so the expired conversation is still there for cleanup to count.
+        Assert.True(await ((IStoreMaintenance)log).PurgeExpiredAsync() > 0);
+    }
+
+    [Fact]
+    public async Task Sqlite_cleanup_deletes_the_turns_of_expired_conversations()
+    {
+        var place = DurableStores.NewLocation("sqlite");
+        var log = place.Log(Retention, _time);
+        await log.AppendAsync(ConversationId.New(), new ConversationTurn(_time.Now, "Q", "A", []));
+        await log.AppendAsync(ConversationId.New(), new ConversationTurn(_time.Now, "Q", "A", []));
+
+        _time.Now = _time.Now.AddDays(91);
+        Assert.Equal(2, await ((IStoreMaintenance)log).PurgeExpiredAsync());
+
+        await using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={place.Where};Pooling=False");
+        await connection.OpenAsync();
+        await using var count = connection.CreateCommand();
+        count.CommandText = "SELECT COUNT(*) FROM conversation_turns";
+        Assert.Equal(0L, await count.ExecuteScalarAsync());
+    }
+
+    [Theory]
+    [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
     public async Task Concurrent_appends_from_several_instances_keep_every_turn(string kind)
     {
         var place = DurableStores.NewLocation(kind);

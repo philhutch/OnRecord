@@ -63,7 +63,7 @@ public sealed class ClientKeys
 
     public ClientKeys(string? secret = null)
     {
-        if (string.IsNullOrEmpty(secret))
+        if (string.IsNullOrWhiteSpace(secret))
         {
             _salt = RandomNumberGenerator.GetBytes(32);
             IsStable = false;
