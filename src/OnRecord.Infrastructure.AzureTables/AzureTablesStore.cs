@@ -86,6 +86,33 @@ public sealed class AzureTablesStore
 
     internal static bool IsLostRace(RequestFailedException ex) => ex.Status is 409 or 412;
 
+    /// <summary>
+    /// Deletes rows and returns how many this call deleted. One at a time, because the service reports a row that
+    /// another cleanup already deleted (404) without failing, which lets each deletion be counted exactly. Any other
+    /// failure is thrown, so the caller sees it. A row is deleted only if unchanged since it was read (its ETag).
+    /// </summary>
+    internal static async Task<int> DeleteAllAsync(TableClient table, IEnumerable<TableEntity> rows, CancellationToken cancellationToken)
+    {
+        var deleted = 0;
+        foreach (var row in rows)
+        {
+            try
+            {
+                using var response = await table.DeleteEntityAsync(row.PartitionKey, row.RowKey, row.ETag, cancellationToken).ConfigureAwait(false);
+                if (response.Status != 404)
+                {
+                    deleted++;
+                }
+            }
+            catch (RequestFailedException ex) when (ex.Status is 404 or 412)
+            {
+                // Gone already, or changed since it was read (for example a client who asked again): left for now.
+            }
+        }
+
+        return deleted;
+    }
+
     /// <summary>A short random wait before trying a write again, so racing writers spread out.</summary>
     internal static Task BackOffAsync(int attempt, CancellationToken cancellationToken) =>
         Task.Delay(TimeSpan.FromMilliseconds(Random.Shared.Next(5, 20) * Math.Min(attempt + 1, 10)), cancellationToken);

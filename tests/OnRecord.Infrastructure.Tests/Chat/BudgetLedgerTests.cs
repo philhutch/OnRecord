@@ -24,17 +24,21 @@ public class BudgetLedgerTests
     }
 
     [Fact]
-    public void An_expired_reservation_settled_later_is_still_charged_to_its_day()
+    public void An_expired_reservation_is_charged_in_full_then_corrected_by_a_late_settlement()
     {
         var ledger = new BudgetLedger();
         ledger.Roll(Now);
         ledger.TryReserve("r1", 500, 1000, Now.AddMinutes(10));
 
         ledger.Roll(Now.AddMinutes(11));
-        Assert.Equal(0, ledger.Committed);
-
-        ledger.Settle("r1", ledger.Day, new ChatUsage(400, 100));
+        Assert.Empty(ledger.Open);
         Assert.Equal(500, ledger.Committed);
+
+        var copy = BudgetLedger.Parse(ledger.ToJson()); // the correction survives a save
+        copy.Settle("r1", copy.Day, new ChatUsage(250, 50));
+        Assert.Equal(300, copy.Committed);
+        Assert.Empty(copy.Expired);
+
     }
 
     [Fact]

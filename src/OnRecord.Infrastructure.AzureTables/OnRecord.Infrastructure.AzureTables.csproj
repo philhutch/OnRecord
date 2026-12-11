@@ -5,5 +5,6 @@
     <ProjectReference Include="..\OnRecord.Infrastructure\OnRecord.Infrastructure.csproj" />
     <PackageReference Include="Azure.Data.Tables" />
     <PackageReference Include="Azure.Identity" />
+    <InternalsVisibleTo Include="OnRecord.Infrastructure.Tests" />
   </ItemGroup>
 </Project>
