@@ -18,7 +18,8 @@
     "`([^`]+)`",
     "\\*\\*([^\\s*](?:.*?[^\\s*])?)\\*\\*",
     "\\*([^\\s*](?:[^*]*?[^\\s*])?)\\*",
-    "\\[([^\\]]+)\\]\\(((?:https?:\\/\\/|mailto:)[^\\s)]+)\\)",
+    // The address may hold balanced parentheses, as in https://example.com/Project_(software).
+    "\\[([^\\]]+)\\]\\(((?:https?:\\/\\/|mailto:)(?:[^\\s()]|\\([^\\s()]*\\))+)\\)",
     "(https?:\\/\\/[^\\s<>\"]+[^\\s<>\".,;:!?)\\]])",
     "([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,})",
   ].join("|"), "g");
@@ -608,26 +609,29 @@
     return blocks;
   }
 
-  // Inline Markdown into parent. Bold, italic and links may hold other inline text; code holds text only.
-  function inline(parent, text) {
+  // Inline Markdown into parent. Bold, italic and links may hold other inline text; code holds text only. Inside a
+  // link's text (inLink), addresses and links stay as text, so a link never holds another link.
+  function inline(parent, text, inLink) {
     var last = 0;
     var match;
     INLINE.lastIndex = 0;
     while ((match = INLINE.exec(text)) !== null) {
       parent.append(text.slice(last, match.index));
       var element;
-      if (match[1] !== undefined) {
+      if (inLink && (match[4] !== undefined || match[6] !== undefined || match[7] !== undefined)) {
+        element = document.createTextNode(match[0]);
+      } else if (match[1] !== undefined) {
         element = document.createElement("code");
         element.textContent = match[1];
       } else if (match[2] !== undefined) {
         element = document.createElement("strong");
-        inline(element, match[2]);
+        inline(element, match[2], inLink);
       } else if (match[3] !== undefined) {
         element = document.createElement("em");
-        inline(element, match[3]);
+        inline(element, match[3], inLink);
       } else if (match[4] !== undefined) {
         element = link(match[5]);
-        inline(element, match[4]);
+        inline(element, match[4], true);
       } else {
         element = link(match[6] || "mailto:" + match[7]);
         element.textContent = match[0];
@@ -655,7 +659,7 @@
       var tag = block.tagName.toLowerCase();
       if (tag === "ul" || tag === "ol") {
         return Array.prototype.map.call(block.children, function (item, index) {
-          return (tag === "ol" ? (block.start || 1) + index + ". " : "- ") + lines(item).replace(/\n/g, " ");
+          return (tag === "ol" ? block.start + index + ". " : "- ") + lines(item).replace(/\n/g, " ");
         }).join("\n");
       }
       return lines(block);
