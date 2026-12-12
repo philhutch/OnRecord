@@ -255,6 +255,55 @@ public sealed class StaticSiteBuilderTests : IDisposable
     }
 
     [Fact]
+    public async Task An_extra_page_is_written_to_its_own_folder_with_the_shared_placeholders()
+    {
+        var templates = Directory.CreateDirectory(Path.Combine(_scratch, "templates")).FullName;
+        var pages = Directory.CreateDirectory(Path.Combine(templates, "pages")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(templates, "site.css"), "body { }");
+        await File.WriteAllTextAsync(
+            Path.Combine(pages, "about.html"),
+            "<title>About {{name}}</title>{{siteStylesheet}}<a href=\"{{root}}\">Chat</a> {{headline}} {{location}} {{email}} {{profileLinks}} {{lastUpdated}}");
+
+        var written = await new StaticSiteBuilder(Example, Out, templates).BuildAsync();
+
+        Assert.Contains("about/index.html", written);
+        var page = await File.ReadAllTextAsync(Path.Combine(Out, "about", "index.html"));
+        Assert.StartsWith("<title>About Jordan Sample</title><link rel=\"stylesheet\" href=\"../assets/site.css\"><a href=\"../\">Chat</a>", page);
+        Assert.Contains("jordan@example.com", page);
+        Assert.Contains("27 November 2026", page);
+        Assert.DoesNotContain("{{", page);
+    }
+
+    [Theory]
+    [InlineData("About.html")]
+    [InlineData("my page.html")]
+    [InlineData("-about.html")]
+    [InlineData("resume.html")]
+    [InlineData("assets.html")]
+    [InlineData("index.html")]
+    [InlineData("about.htm")]
+    public async Task A_bad_extra_page_name_fails_before_anything_is_written(string fileName)
+    {
+        var pages = Directory.CreateDirectory(Path.Combine(_scratch, "templates", "pages")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(pages, fileName), "<p>Hi</p>");
+
+        await Assert.ThrowsAsync<SiteBuildException>(() => new StaticSiteBuilder(Example, Out, Path.Combine(_scratch, "templates")).BuildAsync());
+        Assert.False(Directory.Exists(Out));
+    }
+
+    [Fact]
+    public async Task An_extra_page_with_an_unknown_placeholder_names_the_page()
+    {
+        var pages = Directory.CreateDirectory(Path.Combine(_scratch, "templates", "pages")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(pages, "about.html"), "{{content}}");
+
+        var error = await Assert.ThrowsAsync<SiteBuildException>(() => new StaticSiteBuilder(Example, Out, Path.Combine(_scratch, "templates")).BuildAsync());
+
+        Assert.Contains("pages/about.html", error.Message);
+        Assert.False(Directory.Exists(Out));
+    }
+
+    [Fact]
     public async Task An_unknown_placeholder_fails_before_anything_is_written()
     {
         var templates = Directory.CreateDirectory(Path.Combine(_scratch, "templates")).FullName;

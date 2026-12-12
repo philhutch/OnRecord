@@ -21,7 +21,8 @@ internal static class SiteBuilderCommand
           --knowledge <folder>         The knowledge folder to build from.
           --out <folder>               Where to write the site files. Existing files with the same names are replaced.
           --templates <folder>         Optional. Your own index.html, resume.html, onrecord.css, chat.js or resume.js;
-                                       any file left out uses the default.
+                                       any file left out uses the default. Extra pages go in its pages/ folder:
+                                       pages/about.html is written to about/index.html.
           --api-base <url>             Where the chat API is, such as https://api.example.com. Default: the same site (/chat).
           --chat-days <days>           Days the chat stays in the visitor's browser; 0 keeps it until the tab closes. Default: 7.
           --log-days <days>            Days the API keeps what visitors type, for the notice. Default: 90.
