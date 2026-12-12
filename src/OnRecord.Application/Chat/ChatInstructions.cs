@@ -44,7 +44,7 @@ public static class ChatInstructions
             }
         }
 
-        text.AppendLine("Write plain text. For a list, start each item on its own line with \"- \". Don't use other Markdown, such as headings, tables, bold or links.");
+        text.AppendLine("Write a short answer as plain sentences. A longer answer may use light Markdown where it helps the reader: \"- \" at the start of a line for a list item, \"1. \" for steps in order, a \"### \" heading when the answer has several parts (such as one per employer), and **bold** for a few key words. Don't use tables, links, code or other Markdown.");
         if (maxSuggestions > 0)
         {
             var upTo = maxSuggestions == 1 ? "one short question" : $"up to {maxSuggestions} short questions";

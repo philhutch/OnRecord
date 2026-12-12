@@ -50,12 +50,16 @@ public class ChatInstructionsTests
     }
 
     [Fact]
-    public void Allows_dash_lists_but_no_other_markdown()
+    public void Allows_light_markdown_that_the_chat_page_renders()
     {
         var text = ChatInstructions.For(RecordQueriesTests.Knowledge());
 
-        Assert.Contains("For a list, start each item on its own line with \"- \".", text);
-        Assert.Contains("headings, tables, bold or links", text);
+        Assert.Contains("Write a short answer as plain sentences.", text);
+        Assert.Contains("\"- \" at the start of a line for a list item", text);
+        Assert.Contains("\"1. \" for steps in order", text);
+        Assert.Contains("a \"### \" heading", text);
+        Assert.Contains("**bold**", text);
+        Assert.Contains("Don't use tables, links, code or other Markdown.", text);
     }
 
     [Fact]

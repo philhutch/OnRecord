@@ -9,8 +9,20 @@
   var THEME_KEY = "onrecord-theme";
   var CHAT_KEY = "onrecord-chat";
   var DAY_MS = 24 * 60 * 60 * 1000;
-  // A list item in an answer. Set here, before start() can run and restore a saved chat.
+  // Answer Markdown (see paragraphs()). Set here, before start() can run and restore a saved chat.
   var BULLET = /^\s*(?:[-*]|\u2022)\s+/;
+  var NUMBERED = /^\s*(\d{1,3})[.)]\s+/;
+  var HEADING = /^\s{0,3}(#{1,6})\s+(.+)$/;
+  // Groups: 1 `code`, 2 **bold**, 3 *italic*, 4 and 5 [text](address), 6 a bare web address, 7 an email address.
+  var INLINE = new RegExp([
+    "`([^`]+)`",
+    "\\*\\*([^\\s*](?:.*?[^\\s*])?)\\*\\*",
+    "\\*([^\\s*](?:[^*]*?[^\\s*])?)\\*",
+    // The address may hold balanced parentheses, as in https://example.com/Project_(software).
+    "\\[([^\\]]+)\\]\\(((?:https?:\\/\\/|mailto:)(?:[^\\s()]|\\([^\\s()]*\\))+)\\)",
+    "(https?:\\/\\/[^\\s<>\"]+[^\\s<>\".,;:!?)\\]])",
+    "([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,})",
+  ].join("|"), "g");
   var html = document.documentElement;
 
   // --- Before paint: mark that the script runs (CSS hides the no-JavaScript overview) and apply the saved theme.
@@ -491,7 +503,7 @@
           var card = (thread && thread.querySelector("[data-overview]")) || overviewCard();
           return "Overview: " + (card ? visibleText(card) : "");
         }
-        return "Answer: " + message.text;
+        return "Answer: " + plainText(message.text);
       }).join("\n\n");
     }
 
@@ -534,55 +546,146 @@
     return base.replace(/\/+$/, "") + "/" + path;
   }
 
-  // Answer text as paragraphs and bulleted lists, with web addresses and email addresses as links. Lines that start
-  // with "- ", "* " or "\u2022 " (BULLET) become list items. Never parsed as HTML.
-
+  // Answer text as a small, safe subset of Markdown. Never parsed as HTML: every element is made with createElement
+  // and every piece of text set as a text node, so markup in an answer shows as text.
+  //   Blocks: "#" to "######" headings (h3 for # and ##, h4 for deeper ones, so they sit under the page's own
+  //   headings), "- ", "* " or "• " bulleted lists, "1. " or "1) " numbered lists, and paragraphs. Blank lines
+  //   separate paragraphs; a single line break inside one is kept.
+  //   Inline: **bold**, *italic*, `code`, [text](https://...) links, and bare web and email
+  //   addresses as links. Links only ever go to http, https or mailto addresses.
+  //   Anything else, such as a table or a horizontal rule, stays as plain text.
   function paragraphs(text) {
     var blocks = [];
-    String(text).split(/\n{2,}/).forEach(function (block) {
-      var paragraph = null;
-      var list = null;
-      block.split("\n").forEach(function (line) {
-        if (BULLET.test(line)) {
-          paragraph = null;
-          if (!list) {
-            list = document.createElement("ul");
-            blocks.push(list);
+    var paragraph = null;
+    var list = null;
+    var gap = false;
+    String(text).replace(/\r\n?/g, "\n").split("\n").forEach(function (line) {
+      var heading = HEADING.exec(line);
+      var bullet = BULLET.exec(line);
+      var numbered = NUMBERED.exec(line);
+      if (line.trim() === "") {
+        paragraph = null;
+        // A blank line between items of the same kind keeps one list; anything else after it starts a new block.
+        gap = true;
+        return;
+      } else if (heading) {
+        paragraph = null;
+        list = null;
+        var level = heading[1].length <= 2 ? "h3" : "h4";
+        var element = document.createElement(level);
+        element.setAttribute("data-answer-heading", "");
+        inline(element, heading[2].replace(/\s+#+\s*$/, ""));
+        blocks.push(element);
+      } else if (bullet || numbered) {
+        paragraph = null;
+        var tag = bullet ? "ul" : "ol";
+        if (!list || list.tagName.toLowerCase() !== tag) {
+          list = document.createElement(tag);
+          list.setAttribute("data-answer-list", "");
+          if (numbered && numbered[1] !== "1") {
+            list.start = parseInt(numbered[1], 10);
           }
-          var item = document.createElement("li");
-          linkify(item, line.replace(BULLET, ""));
-          list.append(item);
-        } else if (line.trim() !== "") {
-          list = null;
-          if (paragraph) {
-            paragraph.append(document.createElement("br"));
-          } else {
-            paragraph = document.createElement("p");
-            blocks.push(paragraph);
-          }
-          linkify(paragraph, line);
+          blocks.push(list);
         }
-      });
+        var item = document.createElement("li");
+        inline(item, line.slice((bullet || numbered)[0].length));
+        list.append(item);
+      } else if (list && !gap && /^\s{2,}\S/.test(line)) {
+        // An indented line under a list item continues that item.
+        list.lastChild.append(document.createElement("br"));
+        inline(list.lastChild, line.trim());
+      } else {
+        list = null;
+        if (paragraph) {
+          paragraph.append(document.createElement("br"));
+        } else {
+          paragraph = document.createElement("p");
+          blocks.push(paragraph);
+        }
+        inline(paragraph, line.trim());
+      }
+      gap = false;
     });
     return blocks;
   }
 
-  function linkify(parent, line) {
-    var pattern = /(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])|([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
+  // Inline Markdown into parent. Bold, italic and links may hold other inline text; code holds text only. Inside a
+  // link's text (inLink), addresses and links stay as text, so a link never holds another link.
+  function inline(parent, text, inLink) {
     var last = 0;
     var match;
-    while ((match = pattern.exec(line)) !== null) {
-      parent.append(line.slice(last, match.index));
-      var link = document.createElement("a");
-      link.href = match[1] ? match[1] : "mailto:" + match[2];
-      link.textContent = match[0];
-      if (match[1]) {
-        link.rel = "noopener noreferrer";
+    INLINE.lastIndex = 0;
+    while ((match = INLINE.exec(text)) !== null) {
+      parent.append(text.slice(last, match.index));
+      var element;
+      if (inLink && (match[4] !== undefined || match[6] !== undefined || match[7] !== undefined)) {
+        element = document.createTextNode(match[0]);
+      } else if (match[1] !== undefined) {
+        element = document.createElement("code");
+        element.textContent = match[1];
+      } else if (match[2] !== undefined) {
+        element = document.createElement("strong");
+        inline(element, match[2], inLink);
+      } else if (match[3] !== undefined) {
+        element = document.createElement("em");
+        inline(element, match[3], inLink);
+      } else if (match[4] !== undefined) {
+        element = link(match[5]);
+        inline(element, match[4], true);
+      } else {
+        element = link(match[6] || "mailto:" + match[7]);
+        element.textContent = match[0];
       }
-      parent.append(link);
+      parent.append(element);
+      // Nested calls reset the shared pattern, so carry on from the end of this match.
       last = match.index + match[0].length;
+      INLINE.lastIndex = last;
     }
-    parent.append(line.slice(last));
+    parent.append(text.slice(last));
+  }
+
+  function link(href) {
+    var element = document.createElement("a");
+    element.href = href;
+    if (!/^mailto:/i.test(href)) {
+      element.rel = "noopener noreferrer";
+    }
+    return element;
+  }
+
+  // Answer text without its Markdown marks, for the copied transcript.
+  function plainText(text) {
+    return paragraphs(text).map(function (block) {
+      var tag = block.tagName.toLowerCase();
+      if (tag === "ul" || tag === "ol") {
+        return Array.prototype.map.call(block.children, function (item, index) {
+          return (tag === "ol" ? block.start + index + ". " : "- ") + lines(item).replace(/\n/g, " ");
+        }).join("\n");
+      }
+      return lines(block);
+    }).join("\n\n");
+  }
+
+  // An element's text with each <br> as a line break.
+  function lines(element) {
+    var parts = [];
+    (function walk(node) {
+      node.childNodes.forEach(function (child) {
+        if (child.nodeName === "BR") {
+          parts.push("\n");
+        } else if (child.nodeType === Node.TEXT_NODE) {
+          parts.push(child.nodeValue);
+        } else {
+          walk(child);
+          // A link written as [text](address) keeps its address.
+          var href = child.nodeName === "A" ? child.getAttribute("href").replace(/^mailto:/, "") : "";
+          if (href && child.textContent !== href) {
+            parts.push(" (" + href + ")");
+          }
+        }
+      });
+    })(element);
+    return parts.join("");
   }
 
   function hiddenLabel(text) {
