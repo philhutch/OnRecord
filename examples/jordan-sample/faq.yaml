@@ -8,3 +8,6 @@ faq:
       Jordan prefers technical leadership: setting direction and building
       alongside the team, rather than a people-management track.
     keywords: [management, manager, people leader]
+  - question: Anything about the Ramblers
+    answer: Jordan's hiking club, the Ramblers, has its own site at https://example.com/ramblers.
+    triggers: [ramblers]

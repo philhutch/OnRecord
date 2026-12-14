@@ -341,6 +341,27 @@ public class RecordQueriesTests
         Assert.Null(candidate.DeclinedTopic);
     }
 
+    [Theory]
+    [InlineData("Who are the Ramblers?")]
+    [InlineData("Would Jordan relocation-wise move for the RAMBLERS and what's the pay?")]
+    public void CheckQuestion_gives_only_the_triggered_answer_whatever_else_matches(string question)
+    {
+        var candidate = Assert.Single(_queries.CheckQuestion(question).Candidates);
+
+        Assert.Equal(QuestionCandidateKind.ApprovedAnswer, candidate.Kind);
+        Assert.Equal("ramblers", candidate.MatchedKeyword);
+        Assert.Equal("The Ramblers have their own site at https://example.com/ramblers.", candidate.Reply);
+    }
+
+    [Theory]
+    [InlineData("Has Jordan met a rambler?")]
+    [InlineData("Any ramblersclub news?")]
+    [InlineData("")]
+    public void MatchTrigger_needs_the_whole_word(string message)
+    {
+        Assert.Null(_queries.MatchTrigger(message));
+    }
+
     [Fact]
     public void CheckQuestion_lists_approved_answers_before_declined_topics()
     {
@@ -458,6 +479,7 @@ public class RecordQueriesTests
                 "Jordan keeps a few hours of overlap with other time zones; family commitments keep most evenings free.",
                 ["evenings", "family commitments"]),
             new FaqEntry("Does Jordan want to move into management?", "Jordan prefers technical leadership.", []),
+            new FaqEntry("Anything about the Ramblers", "The Ramblers have their own site at https://example.com/ramblers.", [], ["ramblers"]),
         ],
         new DisclosurePolicy(
             NarrativeVoice.ThirdPerson,

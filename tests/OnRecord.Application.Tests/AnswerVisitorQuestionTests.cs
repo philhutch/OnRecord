@@ -122,6 +122,24 @@ public class AnswerVisitorQuestionTests
     }
 
     [Fact]
+    public async Task Answers_a_trigger_word_with_its_approved_answer_without_the_model()
+    {
+        _guard.Allow = false;
+        var model = new ScriptedModel();
+        const string Question = "Is Jordan relocating for the Ramblers?";
+
+        var answer = await Chat(model).AskAsync(Ask(Question));
+
+        Assert.Equal(ChatOutcome.Answered, answer.Outcome);
+        Assert.Equal("The Ramblers have their own site at https://example.com/ramblers.", answer.Answer);
+        Assert.Empty(model.Requests);
+        Assert.Empty(_guard.Reservations);
+        var turn = Assert.Single(_log.Conversations[answer.ConversationId!.Value].Turns);
+        Assert.Equal(Question, turn.Question);
+        Assert.Equal(answer.Answer, turn.Answer);
+    }
+
+    [Fact]
     public async Task Sends_a_greeting_with_a_question_to_the_model()
     {
         var model = new ScriptedModel(ScriptedModel.Say("Hello."));

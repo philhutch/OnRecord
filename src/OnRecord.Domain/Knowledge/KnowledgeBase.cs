@@ -81,8 +81,14 @@ public sealed record Skill(
     public IEnumerable<string> Names => Aliases.Prepend(Name);
 }
 
-/// <summary>An approved answer to a common question.</summary>
-public sealed record FaqEntry(string Question, string Answer, IReadOnlyList<string> Keywords);
+/// <summary>
+/// An approved answer to a common question. <see cref="Keywords"/> find it as a candidate the assistant confirms;
+/// a message that contains one of its <see cref="Triggers"/> always gets this answer, word for word.
+/// </summary>
+public sealed record FaqEntry(string Question, string Answer, IReadOnlyList<string> Keywords, IReadOnlyList<string>? Triggers = null)
+{
+    public IReadOnlyList<string> Triggers { get; init; } = Triggers ?? [];
+}
 
 /// <summary>How answers are worded, and which topics are declined.</summary>
 public sealed record DisclosurePolicy(

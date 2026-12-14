@@ -178,6 +178,16 @@ public sealed class AnswerVisitorQuestion
             return new ChatAnswer(ChatOutcome.SmallTalk, id, smallTalk.Reply, []);
         }
 
+        // A trigger word gets its approved answer word for word, without the model, the same way small talk does.
+        if (_toolbox.MatchTrigger(text) is { } triggered)
+        {
+            var triggeredAnswer = triggered.Entry.Answer.Trim();
+            var triggeredTurn = new ConversationTurn(
+                _time.GetUtcNow(), TranscriptRedactor.Redact(text), TranscriptRedactor.Redact(triggeredAnswer), []);
+            await _log.AppendAsync(id, triggeredTurn, cancellationToken).ConfigureAwait(false);
+            return new ChatAnswer(ChatOutcome.Answered, id, triggeredAnswer, []);
+        }
+
         var usageRequest = new UsageRequest(question.ClientKey, id);
         var decision = await _usageGuard.CheckAsync(usageRequest, cancellationToken).ConfigureAwait(false);
         if (!decision.Allowed)

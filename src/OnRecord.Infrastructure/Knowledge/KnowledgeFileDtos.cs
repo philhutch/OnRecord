@@ -93,6 +93,7 @@ internal sealed class FaqEntryFile
     public string? Question { get; set; }
     public string? Answer { get; set; }
     public List<string>? Keywords { get; set; }
+    public List<string>? Triggers { get; set; }
 }
 
 internal sealed class PolicyFile

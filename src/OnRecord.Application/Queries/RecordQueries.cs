@@ -80,6 +80,28 @@ public sealed class RecordQueries
                 reply.Phrases.Any(phrase => string.Equals(SmallTalkReply.NormalizePhrase(phrase), normalized, StringComparison.Ordinal)));
     }
 
+    /// <summary>
+    /// The FAQ entry whose trigger the message contains as a whole word or phrase, or null. Triggers are for words that
+    /// should always get one approved answer, whatever else the message asks. With several, the longest trigger wins,
+    /// then file order.
+    /// </summary>
+    public (FaqEntry Entry, string Trigger)? MatchTrigger(string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var text = message.Trim();
+        if (text.Length == 0)
+        {
+            return null;
+        }
+
+        foreach (var match in Matches(_knowledge.Faq, entry => entry.Triggers, text))
+        {
+            return match;
+        }
+
+        return null;
+    }
+
     private IEnumerable<Role> RolesNewestFirst() =>
         _knowledge.Roles
             .OrderByDescending(r => r.End is null)
@@ -310,6 +332,13 @@ public sealed class RecordQueries
         if (text.Length == 0)
         {
             return new QuestionCheck(text, []);
+        }
+
+        // A trigger settles the answer, so it is the only candidate.
+        if (MatchTrigger(text) is { } hit)
+        {
+            return new QuestionCheck(text, [new QuestionCandidate(
+                QuestionCandidateKind.ApprovedAnswer, hit.Trigger, hit.Entry.Answer.Trim(), hit.Entry.Question, null)]);
         }
 
         var approved = Matches(_knowledge.Faq, entry => entry.Keywords.Append(entry.Question.Trim().TrimEnd('?', '.', '!')), text)

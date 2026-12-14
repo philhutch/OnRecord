@@ -52,6 +52,15 @@ Use `note` for caveats a recruiter should hear with the skill, such as "design w
 
 `faq`: each entry has `question`, `answer` and optional `keywords`. Use it for answers you have approved word for word. Keywords find candidates, and the assistant checks that a candidate fits what was asked before giving its answer. When a question fits both an FAQ entry and a declined topic, the FAQ answer is given, since you approved it. A question matches an entry when it contains one of the keywords, or the entry's question without its trailing punctuation, as whole words: `relocate` matches "Would you relocate?" but not "relocated the service". When several entries match, the one with the longest matched keyword comes first, then the order in the file. A keyword used in another sense (`move` in "move the database") only adds a candidate the assistant rejects, so favour catching the questions you mean over avoiding every such word, but prefer `relocate` to `move` where a phrase does the job.
 
+An entry can also have `triggers`: words or phrases that always get its answer, whatever else the message asks. A message that contains a trigger, as a whole word or phrase the same way keywords match, gets that answer word for word without the model, like small talk, and `check_question` returns it as the only candidate. Use triggers for a name that only ever means one thing to your visitors, such as a club with its own site; a trigger never gives way to a better-fitting answer, so don't use one for a word that might be part of a real question. `ramblers` matches "Is Jordan relocating for the Ramblers?" but not "rambler". When a message contains triggers from more than one entry, the longest trigger wins, then the order in the file. A trigger can belong to only one entry, ignoring case.
+
+```yaml
+faq:
+  - question: Anything about the Ramblers
+    answer: Jordan's hiking club, the Ramblers, has its own site at https://example.com/ramblers.
+    triggers: [ramblers]
+```
+
 ## policy.yaml
 
 | Field | Notes |
