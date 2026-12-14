@@ -338,7 +338,7 @@ public sealed class RecordQueries
         if (MatchTrigger(text) is { } hit)
         {
             return new QuestionCheck(text, [new QuestionCandidate(
-                QuestionCandidateKind.ApprovedAnswer, hit.Trigger, hit.Entry.Answer.Trim(), hit.Entry.Question, null)]);
+                QuestionCandidateKind.ApprovedAnswer, hit.Trigger, hit.Entry.Answer.Trim(), hit.Entry.Question, null, Triggered: true)]);
         }
 
         var approved = Matches(_knowledge.Faq, entry => entry.Keywords.Append(entry.Question.Trim().TrimEnd('?', '.', '!')), text)

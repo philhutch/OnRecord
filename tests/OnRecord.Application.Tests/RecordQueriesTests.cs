@@ -333,6 +333,7 @@ public class RecordQueriesTests
     public void CheckQuestion_returns_an_approved_answer_word_for_word()
     {
         var candidate = Assert.Single(_queries.CheckQuestion("Would Jordan RELOCATE for the right role?").Candidates);
+        Assert.False(candidate.Triggered);
 
         Assert.Equal(QuestionCandidateKind.ApprovedAnswer, candidate.Kind);
         Assert.Equal("Jordan prefers hybrid work in the Seattle area.", candidate.Reply);
@@ -350,6 +351,7 @@ public class RecordQueriesTests
 
         Assert.Equal(QuestionCandidateKind.ApprovedAnswer, candidate.Kind);
         Assert.Equal("ramblers", candidate.MatchedKeyword);
+        Assert.True(candidate.Triggered);
         Assert.Equal("The Ramblers have their own site at https://example.com/ramblers.", candidate.Reply);
     }
 
