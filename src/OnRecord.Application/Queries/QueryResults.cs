@@ -120,14 +120,16 @@ public sealed record QuestionCheck(string Question, IReadOnlyList<QuestionCandid
 /// <summary>
 /// One approved answer or declined topic. <see cref="MatchedKeyword"/> is the keyword (or FAQ question) found in the
 /// question, <see cref="Reply"/> the text to give word for word. <see cref="FaqQuestion"/> is set for an approved answer
-/// and <see cref="DeclinedTopic"/> for a declined one: compare it with what was asked.
+/// and <see cref="DeclinedTopic"/> for a declined one: compare it with what was asked. <see cref="Triggered"/> means the
+/// question contains one of the entry's trigger words, so the reply is given word for word without checking the fit.
 /// </summary>
 public sealed record QuestionCandidate(
     QuestionCandidateKind Kind,
     string MatchedKeyword,
     string Reply,
     string? FaqQuestion,
-    string? DeclinedTopic);
+    string? DeclinedTopic,
+    bool Triggered = false);
 
 /// <summary>
 /// The quick overview of the person, built from the record alone so it is the same every time: who they are, the work

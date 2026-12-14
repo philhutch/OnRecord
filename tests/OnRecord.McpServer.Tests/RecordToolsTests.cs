@@ -176,6 +176,20 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
     }
 
     [Fact]
+    public async Task Check_question_marks_a_trigger_match_and_only_that()
+    {
+        var triggered = await CallAsync("check_question", new() { ["question"] = "Would Jordan relocate for the Ramblers?" });
+        var ordinary = await CallAsync("check_question", new() { ["question"] = "Would Jordan relocate?" });
+
+        var club = Assert.Single(triggered.GetProperty("candidates").EnumerateArray());
+        Assert.True(club.GetProperty("triggered").GetBoolean());
+        Assert.Contains("example.com/ramblers", club.GetProperty("reply").GetString());
+        var relocate = Assert.Single(ordinary.GetProperty("candidates").EnumerateArray());
+        Assert.False(relocate.TryGetProperty("triggered", out var flag) && flag.GetBoolean());
+        Assert.StartsWith("Jordan prefers hybrid work", relocate.GetProperty("reply").GetString());
+    }
+
+    [Fact]
     public async Task Answers_are_compact_json()
     {
         var result = await _client.CallToolAsync("list_experience");

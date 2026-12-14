@@ -63,6 +63,8 @@ public sealed class RecordToolbox
     /// <summary>The approved small-talk reply for a message, or null. Not a tool: the engine answers small talk itself.</summary>
     public SmallTalkReply? MatchSmallTalk(string message) => _queries.MatchSmallTalk(message);
 
+    public (FaqEntry Entry, string Trigger)? MatchTrigger(string message) => _queries.MatchTrigger(message);
+
     /// <summary>Runs one tool call. Bad input comes back as an error result for the model, never as an exception.</summary>
     public ToolResultContent Run(ToolCallContent call)
     {

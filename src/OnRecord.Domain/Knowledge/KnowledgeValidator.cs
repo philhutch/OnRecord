@@ -207,7 +207,15 @@ public static class KnowledgeValidator
             Require(issues, $"faq[{i}].question", faq[i].Question);
             Require(issues, $"faq[{i}].answer", faq[i].Answer);
             RequireEach(issues, $"faq[{i}].keywords", faq[i].Keywords);
+            RequireEach(issues, $"faq[{i}].triggers", faq[i].Triggers);
         }
+
+        // The same trigger on two entries would make the answer depend on file order.
+        ReportDuplicates(
+            issues,
+            "faq triggers",
+            faq.SelectMany(f => f.Triggers.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)),
+            StringComparer.OrdinalIgnoreCase);
     }
 
     private static void ValidatePolicy(DisclosurePolicy policy, List<ValidationIssue> issues)

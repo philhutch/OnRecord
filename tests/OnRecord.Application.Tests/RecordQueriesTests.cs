@@ -333,12 +333,35 @@ public class RecordQueriesTests
     public void CheckQuestion_returns_an_approved_answer_word_for_word()
     {
         var candidate = Assert.Single(_queries.CheckQuestion("Would Jordan RELOCATE for the right role?").Candidates);
+        Assert.False(candidate.Triggered);
 
         Assert.Equal(QuestionCandidateKind.ApprovedAnswer, candidate.Kind);
         Assert.Equal("Jordan prefers hybrid work in the Seattle area.", candidate.Reply);
         Assert.Equal("relocate", candidate.MatchedKeyword);
         Assert.Equal("Is Jordan open to relocating?", candidate.FaqQuestion);
         Assert.Null(candidate.DeclinedTopic);
+    }
+
+    [Theory]
+    [InlineData("Who are the Ramblers?")]
+    [InlineData("Would Jordan relocation-wise move for the RAMBLERS and what's the pay?")]
+    public void CheckQuestion_gives_only_the_triggered_answer_whatever_else_matches(string question)
+    {
+        var candidate = Assert.Single(_queries.CheckQuestion(question).Candidates);
+
+        Assert.Equal(QuestionCandidateKind.ApprovedAnswer, candidate.Kind);
+        Assert.Equal("ramblers", candidate.MatchedKeyword);
+        Assert.True(candidate.Triggered);
+        Assert.Equal("The Ramblers have their own site at https://example.com/ramblers.", candidate.Reply);
+    }
+
+    [Theory]
+    [InlineData("Has Jordan met a rambler?")]
+    [InlineData("Any ramblersclub news?")]
+    [InlineData("")]
+    public void MatchTrigger_needs_the_whole_word(string message)
+    {
+        Assert.Null(_queries.MatchTrigger(message));
     }
 
     [Fact]
@@ -458,6 +481,7 @@ public class RecordQueriesTests
                 "Jordan keeps a few hours of overlap with other time zones; family commitments keep most evenings free.",
                 ["evenings", "family commitments"]),
             new FaqEntry("Does Jordan want to move into management?", "Jordan prefers technical leadership.", []),
+            new FaqEntry("Anything about the Ramblers", "The Ramblers have their own site at https://example.com/ramblers.", [], ["ramblers"]),
         ],
         new DisclosurePolicy(
             NarrativeVoice.ThirdPerson,

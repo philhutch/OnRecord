@@ -47,7 +47,7 @@ public sealed class FileKnowledgeStore : IKnowledgeStore
             (experience.Education ?? []).Select(e => new Education(e.Institution ?? "", e.Credential ?? "", e.Year)).ToList(),
             projects,
             (skills.Skills ?? []).Select(MapSkill).ToList(),
-            (faq.Faq ?? []).Select(f => new FaqEntry(f.Question ?? "", f.Answer?.Trim() ?? "", f.Keywords ?? [])).ToList(),
+            (faq.Faq ?? []).Select(f => new FaqEntry(f.Question ?? "", f.Answer?.Trim() ?? "", f.Keywords ?? [], f.Triggers ?? [])).ToList(),
             MapPolicy(policy));
 
         var issues = KnowledgeValidator.Validate(knowledge).ToList();

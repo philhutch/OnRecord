@@ -2,6 +2,7 @@ using System.Text.Json;
 using OnRecord.Application.Chat;
 using OnRecord.Application.Queries;
 using OnRecord.Application.Tools;
+using OnRecord.Domain.Knowledge;
 
 namespace OnRecord.Application.Tests;
 
@@ -11,9 +12,9 @@ public class AnswerVisitorQuestionTests
     private readonly FakeLog _log = new();
     private readonly ChatOptions _options = new();
 
-    private AnswerVisitorQuestion Chat(ScriptedModel model)
+    private AnswerVisitorQuestion Chat(ScriptedModel model, KnowledgeBase? knowledgeBase = null)
     {
-        var knowledge = RecordQueriesTests.Knowledge();
+        var knowledge = knowledgeBase ?? RecordQueriesTests.Knowledge();
         return new AnswerVisitorQuestion(model, new RecordToolbox(new RecordQueries(knowledge), knowledge), _guard, _log, knowledge, _options);
     }
 
@@ -119,6 +120,45 @@ public class AnswerVisitorQuestionTests
         Assert.Equal(first.ConversationId, second.ConversationId);
         Assert.Equal(ChatOutcome.SmallTalk, second.Outcome);
         Assert.Equal(2, _log.Conversations[first.ConversationId!.Value].Turns.Count);
+    }
+
+    [Fact]
+    public async Task Answers_a_trigger_word_with_its_approved_answer_without_the_model()
+    {
+        _guard.Allow = false;
+        var model = new ScriptedModel();
+        const string Question = "Is Jordan relocating for the Ramblers?";
+
+        var answer = await Chat(model).AskAsync(Ask(Question));
+
+        Assert.Equal(ChatOutcome.Answered, answer.Outcome);
+        Assert.Equal("The Ramblers have their own site at https://example.com/ramblers.", answer.Answer);
+        Assert.Empty(model.Requests);
+        Assert.Empty(_guard.Reservations);
+        var turn = Assert.Single(_log.Conversations[answer.ConversationId!.Value].Turns);
+        Assert.Equal(Question, turn.Question);
+        Assert.Equal(answer.Answer, turn.Answer);
+    }
+
+    [Fact]
+    public async Task A_trigger_word_wins_over_small_talk_as_in_check_question()
+    {
+        var knowledge = RecordQueriesTests.Knowledge();
+        knowledge = knowledge with
+        {
+            Policy = knowledge.Policy with
+            {
+                SmallTalk = [new SmallTalkReply("cheer", ["go ramblers"], "Hello!")],
+            },
+        };
+        const string Club = "The Ramblers have their own site at https://example.com/ramblers.";
+
+        var answer = await Chat(new ScriptedModel(), knowledge).AskAsync(Ask("Go Ramblers!"));
+        var check = new RecordQueries(knowledge).CheckQuestion("Go Ramblers!");
+
+        Assert.Equal(ChatOutcome.Answered, answer.Outcome);
+        Assert.Equal(Club, answer.Answer);
+        Assert.Equal(Club, Assert.Single(check.Candidates).Reply);
     }
 
     [Fact]

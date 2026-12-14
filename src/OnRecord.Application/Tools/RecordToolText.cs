@@ -51,7 +51,7 @@ public static class RecordToolText
     public const string MatchRequirementsMaxProjects = "The most projects to cite per requirement, best first. Defaults to 3.";
 
     public const string CheckQuestionDescription =
-        "Call this before answering a question about the person. Returns candidates: approved answers first, then declined topics whose keywords appear in the question. Keywords can match a word used in another sense (\"health\" in \"health checks\"), so check each candidate's faqQuestion or declinedTopic against what was asked. Use the first candidate that really fits: give its reply word for word. An approved answer stands even if it touches a declined topic. If none fits, or there are none, answer from the other tools, but still decline a listed topic the question is clearly about.";
+        "Call this before answering a question about the person. If a candidate has triggered set to true, the question names one of its trigger words: give its reply word for word and nothing else, without checking whether it fits. Otherwise it returns candidates: approved answers first, then declined topics whose keywords appear in the question. Keywords can match a word used in another sense (\"health\" in \"health checks\"), so check each candidate's faqQuestion or declinedTopic against what was asked. Use the first candidate that really fits: give its reply word for word. An approved answer stands even if it touches a declined topic. If none fits, or there are none, answer from the other tools, but still decline a listed topic the question is clearly about.";
 
     public const string CheckQuestionQuestion = "The question as asked.";
 }

@@ -167,6 +167,17 @@ public sealed class AnswerVisitorQuestion
             return new ChatAnswer(ChatOutcome.LimitReached, id, _options.LimitReachedAnswer, []);
         }
 
+        // A trigger word gets its approved answer word for word, without the model, the same way small talk does.
+        // It comes before small talk, so a message that is both gets the same answer check_question gives.
+        if (_toolbox.MatchTrigger(text) is { } triggered)
+        {
+            var triggeredAnswer = triggered.Entry.Answer.Trim();
+            var triggeredTurn = new ConversationTurn(
+                _time.GetUtcNow(), TranscriptRedactor.Redact(text), TranscriptRedactor.Redact(triggeredAnswer), []);
+            await _log.AppendAsync(id, triggeredTurn, cancellationToken).ConfigureAwait(false);
+            return new ChatAnswer(ChatOutcome.Answered, id, triggeredAnswer, []);
+        }
+
         // Small talk gets the owner's approved reply. It never reaches the model, so it doesn't count against the
         // question limits or the token budget, and it works when the model is down. It is still logged, so the
         // conversation reads in full.

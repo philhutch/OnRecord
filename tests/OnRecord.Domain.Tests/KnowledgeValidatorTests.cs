@@ -136,6 +136,22 @@ public class KnowledgeValidatorTests
     }
 
     [Fact]
+    public void Reports_blank_and_duplicate_faq_triggers()
+    {
+        var knowledge = Sample.Knowledge() with
+        {
+            Faq =
+            [
+                new FaqEntry("Ramblers?", "See their site.", [], ["ramblers", " "]),
+                new FaqEntry("Hiking?", "See the club.", [], [" Ramblers "]),
+            ],
+        };
+
+        var locations = KnowledgeValidator.Validate(knowledge).Select(i => i.Location).ToList();
+        Assert.Equal(["faq[0].triggers", "faq triggers"], locations);
+    }
+
+    [Fact]
     public void Reports_duplicate_names_that_differ_only_by_spaces()
     {
         var knowledge = Sample.Knowledge();

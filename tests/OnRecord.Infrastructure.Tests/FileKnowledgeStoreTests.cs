@@ -27,6 +27,7 @@ public sealed class FileKnowledgeStoreTests : IDisposable
         Assert.Equal(["order-platform-migration", "tenant-authorization"], knowledge.Profile.Highlights);
         Assert.Equal(["greeting", "thanks", "goodbye"], knowledge.Policy.SmallTalk.Select(r => r.Name));
         Assert.Contains("hi", knowledge.Policy.SmallTalk[0].Phrases);
+        Assert.Equal(["ramblers"], Assert.Single(knowledge.Faq, f => f.Triggers.Count > 0).Triggers);
         Assert.Equal("images/jordan-placeholder.png", knowledge.Profile.Photo?.Path);
     }
 
