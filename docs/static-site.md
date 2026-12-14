@@ -1,6 +1,6 @@
 # Static build step
 
-`OnRecord.SiteBuilder` turns a knowledge folder into the parts of a site that need no server: the landing page with the chat, the resume page and the overview card. They load fast, can be indexed, work without JavaScript, and keep working when the chat API is down. Design and reasons: [web-front-end.md](web-front-end.md). Tracking issue: #29.
+`OnRecord.SiteBuilder` turns a knowledge folder into the parts of a site that need no server: the landing page with the chat, the resume page and the overview card. They load fast, can be indexed, work without JavaScript, and keep working when the chat API is down. Design and reasons: [web-front-end.md](web-front-end.md). Tracking issue: [#29](https://github.com/philhutch/OnRecord/issues/29).
 
 ## Run it
 

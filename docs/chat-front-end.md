@@ -1,6 +1,6 @@
 # Reference chat front end
 
-The landing page and chat that the static build step (`OnRecord.SiteBuilder`, [static-site.md](static-site.md)) writes as `index.html` and `assets/chat.js`. It is plain HTML, CSS and JavaScript with no third-party scripts, trackers or fonts, and it calls the chat API's `POST /chat`. Design and reasons: [web-front-end.md](web-front-end.md). Tracking issue: #30.
+The landing page and chat that the static build step (`OnRecord.SiteBuilder`, [static-site.md](static-site.md)) writes as `index.html` and `assets/chat.js`. It is plain HTML, CSS and JavaScript with no third-party scripts, trackers or fonts, and it calls the chat API's `POST /chat`. Design and reasons: [web-front-end.md](web-front-end.md). Tracking issue: [#30](https://github.com/philhutch/OnRecord/issues/30).
 
 ## Try it with the example person
 
@@ -20,9 +20,9 @@ The overview chip, the resume page, "New chat" and the theme toggle work without
 
 ## What a visitor sees
 
-- **Landing:** name, one line (headline, location, availability), the ask box, four starter chips and the notice. Header links: Full resume, the profile links from `profile.yaml`, and Contact (a `mailto:` link until the contact form, #17).
+- **Landing:** name, one line (headline, location, availability), the ask box, four starter chips and the notice. Header links: Full resume, the profile links from `profile.yaml`, and Contact (a `mailto:` link until the contact form, [#17](https://github.com/philhutch/OnRecord/issues/17)).
 - **Overview chip:** shows the overview card that is already in the page, built from the knowledge folder, with the other starter chips under it. No chat call, so it is instant, free and doesn't count against the rate limit.
-- **Job-posting chip:** handled in the page. Until job match (#33) exists, it focuses the ask box with the placeholder from its `data-placeholder`.
+- **Job-posting chip:** handled in the page. Until job match ([#33](https://github.com/philhutch/OnRecord/issues/33)) exists, it focuses the ask box with the placeholder from its `data-placeholder`.
 - **Thread:** visitor bubbles right, answers left with their tap-to-ask suggestions. A `SmallTalk` answer gets the starter chips under it. Answers show a small, safe set of Markdown: `#` to `######` headings (as `h3`, or `h4` from `###` down, marked `data-answer-heading`), `- ` and `1. ` lists (marked `data-answer-list`), `**bold**`, `*italic*`, `` `code` ``, `[text](https://...)` links, and web and email addresses as links. Links only go to `http`, `https` or `mailto` addresses, anything else (such as a table) shows as written, and answers are never read as HTML. "Copy chat" copies answers without the Markdown marks.
 - **Waiting:** "Checking [name]'s record…" in the status line, and the send button is disabled, so a question can't be sent twice.
 - **Errors:** for 400, 429, 503 or no connection, the question is taken back out of the thread and put back in the box, and the status line says what happened and that the overview and resume still work.

@@ -2,7 +2,31 @@
 
 An engine for a personal career site that answers questions about you: a chatbot for visitors and an MCP server for recruiters' AI tools. It only ever answers from what you have put **on the record**, a folder of reviewed facts, and says plainly when something isn't there.
 
-> Status: early and private.
+> **Status:** early, but working end to end. The format and APIs may still change before a first release.
+
+![The chat-first landing page, shown with the made-up example person](docs/design/web-front-end/chat-first-landing-desktop.png)
+
+*Design mockup of the landing page, using the made-up person in [`examples/jordan-sample`](examples/jordan-sample).*
+
+**What you get**
+
+- **A knowledge format.** YAML and Markdown files for your profile, roles, projects, skills, approved FAQ answers and the topics you'd rather not discuss. The engine validates references, dates and duplicates when it loads the folder.
+- **An MCP server** that lets a recruiter's AI tool look things up about you, such as matching a job's requirements to the projects that show them.
+- **A chat API** for website visitors. A language model words each answer, but it can only use the same lookups, and the engine checks that every answer is backed by one before it goes out.
+- **A static site builder** for the landing page with the chat, a resume page and an overview card, all from the same folder.
+
+## Quick start
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). Every host runs against the made-up example person by default.
+
+```
+git clone https://github.com/philhutch/OnRecord.git
+cd OnRecord
+dotnet test OnRecord.slnx                      # build and run the tests
+dotnet run --project src/OnRecord.McpServer    # MCP server on http://localhost:5080/mcp, no API key needed
+```
+
+The chat API needs a model API key; see [Chat API](#chat-api), or [Containers](#containers) to run both hosts with Docker. To use your own facts, see [Your own knowledge](#your-own-knowledge).
 
 ## How it fits together
 
@@ -149,7 +173,7 @@ See [docs/knowledge-format.md](docs/knowledge-format.md) and the made-up example
 
 ## Web front end
 
-The visitor-facing site (chat-first landing, overview card, resume page, contact form) is designed in [docs/web-front-end.md](docs/web-front-end.md), with mockups and the reasons behind each choice. The reference chat front end that the build step writes, its settings and its hooks are in [docs/chat-front-end.md](docs/chat-front-end.md). Work is tracked in #31.
+The visitor-facing site (chat-first landing, overview card, resume page, contact form) is designed in [docs/web-front-end.md](docs/web-front-end.md), with mockups and the reasons behind each choice. The reference chat front end that the build step writes, its settings and its hooks are in [docs/chat-front-end.md](docs/chat-front-end.md). Work is tracked in [#31](https://github.com/philhutch/OnRecord/issues/31).
 
 ## Development
 
@@ -160,6 +184,10 @@ git config core.hooksPath .githooks      # once per clone: privacy check before 
 
 The privacy check blocks commits that contain keys or any term from `.privacy/denylist.txt` (git-ignored) or the `PRIVACY_DENYLIST` CI secret.
 
+## Contributing and security
+
+Issues and pull requests are welcome. Please read [AGENTS.md](AGENTS.md) first: it holds the repository's rules for people and AI assistants alike, above all that examples stay made up and no real person's data goes in. Report security problems privately, as described in [SECURITY.md](SECURITY.md), not in a public issue.
+
 ## License
 
-MIT
+[MIT](LICENSE)
