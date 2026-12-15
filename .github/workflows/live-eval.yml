@@ -39,8 +39,12 @@ jobs:
           args=(--knowledge examples/jordan-sample --suite examples/evals/jordan-sample.yaml
                 --live --model "$MODEL" --token-budget "$TOKEN_BUDGET" --json "$RUNNER_TEMP/eval.json")
           if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
-          dotnet run --project src/OnRecord.Evals --configuration Release -- "${args[@]}" | tee "$RUNNER_TEMP/eval.txt"
+          # Keep the eval's exit code (a failed case is 1), but write the summary either way.
+          set -o pipefail
+          status=0
+          dotnet run --project src/OnRecord.Evals --configuration Release -- "${args[@]}" | tee "$RUNNER_TEMP/eval.txt" || status=$?
           { echo '```'; cat "$RUNNER_TEMP/eval.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
       - name: Keep the results
         if: always()
         uses: actions/upload-artifact@v4

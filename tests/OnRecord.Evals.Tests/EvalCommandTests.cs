@@ -65,6 +65,7 @@ public sealed class EvalCommandTests : IDisposable
     [InlineData("--knowledge")]
     [InlineData("--live")]
     [InlineData("--model", "claude-test")]
+    [InlineData("--token-budget", "1000")]
     [InlineData("--token-budget", "lots")]
     [InlineData("--only", "no such case")]
     [InlineData("--bogus")]

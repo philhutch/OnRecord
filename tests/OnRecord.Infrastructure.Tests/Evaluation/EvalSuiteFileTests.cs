@@ -76,13 +76,17 @@ public class EvalSuiteFileTests
                 question: Is Jordan open to relocating?
                 expect: { route: approved, entry: Will Jordan move? }
                 live: { answer: maybe }
+              - name: d
+                skill: ef core
+                expect: { status: Evidenced, id: order-platform-migration }
             """, knowledge, "jordan.yaml"));
 
         Assert.Equal(
         [
             "cases[0] 'a': expect.route must be smallTalk, trigger, approved, declined or record.",
             "cases[1] 'b': expect needs either id (the project it finds) or found: false.",
-            "cases[2] 'c': live.answer 'maybe' must be entry, unknown or record.",
+            "cases[2] 'c': live.answer 'maybe' must be entry, unknown, record or declined.",
+            "cases[3] 'd': expect.id doesn't apply to this kind of case; use status, name, projects.",
             "cases[2] 'c': no FAQ entry named 'Will Jordan move?'.",
         ], ex.Issues);
         Assert.StartsWith("jordan.yaml has problems:", ex.Message);

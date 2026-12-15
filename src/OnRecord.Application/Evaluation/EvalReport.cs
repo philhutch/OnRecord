@@ -44,6 +44,9 @@ public static class EvalReport
         var groups = results.GroupBy(r => r.Case.Group, StringComparer.OrdinalIgnoreCase)
             .Select(g => $"{g.Key} {g.Count(r => r.Passed)}/{g.Count()}");
         output.WriteLine(summary);
-        output.WriteLine($"  By group: {string.Join(", ", groups)}");
+        if (results.Count > 0)
+        {
+            output.WriteLine($"  By group: {string.Join(", ", groups)}");
+        }
     }
 }

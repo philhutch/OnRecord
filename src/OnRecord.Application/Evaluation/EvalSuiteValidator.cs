@@ -92,6 +92,11 @@ public static class EvalSuiteValidator
                 }
             }
 
+            if (c.Project is { } p && string.IsNullOrWhiteSpace(p.Query))
+            {
+                Add("has an empty project.");
+            }
+
             if (c.Project is { Id: { } projectId } && !projectIds.Contains(projectId))
             {
                 Add($"no project with id '{projectId}'.");

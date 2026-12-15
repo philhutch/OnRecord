@@ -22,6 +22,8 @@ public sealed class LiveEvaluator
     private readonly CountingChatModel _model;
     private readonly AnswerVisitorQuestion _chat;
     private readonly HashSet<string> _approvedReplies;
+    private readonly HashSet<string> _declinedReplies;
+    private readonly string _tooLongAnswer;
 
     public LiveEvaluator(
         IChatModel model,
@@ -36,10 +38,11 @@ public sealed class LiveEvaluator
         _model = new CountingChatModel(model);
         _chat = new AnswerVisitorQuestion(_model, new RecordToolbox(_queries, knowledge), usageGuard, log, knowledge, options);
         _approvedReplies = knowledge.Faq.Select(f => f.Answer)
-            .Concat(knowledge.Policy.DeclinedTopics.Select(t => t.Response))
             .Concat(knowledge.Policy.SmallTalk.Select(s => s.Reply))
             .Select(EvalLookups.Normalize)
             .ToHashSet(StringComparer.Ordinal);
+        _declinedReplies = knowledge.Policy.DeclinedTopics.Select(t => EvalLookups.Normalize(t.Response)).ToHashSet(StringComparer.Ordinal);
+        _tooLongAnswer = EvalLookups.Normalize(options.TooLongAnswer);
     }
 
     /// <summary>The cases this tier runs: question cases with live checks.</summary>
@@ -85,6 +88,13 @@ public sealed class LiveEvaluator
         if (answer.Outcome is not (ChatOutcome.Answered or ChatOutcome.SmallTalk))
         {
             failures.Add($"Outcome was {answer.Outcome}: {answer.Answer}");
+            return new EvalCaseResult(evalCase, failures, answer.Answer, usage);
+        }
+
+        // A cut-off answer is never a pass, whatever kinds the case accepts.
+        if (EvalLookups.Normalize(answer.Answer) == _tooLongAnswer)
+        {
+            failures.Add("The answer was cut off at the model's output limit.");
             return new EvalCaseResult(evalCase, failures, answer.Answer, usage);
         }
 
@@ -136,6 +146,11 @@ public sealed class LiveEvaluator
             return (AnswerKind.Entry, $"the reply for {EvalLookups.Describe(question.Route, entry)}");
         }
 
+        if (_declinedReplies.Contains(text))
+        {
+            return (AnswerKind.Declined, "a declined-topic reply");
+        }
+
         return _approvedReplies.Contains(text)
             ? (null, "a different approved reply")
             : (AnswerKind.Record, "an answer from the record");
@@ -145,6 +160,7 @@ public sealed class LiveEvaluator
     {
         AnswerKind.Entry => "the entry's reply",
         AnswerKind.Unknown => "the not-on-record reply",
+        AnswerKind.Declined => "a declined-topic reply",
         _ => "an answer from the record",
     };
 

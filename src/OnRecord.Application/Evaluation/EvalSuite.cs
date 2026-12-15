@@ -72,6 +72,12 @@ public enum AnswerKind
 
     /// <summary>An answer the model worded from the lookups: not the fallback and not any approved reply.</summary>
     Record,
+
+    /// <summary>
+    /// Any declined topic's reply, word for word, other than the routed entry's. The model may decline a topic on its
+    /// own when the question is clearly about it but no keyword matched, such as a home address under "Personal life".
+    /// </summary>
+    Declined,
 }
 
 /// <summary>

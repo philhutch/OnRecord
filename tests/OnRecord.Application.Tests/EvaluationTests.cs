@@ -158,6 +158,31 @@ public class LiveEvaluatorTests
     }
 
     [Fact]
+    public async Task A_cut_off_answer_always_fails()
+    {
+        var model = new ScriptedModel(new ChatModelReply([new TextContent("Jordan did a great many")], ChatStopReason.TooLong, new ChatUsage(100, 100)));
+
+        var result = await Evaluator(model).RunAsync(Live("Tell me everything", QuestionRoute.Record, null, Expect()));
+
+        Assert.Equal(["The answer was cut off at the model's output limit."], result.Failures);
+    }
+
+    [Fact]
+    public async Task A_declined_reply_the_keywords_missed_is_its_own_kind()
+    {
+        const string Question = "Where does Jordan live?";
+        ScriptedModel Model() => new(
+            ScriptedModel.CheckAnd(Question, "get_profile", new { }),
+            ScriptedModel.Say("The focus here is Jordan's work."));
+
+        var accepted = await Evaluator(Model()).RunAsync(Live(Question, QuestionRoute.Record, null, Expect(AnswerKind.Record, AnswerKind.Declined)));
+        var rejected = await Evaluator(Model()).RunAsync(Live(Question, QuestionRoute.Record, null, Expect(AnswerKind.Record)));
+
+        Assert.True(accepted.Passed, string.Join(" ", accepted.Failures));
+        Assert.Equal(["Answer was a declined-topic reply, expected an answer from the record."], rejected.Failures);
+    }
+
+    [Fact]
     public async Task A_trigger_word_is_answered_without_a_model_call()
     {
         var model = new ScriptedModel();

@@ -56,6 +56,30 @@ public static class EvalSuiteFile
         var where = name.Length == 0 ? $"cases[{index}]" : $"cases[{index}] '{name}'";
         void Add(string message) => issues.Add($"{where}: {message}");
         var expect = dto.Expect ?? new ExpectDto();
+        var used = new Dictionary<string, bool>
+        {
+            ["route"] = expect.Route is not null,
+            ["entry"] = expect.Entry is not null,
+            ["status"] = expect.Status is not null,
+            ["name"] = expect.Name is not null,
+            ["projects"] = expect.Projects is not null,
+            ["id"] = expect.Id is not null,
+            ["found"] = expect.Found is not null,
+            ["statuses"] = expect.Statuses is not null,
+        };
+        string[] allowed = dto switch
+        {
+            { Question: not null } => ["route", "entry"],
+            { Skill: not null } => ["status", "name", "projects"],
+            { Project: not null } => ["id", "found"],
+            { Requirements: not null } => ["statuses"],
+            _ => [],
+        };
+        var stray = used.Where(f => f.Value && !allowed.Contains(f.Key)).Select(f => f.Key).ToList();
+        if (stray.Count > 0 && allowed.Length > 0)
+        {
+            Add($"expect.{string.Join(", expect.", stray)} doesn't apply to this kind of case; use {string.Join(", ", allowed)}.");
+        }
 
         QuestionExpectation? question = null;
         if (dto.Question is not null)
@@ -116,7 +140,7 @@ public static class EvalSuiteFile
                 }
                 else
                 {
-                    Add($"live.answer '{value}' must be entry, unknown or record.");
+                    Add($"live.answer '{value}' must be entry, unknown, record or declined.");
                 }
             }
 

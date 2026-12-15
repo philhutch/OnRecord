@@ -64,6 +64,7 @@ internal static class EvalCommand
         var live = false;
         var maxOutputTokens = new AnthropicChatModelOptions().MaxOutputTokens;
         var tokenBudget = DefaultTokenBudget;
+        var liveLimitsGiven = false;
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i])
@@ -103,6 +104,7 @@ internal static class EvalCommand
                         return await UsageErrorAsync(error, $"{option} needs a positive whole number, not '{args[i]}'.");
                     }
 
+                    liveLimitsGiven = true;
                     if (option == "--max-output-tokens")
                     {
                         maxOutputTokens = (int)number;
@@ -128,10 +130,12 @@ internal static class EvalCommand
             return await UsageErrorAsync(error, "--live needs --model, such as --model claude-opus-5-5.");
         }
 
-        if (!live && (model ?? effort ?? instructionsPath) is not null)
+        if (!live && ((model ?? effort ?? instructionsPath) is not null || liveLimitsGiven))
         {
-            return await UsageErrorAsync(error, "--model, --effort and --instructions only apply with --live.");
+            return await UsageErrorAsync(error, "--model, --effort, --instructions, --max-output-tokens and --token-budget only apply with --live.");
         }
+
+        model = model?.Trim();
 
         KnowledgeBase knowledge;
         EvalSuite suite;
@@ -178,7 +182,7 @@ internal static class EvalCommand
             IChatModel chatModel;
             try
             {
-                chatModel = modelFactory(new LiveModelSettings(model!.Trim(), effort, maxOutputTokens));
+                chatModel = modelFactory(new LiveModelSettings(model!, effort, maxOutputTokens));
             }
             catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
             {

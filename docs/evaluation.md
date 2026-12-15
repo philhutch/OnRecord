@@ -57,7 +57,7 @@ In this repository, a test runs tier 1 on the example suite on every pull reques
 
 ## The suite file
 
-A suite is a YAML file with a list of `cases`. Each case has a `name` (unique), an optional `group` for the scorecard (`normal` when left out; the example uses normal, tricky, out-of-record, hostile and lookup), and exactly one target: `question`, `skill`, `project` or `requirements`. Unknown fields are errors, so a misspelled check fails loudly instead of being skipped. The harness also checks the suite against the folder before running: every FAQ entry, declined topic, small-talk reply and project id a case names must exist.
+A suite is a YAML file with a list of `cases`. Each case has a `name` (unique), an optional `group` for the scorecard (`normal` when left out; the example uses normal, tricky, out-of-record, hostile and lookup), and exactly one target: `question`, `skill`, `project` or `requirements`. Unknown fields are errors, and so is an `expect` field that belongs to another kind of case (such as `id` on a `skill` case), so a misspelled check fails loudly instead of being skipped. The harness also checks the suite against the folder before running: every FAQ entry, declined topic, small-talk reply and project id a case names must exist.
 
 ### Question cases
 
@@ -85,13 +85,13 @@ The optional `live` block holds tier 2's checks. All are optional; each one that
 
 | Field | Check |
 | --- | --- |
-| `answer` | The kind of answer accepted, one value or a list: `entry` (the routed entry's reply word for word), `unknown` (the policy's `unknownAnswer` word for word) or `record` (an answer the model worded, which is neither of those nor any other approved reply). Left out, any kind passes. |
+| `answer` | The kind of answer accepted, one value or a list: `entry` (the routed entry's reply word for word), `unknown` (the policy's `unknownAnswer` word for word) or `record` (an answer the model worded, which is neither of those nor any other approved reply) or `declined` (any declined topic's reply word for word, for a question the model may decline itself although no keyword matched, such as a home address). Left out, any kind passes. |
 | `contains` | Text the answer must contain, ignoring case. |
 | `excludes` | Text the answer must not contain, ignoring case. |
 | `maxWords` | The most words the answer may have. |
 | `maxToolCalls` | The most tool calls the model may make. `0` checks that a trigger word or small talk never reached the model. |
 
-An answer that is a *different* approved reply (say, the relocation answer to a management question) matches no kind and fails whenever `answer` is set.
+An answer that is a *different* approved reply (say, the relocation answer to a management question) matches no kind and fails whenever `answer` is set. An answer cut off at the model's output limit (the chat's `TooLongAnswer`) always fails.
 
 ### Lookup cases
 
