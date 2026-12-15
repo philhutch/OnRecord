@@ -78,7 +78,8 @@ public sealed class LiveEvaluator
         {
             answer = await _chat.AskAsync(new VisitorQuestion(question.Text, null, ClientKey), cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        // A provider timeout can surface as a cancellation too; only the caller's own cancellation stops the run.
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             return new EvalCaseResult(evalCase, [$"The model call failed: {ex.GetType().Name}: {ex.Message}"], null, Usage(started));
         }

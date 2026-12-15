@@ -234,7 +234,50 @@ public class LiveEvaluatorTests
         Assert.True(results[1].Passed);
     }
 
-    private sealed class FailingFirstCall(ScriptedModel inner) : Ports.IChatModel
+    [Fact]
+    public async Task A_provider_timeout_fails_the_case_and_the_run_goes_on()
+    {
+        var suite = new EvalSuite(
+        [
+            Live("Has Jordan used C#?", QuestionRoute.Record, null, Expect()) with { Name = "timed out" },
+            Live("Has Jordan used Go?", QuestionRoute.Record, null, Expect()) with { Name = "answered" },
+        ]);
+        var model = new ScriptedModel(
+            ScriptedModel.CheckAnd("Has Jordan used Go?", "find_evidence", new { skill = "Go" }),
+            ScriptedModel.Say("Go isn't on record."));
+        var evaluator = new LiveEvaluator(
+            new FailingFirstCall(model, new TaskCanceledException("Timed out.")), RecordQueriesTests.Knowledge(), new FakeGuard(), new FakeLog(), new ChatOptions());
+
+        var results = await evaluator.RunAsync(suite);
+
+        Assert.StartsWith("The model call failed: TaskCanceledException", Assert.Single(results[0].Failures));
+        Assert.True(results[1].Passed);
+    }
+
+    [Fact]
+    public async Task The_callers_cancellation_stops_the_run()
+    {
+        using var cancel = new CancellationTokenSource();
+        var evaluator = new LiveEvaluator(
+            new CancellingModel(cancel), RecordQueriesTests.Knowledge(), new FakeGuard(), new FakeLog(), new ChatOptions());
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            evaluator.RunAsync(Live("Has Jordan used C#?", QuestionRoute.Record, null, Expect()), cancel.Token));
+    }
+
+    private sealed class CancellingModel(CancellationTokenSource cancel) : Ports.IChatModel
+    {
+        public int MaxOutputTokens => 100;
+
+        public Task<ChatModelReply> CompleteAsync(ChatRequest request, CancellationToken cancellationToken = default)
+        {
+            cancel.Cancel();
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new InvalidOperationException("Not reached.");
+        }
+    }
+
+    private sealed class FailingFirstCall(ScriptedModel inner, Exception? error = null) : Ports.IChatModel
     {
         private bool _failed;
 
@@ -245,7 +288,7 @@ public class LiveEvaluatorTests
             if (!_failed)
             {
                 _failed = true;
-                throw new HttpRequestException("Down.");
+                throw error ?? new HttpRequestException("Down.");
             }
 
             return inner.CompleteAsync(request, cancellationToken);

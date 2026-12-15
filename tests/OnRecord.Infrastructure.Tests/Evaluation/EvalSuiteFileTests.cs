@@ -92,6 +92,34 @@ public class EvalSuiteFileTests
         Assert.StartsWith("jordan.yaml has problems:", ex.Message);
     }
 
+    [Theory]
+    [InlineData("live: { answer: \"record, unknown\" }", "live.answer 'record, unknown' must be")]
+    [InlineData("live: { answer: 1 }", "live.answer '1' must be")]
+    [InlineData("expect: { route: \"1\" }", "expect.route must be")]
+    public async Task Only_one_declared_name_is_accepted(string line, string error)
+    {
+        var yaml = "cases:\n  - name: a\n    question: What was the error rate?\n    " + line;
+        if (!line.StartsWith("expect", StringComparison.Ordinal))
+        {
+            yaml += "\n    expect: { route: record }";
+        }
+
+        var knowledge = await Jordan();
+        var ex = Assert.Throws<EvalSuiteException>(() => EvalSuiteFile.Parse(yaml, knowledge));
+
+        Assert.Contains(ex.Issues, issue => issue.Contains(error, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_status_must_be_a_name_not_a_number()
+    {
+        var knowledge = await Jordan();
+        var ex = Assert.Throws<EvalSuiteException>(() => EvalSuiteFile.Parse(
+            "cases:\n  - name: s\n    skill: C#\n    expect: { status: \"0\" }", knowledge));
+
+        Assert.Contains("cases[0] 's': expect.status must be Evidenced, ListedWithoutEvidence or NotOnRecord.", ex.Issues);
+    }
+
     [Fact]
     public async Task A_misspelled_field_is_an_error_with_its_line()
     {

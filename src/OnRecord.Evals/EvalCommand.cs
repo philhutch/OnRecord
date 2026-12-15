@@ -194,8 +194,8 @@ internal static class EvalCommand
             await output.WriteLineAsync();
             await output.WriteLineAsync($"{Tier2}, {cases} cases with {model}");
 
-            // Generous question limits, so only the token budget stops a run. Nothing is kept after it ends.
-            var guard = new InMemoryUsageGuard(new UsageLimits { QuestionsPerClientPerHour = int.MaxValue, DailyTokenBudget = tokenBudget });
+            // A budget for this run alone: it doesn't reset at midnight, and nothing is kept after the run ends.
+            var guard = new RunTokenBudget(tokenBudget);
             var options = new ChatOptions { ExtraInstructions = instructions };
             var evaluator = new LiveEvaluator(chatModel, knowledge, guard, new InMemoryConversationLog(TimeSpan.FromDays(1)), options);
             liveResults = await evaluator.RunAsync(suite, result => EvalReport.WriteCase(output, result), cancellationToken);

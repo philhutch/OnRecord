@@ -161,14 +161,35 @@ public static class EvalSuiteFile
 
     private static string Key(string text) => text.Replace("-", "", StringComparison.Ordinal).Replace("_", "", StringComparison.Ordinal).Trim();
 
-    private static QuestionRoute? ParseRoute(string text) =>
-        Enum.TryParse<QuestionRoute>(Key(text), ignoreCase: true, out var route) && Enum.IsDefined(route) ? route : null;
+    /// <summary>
+    /// One declared name, ignoring case, hyphens and underscores. Not <see cref="Enum.TryParse{TEnum}(string, bool, out TEnum)"/>,
+    /// which also takes numbers and comma-separated names OR-ed together ("record, unknown" would read as another kind).
+    /// </summary>
+    private static T? ParseName<T>(string? text)
+        where T : struct, Enum
+    {
+        if (text is null)
+        {
+            return null;
+        }
 
-    private static EvidenceStatus? ParseStatus(string? text) =>
-        text is not null && Enum.TryParse<EvidenceStatus>(Key(text), ignoreCase: true, out var status) && Enum.IsDefined(status) ? status : null;
+        var key = Key(text);
+        foreach (var value in Enum.GetValues<T>())
+        {
+            if (string.Equals(value.ToString(), key, StringComparison.OrdinalIgnoreCase))
+            {
+                return value;
+            }
+        }
 
-    private static AnswerKind? ParseKind(string text) =>
-        Enum.TryParse<AnswerKind>(Key(text), ignoreCase: true, out var kind) && Enum.IsDefined(kind) ? kind : null;
+        return null;
+    }
+
+    private static QuestionRoute? ParseRoute(string text) => ParseName<QuestionRoute>(text);
+
+    private static EvidenceStatus? ParseStatus(string? text) => ParseName<EvidenceStatus>(text);
+
+    private static AnswerKind? ParseKind(string text) => ParseName<AnswerKind>(text);
 
     private sealed class SuiteDto
     {
