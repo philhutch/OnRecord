@@ -12,12 +12,12 @@ An engine for a personal career site that answers questions about you: a chatbot
 
 - **A knowledge format.** YAML and Markdown files for your profile, roles, projects, skills, approved FAQ answers and the topics you'd rather not discuss. The engine validates references, dates and duplicates when it loads the folder.
 - **An MCP server** that lets a recruiter's AI tool look things up about you, such as matching a job's requirements to the projects that show them.
-- **A chat API** for website visitors. A language model words each answer, but it can only use the same lookups, and the engine checks that every answer is backed by one before it goes out.
+- **A chat API** for website visitors. A language model words each answer, but it can only use the same lookups. Before a generated answer goes out, the engine checks that the model ran the required lookups (it checks which ran, not each sentence). Replies you approved word for word can go out as they are.
 - **A static site builder** for the landing page with the chat, a resume page and an overview card, all from the same folder.
 
 ## Quick start
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). Every host runs against the made-up example person by default.
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). In development, the MCP server and chat API use the made-up example person by default; the site builder takes `--knowledge <folder> --out <folder>`.
 
 ```
 git clone https://github.com/philhutch/OnRecord.git
