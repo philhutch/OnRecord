@@ -30,11 +30,7 @@ The chat API needs a model API key; see [Chat API](#chat-api), or [Containers](#
 
 ## How it fits together
 
-```
-knowledge folder ──► FileKnowledgeStore ──► RecordQueries ──► MCP server tools
- (yaml + markdown)     (Infrastructure)      (Application)  └► RecordToolbox ──► AnswerVisitorQuestion ──► chat API
-                                                                                 (IChatModel, IUsageGuard, IConversationLog)
-```
+![A knowledge folder is loaded and validated, and the MCP server, chat API and site builder all use the same deterministic lookups](docs/diagrams/how-it-fits-together.svg)
 
 | Project | Role |
 | --- | --- |
@@ -48,6 +44,10 @@ knowledge folder ──► FileKnowledgeStore ──► RecordQueries ──► 
 | `OnRecord.SitePreview` | Dev-only host. Builds the static site at startup and serves it, for a local preview with the chat pointed at a running chat API. Never deployed. |
 | `OnRecord.ServiceDefaults` | Shared host wiring: vendor-neutral OpenTelemetry (OTLP by default, opt-in Azure Monitor), `/health` and `/alive` probes, and resilient HTTP client defaults. |
 | `OnRecord.AppHost` | Optional dev-time .NET Aspire orchestrator. Launches `OnRecord.ChatApi`, `OnRecord.McpServer`, the `OnRecord.SitePreview` site preview and the Aspire dashboard together on F5 or `dotnet run`. |
+
+![Clean Architecture layers: hosts, infrastructure, application and domain, with dependencies pointing inward](docs/diagrams/layers.svg)
+
+*Dependencies point inward. The application layer defines the ports, and infrastructure implements them, so the model, storage or cloud can change without touching the core.*
 
 `RecordQueries` provides `GetProfile`, `ListExperience`, `ListEducation`, `ListSkills`, `GetProject`, `FindEvidence(skill)`, `MatchRequirements(requirements)` and `CheckQuestion(question)`. `MatchRequirements` pairs each job requirement with the best projects that show it (three by default), lists each project once for all the requirements, and reports "not on record" instead of guessing. `CheckQuestion` runs before the bot answers: it returns the approved FAQ answers and declined topics whose keywords appear in the question as whole words and phrases, approved answers first. They are candidates: the bot confirms one fits what was asked before giving its reply word for word. `GetProject` matches title words in any order, so "order migration" finds "Live migration of the order platform to Azure SQL". `ListSkills` lists every skill by category with its aliases, how many projects show it and its note, so a caller can use the record's own wording before asking `FindEvidence` about a skill.
 
@@ -70,6 +70,8 @@ Knowledge__Path=/path/to/knowledge dotnet run --project src/OnRecord.McpServer -
 ## Chat API
 
 The chat API answers a website visitor's questions. A language model words each answer, but it can only call the same lookups the MCP server offers, and its instructions (built from the folder's policy) tell it to answer only from them, to call `check_question` first, and to say plainly when something isn't on record. The engine also enforces the first two. It runs the same check on the visitor's own words, and an answer only reaches the visitor if the model's `check_question` calls returned every candidate those words trigger (so a paraphrase can't drop a keyword) and either another lookup succeeded or the answer is one of the candidates' replies word for word. An approved FAQ answer or declined-topic reply given word for word always passes, since the owner wrote it. Anything else gets the policy's "not on record" reply. (When a lookup ran, the engine checks that it ran, not that every sentence matches it.) Tool names and descriptions are shared with the MCP server (`RecordToolText`), so a model sees the same wording through either host.
+
+![How a question is answered: human check, chat API, model, lookup tools over the knowledge folder, then the evidence gate decides between the answer and the not-on-record reply](docs/diagrams/how-a-question-is-answered.svg)
 
 For each question, `AnswerVisitorQuestion`:
 
