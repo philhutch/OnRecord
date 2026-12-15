@@ -1,0 +1,52 @@
+name: Live eval
+
+# Tier 2 of the eval harness: asks the example suite's live cases through the chat use case with a real model.
+# It spends model credits, so it only runs when started by hand (Actions > Live eval > Run workflow).
+# Needs the ANTHROPIC_API_KEY repository secret. Tier 1 runs in CI on every pull request as a test.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Claude model id, such as claude-opus-5-5
+        required: true
+      only:
+        description: Run only cases whose name contains this text (optional)
+        required: false
+        default: ""
+      token-budget:
+        description: Stop spending after this many tokens in all
+        required: false
+        default: "1000000"
+
+permissions:
+  contents: read
+
+jobs:
+  live-eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Run both tiers
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MODEL: ${{ inputs.model }}
+          ONLY: ${{ inputs.only }}
+          TOKEN_BUDGET: ${{ inputs.token-budget }}
+        run: |
+          args=(--knowledge examples/jordan-sample --suite examples/evals/jordan-sample.yaml
+                --live --model "$MODEL" --token-budget "$TOKEN_BUDGET" --json "$RUNNER_TEMP/eval.json")
+          if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
+          dotnet run --project src/OnRecord.Evals --configuration Release -- "${args[@]}" | tee "$RUNNER_TEMP/eval.txt"
+          { echo '```'; cat "$RUNNER_TEMP/eval.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: |
+            ${{ runner.temp }}/eval.json
+            ${{ runner.temp }}/eval.txt
+          if-no-files-found: ignore

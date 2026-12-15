@@ -21,6 +21,7 @@ knowledge folder ──► FileKnowledgeStore ──► RecordQueries ──► 
 | `OnRecord.McpServer` | Host. Serves the lookups as MCP tools over Streamable HTTP at `/mcp`. |
 | `OnRecord.ChatApi` | Host. Answers visitors' questions at `POST /chat`. |
 | `OnRecord.SiteBuilder` | Host. A command line that builds the static site from a knowledge folder: the chat-first landing page with the reference chat front end, the resume page and the overview card (`SiteRenderer` and `StaticSiteBuilder` in Infrastructure). See [docs/static-site.md](docs/static-site.md) and [docs/chat-front-end.md](docs/chat-front-end.md). |
+| `OnRecord.Evals` | Host. A command line that checks a knowledge folder against a suite of normal, tricky and hostile questions (`RecordEvaluator` and `LiveEvaluator` in Application). See [Checking your knowledge folder](#checking-your-knowledge-folder). |
 | `OnRecord.SitePreview` | Dev-only host. Builds the static site at startup and serves it, for a local preview with the chat pointed at a running chat API. Never deployed. |
 | `OnRecord.ServiceDefaults` | Shared host wiring: vendor-neutral OpenTelemetry (OTLP by default, opt-in Azure Monitor), `/health` and `/alive` probes, and resilient HTTP client defaults. |
 | `OnRecord.AppHost` | Optional dev-time .NET Aspire orchestrator. Launches `OnRecord.ChatApi`, `OnRecord.McpServer`, the `OnRecord.SitePreview` site preview and the Aspire dashboard together on F5 or `dotnet run`. |
@@ -146,6 +147,18 @@ dotnet run --project src/OnRecord.AppHost
 ## Your own knowledge
 
 See [docs/knowledge-format.md](docs/knowledge-format.md) and the made-up example in [examples/jordan-sample](examples/jordan-sample). Keep your real knowledge folder in a separate, private repository; this one stays free of personal data.
+
+## Checking your knowledge folder
+
+The eval harness runs a suite of questions against a knowledge folder in two tiers. Tier 1 checks where each question goes (small talk, a trigger word, an approved answer, a declined topic or the record) and what the skill, project and job-match lookups find. It needs no model, so run it on every change; this repository's tests run it on the example suite. Tier 2 (`--live`) asks the same questions through the chat use case with a real model, checks the answers and prints the tool calls and tokens each one used. It spends credits, so run it before launch and after a knowledge or prompt change.
+
+```
+dotnet run --project src/OnRecord.Evals -- --knowledge examples/jordan-sample --suite examples/evals/jordan-sample.yaml
+ANTHROPIC_API_KEY=... dotnet run --project src/OnRecord.Evals -- --knowledge examples/jordan-sample \
+  --suite examples/evals/jordan-sample.yaml --live --model claude-opus-5-5
+```
+
+The suite format, every check and how to write your own are in [docs/evaluation.md](docs/evaluation.md). The **Live eval** workflow runs tier 2 on the example by hand from the Actions tab.
 
 ## Web front end
 

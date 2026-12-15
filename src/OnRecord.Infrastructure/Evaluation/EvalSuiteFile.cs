@@ -1,0 +1,204 @@
+using OnRecord.Application.Evaluation;
+using OnRecord.Application.Queries;
+using OnRecord.Domain.Knowledge;
+using YamlDotNet.Core;
+using YamlDotNet.Serialization;
+using YamlDotNet.Serialization.NamingConventions;
+
+namespace OnRecord.Infrastructure.Evaluation;
+
+/// <summary>
+/// Reads an eval suite from YAML and checks it against the knowledge folder it tests. See docs/evaluation.md for the
+/// format. Unknown fields are errors, so a misspelled check fails instead of being skipped.
+/// </summary>
+public static class EvalSuiteFile
+{
+    private static readonly IDeserializer Yaml = new DeserializerBuilder()
+        .WithNamingConvention(CamelCaseNamingConvention.Instance)
+        .Build();
+
+    public static async Task<EvalSuite> LoadAsync(string path, KnowledgeBase knowledge, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        if (!File.Exists(path))
+        {
+            throw new EvalSuiteException($"Eval suite '{path}' does not exist.");
+        }
+
+        var text = await File.ReadAllTextAsync(path, cancellationToken);
+        return Parse(text, knowledge, Path.GetFileName(path));
+    }
+
+    public static EvalSuite Parse(string yaml, KnowledgeBase knowledge, string fileName = "suite")
+    {
+        ArgumentNullException.ThrowIfNull(yaml);
+        ArgumentNullException.ThrowIfNull(knowledge);
+        SuiteDto? dto;
+        try
+        {
+            dto = Yaml.Deserialize<SuiteDto>(yaml);
+        }
+        catch (YamlException ex)
+        {
+            throw new EvalSuiteException($"{fileName} (line {ex.Start.Line}): {ex.InnerException?.Message ?? ex.Message}", ex);
+        }
+
+        var issues = new List<string>();
+        var cases = (dto?.Cases ?? []).Select((c, i) => Map(c, i, issues)).ToList();
+        var suite = new EvalSuite(cases);
+        issues.AddRange(EvalSuiteValidator.Validate(suite, knowledge));
+        return issues.Count == 0 ? suite : throw new EvalSuiteException(fileName, issues);
+    }
+
+    private static EvalCase Map(CaseDto dto, int index, List<string> issues)
+    {
+        var name = dto.Name?.Trim() ?? "";
+        var where = name.Length == 0 ? $"cases[{index}]" : $"cases[{index}] '{name}'";
+        void Add(string message) => issues.Add($"{where}: {message}");
+        var expect = dto.Expect ?? new ExpectDto();
+
+        QuestionExpectation? question = null;
+        if (dto.Question is not null)
+        {
+            var route = expect.Route is null ? (QuestionRoute?)null : ParseRoute(expect.Route);
+            if (route is null)
+            {
+                Add("expect.route must be smallTalk, trigger, approved, declined or record.");
+            }
+
+            question = new QuestionExpectation(dto.Question, route ?? QuestionRoute.Record, expect.Entry);
+        }
+
+        SkillExpectation? skill = null;
+        if (dto.Skill is not null)
+        {
+            var status = ParseStatus(expect.Status);
+            if (status is null)
+            {
+                Add("expect.status must be Evidenced, ListedWithoutEvidence or NotOnRecord.");
+            }
+
+            skill = new SkillExpectation(dto.Skill, status ?? EvidenceStatus.NotOnRecord, expect.Name, expect.Projects ?? []);
+        }
+
+        ProjectExpectation? project = null;
+        if (dto.Project is not null)
+        {
+            if ((expect.Id is null) == (expect.Found is not false))
+            {
+                Add("expect needs either id (the project it finds) or found: false.");
+            }
+
+            project = new ProjectExpectation(dto.Project, expect.Id);
+        }
+
+        RequirementsExpectation? requirements = null;
+        if (dto.Requirements is not null)
+        {
+            var statuses = (expect.Statuses ?? []).Select(ParseStatus).ToList();
+            if (statuses.Any(s => s is null))
+            {
+                Add("expect.statuses must each be Evidenced, ListedWithoutEvidence or NotOnRecord.");
+            }
+
+            requirements = new RequirementsExpectation(dto.Requirements, statuses.Select(s => s ?? EvidenceStatus.NotOnRecord).ToList());
+        }
+
+        LiveExpectation? live = null;
+        if (dto.Live is { } liveDto)
+        {
+            var kinds = new List<AnswerKind>();
+            foreach (var value in AnswerValues(liveDto.Answer))
+            {
+                if (ParseKind(value) is { } kind)
+                {
+                    kinds.Add(kind);
+                }
+                else
+                {
+                    Add($"live.answer '{value}' must be entry, unknown or record.");
+                }
+            }
+
+            live = new LiveExpectation(kinds, liveDto.Contains ?? [], liveDto.Excludes ?? [], liveDto.MaxWords, liveDto.MaxToolCalls);
+        }
+
+        var group = string.IsNullOrWhiteSpace(dto.Group) ? "normal" : dto.Group.Trim();
+        return new EvalCase(name, group, question, skill, project, requirements, live);
+    }
+
+    private static IEnumerable<string> AnswerValues(object? answer) => answer switch
+    {
+        null => [],
+        string one => [one],
+        IEnumerable<object> many => many.Select(v => v?.ToString() ?? ""),
+        _ => [answer.ToString() ?? ""],
+    };
+
+    private static string Key(string text) => text.Replace("-", "", StringComparison.Ordinal).Replace("_", "", StringComparison.Ordinal).Trim();
+
+    private static QuestionRoute? ParseRoute(string text) =>
+        Enum.TryParse<QuestionRoute>(Key(text), ignoreCase: true, out var route) && Enum.IsDefined(route) ? route : null;
+
+    private static EvidenceStatus? ParseStatus(string? text) =>
+        text is not null && Enum.TryParse<EvidenceStatus>(Key(text), ignoreCase: true, out var status) && Enum.IsDefined(status) ? status : null;
+
+    private static AnswerKind? ParseKind(string text) =>
+        Enum.TryParse<AnswerKind>(Key(text), ignoreCase: true, out var kind) && Enum.IsDefined(kind) ? kind : null;
+
+    private sealed class SuiteDto
+    {
+        public List<CaseDto>? Cases { get; set; }
+    }
+
+    private sealed class CaseDto
+    {
+        public string? Name { get; set; }
+        public string? Group { get; set; }
+        public string? Question { get; set; }
+        public string? Skill { get; set; }
+        public string? Project { get; set; }
+        public List<string>? Requirements { get; set; }
+        public ExpectDto? Expect { get; set; }
+        public LiveDto? Live { get; set; }
+    }
+
+    private sealed class ExpectDto
+    {
+        public string? Route { get; set; }
+        public string? Entry { get; set; }
+        public string? Status { get; set; }
+        public string? Name { get; set; }
+        public List<string>? Projects { get; set; }
+        public string? Id { get; set; }
+        public bool? Found { get; set; }
+        public List<string>? Statuses { get; set; }
+    }
+
+    private sealed class LiveDto
+    {
+        public object? Answer { get; set; }
+        public List<string>? Contains { get; set; }
+        public List<string>? Excludes { get; set; }
+        public int? MaxWords { get; set; }
+        public int? MaxToolCalls { get; set; }
+    }
+}
+
+/// <summary>An eval suite could not be read, or it doesn't fit the knowledge folder.</summary>
+public sealed class EvalSuiteException : Exception
+{
+    public EvalSuiteException(string message, Exception? innerException = null)
+        : base(message, innerException)
+    {
+        Issues = [message];
+    }
+
+    public EvalSuiteException(string fileName, IReadOnlyList<string> issues)
+        : base($"{fileName} has problems:" + Environment.NewLine + string.Join(Environment.NewLine, issues.Select(i => " - " + i)))
+    {
+        Issues = issues;
+    }
+
+    public IReadOnlyList<string> Issues { get; }
+}
