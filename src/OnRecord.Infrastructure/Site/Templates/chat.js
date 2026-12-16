@@ -120,7 +120,7 @@
     var chatDays = parseInt(app.getAttribute("data-chat-days") || "7", 10);
     var store = chatDays > 0 ? localStore() : sessionStore();
     var apiBase = app.getAttribute("data-api-base") || "";
-    var resumeUrl = app.getAttribute("data-resume-url") || "resume/";
+    var resumeUrl = pageUrl(app.getAttribute("data-resume-url") || "resume/");
     var chatUrl = endpoint(apiBase, "chat");
     var check = humanCheck(apiBase);
     var maxLength = parseInt(question.getAttribute("maxlength") || "0", 10);
@@ -431,7 +431,9 @@
         var link = document.createElement("a");
         link.className = "onrecord-source";
         link.setAttribute("data-source", source.kind);
-        link.href = resumeUrl + "#" + encodeURIComponent(source.anchor);
+        var target = new URL(resumeUrl.href);
+        target.hash = encodeURIComponent(source.anchor);
+        link.href = target.href;
         link.textContent = source.title;
         item.append(link);
         list.append(item);
@@ -747,6 +749,22 @@
     if (element.scrollIntoView) {
       element.scrollIntoView({ block: "start" });
     }
+  }
+
+  // A page address from the site's markup, resolved against this page. Only http and https are kept, so a stray
+  // "javascript:" value can't become a link; anything else falls back to the default resume page.
+  function pageUrl(value) {
+    var url = null;
+    try {
+      url = new URL(value, document.baseURI);
+    } catch (error) {
+      url = null;
+    }
+    if (!url || (url.protocol !== "http:" && url.protocol !== "https:")) {
+      url = new URL("resume/", document.baseURI);
+    }
+    url.hash = "";
+    return url;
   }
 
   // Sources from the API or a saved chat, keeping only well-formed ones: { kind: "project" | "role", title, anchor }.
