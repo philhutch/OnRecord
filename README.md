@@ -201,7 +201,7 @@ The privacy check blocks commits that contain keys or any term from `.privacy/de
 
 ## Contributing and security
 
-Issues and pull requests are welcome. Please read [AGENTS.md](AGENTS.md) first: it holds the repository's rules for people and AI assistants alike, above all that examples stay made up and no real person's data goes in. Report security problems privately, as described in [SECURITY.md](SECURITY.md), not in a public issue.
+Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the pull request flow; the full rules for people and AI assistants alike are in [AGENTS.md](AGENTS.md), above all that examples stay made up and no real person's data goes in. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems privately, as described in [SECURITY.md](SECURITY.md), not in a public issue.
 
 ## License
 

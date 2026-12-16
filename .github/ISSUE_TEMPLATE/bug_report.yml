@@ -15,6 +15,7 @@ body:
         - MCP server
         - Chat API
         - Site builder or chat front end
+        - Eval harness
         - Storage, limits or human check
         - Containers or hosting
         - Docs
