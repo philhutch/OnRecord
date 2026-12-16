@@ -36,6 +36,7 @@ public sealed class StaticSiteBuilderTests : IDisposable
         var page = await File.ReadAllTextAsync(Path.Combine(Out, "resume", "index.html"));
 
         Assert.StartsWith("<!DOCTYPE html>", page);
+        Assert.Contains("<meta name=\"color-scheme\" content=\"light dark\">", page);
         Assert.Contains("<title>Jordan Sample: Resume</title>", page);
         Assert.Contains("<h1 data-field=\"name\">Jordan Sample</h1>", page);
         Assert.Contains("href=\"../assets/onrecord.css\"", page);
@@ -88,6 +89,7 @@ public sealed class StaticSiteBuilderTests : IDisposable
         var page = await File.ReadAllTextAsync(Path.Combine(Out, "index.html"));
 
         Assert.StartsWith("<!DOCTYPE html>", page);
+        Assert.Contains("<meta name=\"color-scheme\" content=\"light dark\">", page);
         Assert.Contains("<title>Jordan Sample: Senior Backend Developer (.NET, Azure)</title>", page);
         Assert.Contains("<h1>Jordan Sample</h1>", page);
         Assert.Contains("data-api-base=\"\" data-chat-days=\"7\" data-name=\"Jordan Sample\" data-resume-url=\"./resume/\"", page);
