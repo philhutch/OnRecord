@@ -153,6 +153,27 @@ public class AnswerSourcesTests
         Assert.Equal(["project-migration"], answer.Sources.Select(s => s.Anchor));
     }
 
+    [Theory]
+    [InlineData("Jordan worked on the Order platform migration.", new[] { "project-migration" })]
+    [InlineData("Jordan built the Order platform, then led the Order platform migration.", new[] { "project-platform", "project-migration" })]
+    public async Task A_title_inside_a_longer_title_names_only_the_longer_one(string text, string[] expected)
+    {
+        _options.MaxSources = expected.Length;
+        var knowledge = RecordQueriesTests.Knowledge();
+        knowledge = knowledge with
+        {
+            Projects = knowledge.Projects.Select(p => p.Id == "platform" ? p with { Title = "Order platform" } : p).ToList(),
+        };
+
+        var answer = await Ask(
+            knowledge,
+            "What has Jordan worked on?",
+            ScriptedModel.CheckAnd("What has Jordan worked on?", "list_experience", new { }),
+            ScriptedModel.Say(text));
+
+        Assert.Equal(expected, answer.Sources.Select(s => s.Anchor));
+    }
+
     [Fact]
     public async Task Leaves_out_a_role_when_one_of_its_projects_is_cited()
     {

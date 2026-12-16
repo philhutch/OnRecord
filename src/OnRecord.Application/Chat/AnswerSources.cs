@@ -12,7 +12,8 @@ namespace OnRecord.Application.Chat;
 /// <item>A role or project that came back in a list (<c>find_evidence</c>, <c>match_requirements</c>,
 /// <c>list_experience</c>, <c>get_overview</c>) is a source only when the answer names it: the project's title, or
 /// at least half its words, or the role's employer (and its job title too, when several roles share the employer).
-/// A whole title wins over a partial one: words inside a title named whole don't count toward another title, and a
+/// A whole title wins over a partial one, and over a shorter title found only inside it; words inside a title named
+/// whole don't count toward another title, and a
 /// job title inside a longer one at the same employer ("Developer" in "Senior Developer") doesn't name that role.</item>
 /// <item>A role is left out when a project under it is already a source, since the project's section sits inside the
 /// role's.</item>
@@ -96,18 +97,17 @@ internal sealed class AnswerSources
 
         // Whole titles first. Their spans are then reserved, so a partial match made only of words inside another
         // project's whole title ("Order platform" inside "Order platform migration") doesn't count.
-        var exact = new Dictionary<string, int>(StringComparer.Ordinal);
-        var reserved = new List<(int Start, int End)>();
-        foreach (var id in _projectIds)
-        {
-            var title = _projects[id].Title;
-            var at = FirstIndex(answer, title);
-            if (at >= 0)
-            {
-                exact[id] = at;
-                reserved.AddRange(TermMatcher.IndexesOfTerm(answer, title).Select(i => (i, i + title.Trim().Length)));
-            }
-        }
+        // A title found only inside a longer title ("Order platform" in "Order platform migration") doesn't name its
+        // project; it still does where it also appears on its own.
+        var spans = _projectIds
+            .SelectMany(id => TermMatcher.IndexesOfTerm(answer, _projects[id].Title)
+                .Select(i => (Id: id, Start: i, End: i + _projects[id].Title.Trim().Length)))
+            .ToList();
+        var kept = spans
+            .Where(a => !spans.Any(b => b.End - b.Start > a.End - a.Start && a.Start >= b.Start && a.End <= b.End))
+            .ToList();
+        var exact = kept.GroupBy(k => k.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Min(k => k.Start), StringComparer.Ordinal);
+        var reserved = kept.Select(k => (k.Start, k.End)).ToList();
 
         var found = new List<(int Position, int Rank, int Order, ChatSource Source, string RoleId)>();
         foreach (var id in _projectIds)
