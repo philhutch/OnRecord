@@ -12,9 +12,11 @@ public class AnswerSourcesTests
     private readonly FakeLog _log = new();
     private readonly ChatOptions _options = new();
 
-    private Task<ChatAnswer> Ask(string question, params ChatModelReply[] replies)
+    private Task<ChatAnswer> Ask(string question, params ChatModelReply[] replies) =>
+        Ask(RecordQueriesTests.Knowledge(), question, replies);
+
+    private Task<ChatAnswer> Ask(KnowledgeBase knowledge, string question, params ChatModelReply[] replies)
     {
-        var knowledge = RecordQueriesTests.Knowledge();
         var chat = new AnswerVisitorQuestion(
             new ScriptedModel(replies), new RecordToolbox(new RecordQueries(knowledge), knowledge), _guard, _log, knowledge, _options);
         return chat.AskAsync(new VisitorQuestion(question, null, "client-1"));
@@ -71,6 +73,28 @@ public class AnswerSourcesTests
                 (ChatSourceKind.Role, "Senior Developer, Contoso Ltd.", "role-contoso"),
             ],
             answer.Sources.Select(Shape));
+    }
+
+    [Fact]
+    public async Task Needs_the_job_title_when_several_roles_share_an_employer()
+    {
+        // A promotion: two roles at Contoso. The employer alone doesn't say which one, so only the named title counts.
+        var knowledge = RecordQueriesTests.Knowledge();
+        knowledge = knowledge with
+        {
+            Roles = [.. knowledge.Roles, new Role("contoso-lead", "Contoso Ltd.", "Technical Lead", new MonthYear(2024, 6), null, null, "Leads.", [])],
+        };
+        Task<ChatAnswer> Say(string text) => Ask(
+            knowledge,
+            "Where has Jordan worked?",
+            ScriptedModel.CheckAnd("Where has Jordan worked?", "list_experience", new { }),
+            ScriptedModel.Say(text));
+
+        var vague = await Say("Jordan has worked at Contoso since 2018.");
+        var named = await Say("Jordan joined Contoso as a Senior Developer and was promoted to Technical Lead.");
+
+        Assert.Empty(vague.Sources);
+        Assert.Equal(["role-contoso", "role-contoso-lead"], named.Sources.Select(s => s.Anchor));
     }
 
     [Fact]

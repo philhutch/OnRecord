@@ -53,19 +53,19 @@ internal sealed class AnswerSources
                 _lookedUp.Add(project.Id);
                 break;
             case SkillEvidence evidence:
-                evidence.Projects.ToList().ForEach(p => AddProject(p.Id));
+                AddProjects(evidence.Projects.Select(p => p.Id));
                 break;
             case RequirementsMatch match:
-                match.Projects.ToList().ForEach(p => AddProject(p.Id));
+                AddProjects(match.Projects.Select(p => p.Id));
                 break;
             case Overview overview:
-                overview.Highlights.ToList().ForEach(p => AddProject(p.Id));
+                AddProjects(overview.Highlights.Select(p => p.Id));
                 break;
             case IEnumerable<ExperienceEntry> experience:
                 foreach (var entry in experience)
                 {
                     AddRole(entry.RoleId);
-                    entry.Projects.ToList().ForEach(p => AddProject(p.Id));
+                    AddProjects(entry.Projects.Select(p => p.Id));
                 }
 
                 break;
@@ -116,6 +116,14 @@ internal sealed class AnswerSources
             .ToList();
     }
 
+    private void AddProjects(IEnumerable<string> ids)
+    {
+        foreach (var id in ids)
+        {
+            AddProject(id);
+        }
+    }
+
     private void AddProject(string id)
     {
         if (_projects.ContainsKey(id) && !_projectIds.Contains(id, StringComparer.Ordinal))
@@ -146,11 +154,11 @@ internal sealed class AnswerSources
             return -1;
         }
 
-        // With several roles at one employer, the employer alone doesn't say which one the answer means.
+        // With several roles at one employer, the employer alone doesn't say which one the answer means, so the job
+        // title names it, and its place orders the roles.
         if (_rolesByEmployer[employer].Count() > 1)
         {
-            var title = FirstIndex(answer, role.Title);
-            return title < 0 ? -1 : Math.Min(at, title);
+            return FirstIndex(answer, role.Title);
         }
 
         return at;
