@@ -98,6 +98,62 @@ public class AnswerSourcesTests
     }
 
     [Fact]
+    public async Task A_job_title_inside_a_longer_one_does_not_name_its_role()
+    {
+        var knowledge = RecordQueriesTests.Knowledge();
+        knowledge = knowledge with
+        {
+            Roles = [.. knowledge.Roles, new Role("contoso-dev", "Contoso Ltd.", "Developer", new MonthYear(2016, 1), new MonthYear(2018, 3), null, "Code.", [])],
+        };
+        Task<ChatAnswer> Say(string text) => Ask(
+            knowledge,
+            "Where does Jordan work?",
+            ScriptedModel.CheckAnd("Where does Jordan work?", "list_experience", new { }),
+            ScriptedModel.Say(text));
+
+        var senior = await Say("Jordan is a Senior Developer at Contoso.");
+        var both = await Say("Jordan joined Contoso as a Developer and is now a Senior Developer.");
+
+        Assert.Equal(["role-contoso"], senior.Sources.Select(s => s.Anchor));
+        Assert.Equal(["role-contoso-dev", "role-contoso"], both.Sources.Select(s => s.Anchor));
+    }
+
+    [Fact]
+    public async Task Cites_a_role_from_the_overview_without_a_highlighted_project()
+    {
+        // The overview highlights only the migration (at Contoso), but its role history lists Fabrikam too.
+        var knowledge = RecordQueriesTests.Knowledge();
+        knowledge = knowledge with { Profile = knowledge.Profile with { Highlights = ["migration"] } };
+
+        var answer = await Ask(
+            knowledge,
+            "Give me an overview",
+            ScriptedModel.CheckAnd("Give me an overview", "get_overview", new { }),
+            ScriptedModel.Say("Jordan was a Developer at Fabrikam before moving on."));
+
+        Assert.Equal(["role-fabrikam"], answer.Sources.Select(s => s.Anchor));
+    }
+
+    [Fact]
+    public async Task A_whole_title_wins_over_a_partial_match_on_the_same_words()
+    {
+        _options.MaxSources = 1;
+        var knowledge = RecordQueriesTests.Knowledge();
+        knowledge = knowledge with
+        {
+            Projects = knowledge.Projects.Select(p => p.Id == "platform" ? p with { Title = "Order platform redesign" } : p).ToList(),
+        };
+
+        var answer = await Ask(
+            knowledge,
+            "What has Jordan worked on?",
+            ScriptedModel.CheckAnd("What has Jordan worked on?", "list_experience", new { }),
+            ScriptedModel.Say("Jordan worked on the Order platform migration."));
+
+        Assert.Equal(["project-migration"], answer.Sources.Select(s => s.Anchor));
+    }
+
+    [Fact]
     public async Task Leaves_out_a_role_when_one_of_its_projects_is_cited()
     {
         var answer = await Ask(

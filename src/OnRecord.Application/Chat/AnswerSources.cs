@@ -11,7 +11,9 @@ namespace OnRecord.Application.Chat;
 /// <item>A project fetched on its own with <c>get_project</c> is always a source.</item>
 /// <item>A role or project that came back in a list (<c>find_evidence</c>, <c>match_requirements</c>,
 /// <c>list_experience</c>, <c>get_overview</c>) is a source only when the answer names it: the project's title, or
-/// at least half its words, or the role's employer (and its job title too, when several roles share the employer).</item>
+/// at least half its words, or the role's employer (and its job title too, when several roles share the employer).
+/// A whole title wins over a partial one: words inside a title named whole don't count toward another title, and a
+/// job title inside a longer one at the same employer ("Developer" in "Senior Developer") doesn't name that role.</item>
 /// <item>A role is left out when a project under it is already a source, since the project's section sits inside the
 /// role's.</item>
 /// </list>
@@ -60,6 +62,18 @@ internal sealed class AnswerSources
                 break;
             case Overview overview:
                 AddProjects(overview.Highlights.Select(p => p.Id));
+                foreach (var listed in overview.Roles)
+                {
+                    // The overview's role history carries no ids; employer and title pick the role out.
+                    var role = _roles.Values.FirstOrDefault(r =>
+                        string.Equals(r.Employer, listed.Employer, StringComparison.Ordinal)
+                        && string.Equals(r.Title, listed.Title, StringComparison.Ordinal));
+                    if (role is not null)
+                    {
+                        AddRole(role.Id);
+                    }
+                }
+
                 break;
             case IEnumerable<ExperienceEntry> experience:
                 foreach (var entry in experience)
@@ -80,15 +94,30 @@ internal sealed class AnswerSources
             return [];
         }
 
-        var found = new List<(int Position, int Order, ChatSource Source, string RoleId)>();
+        // Whole titles first. Their spans are then reserved, so a partial match made only of words inside another
+        // project's whole title ("Order platform" inside "Order platform migration") doesn't count.
+        var exact = new Dictionary<string, int>(StringComparer.Ordinal);
+        var reserved = new List<(int Start, int End)>();
+        foreach (var id in _projectIds)
+        {
+            var title = _projects[id].Title;
+            var at = FirstIndex(answer, title);
+            if (at >= 0)
+            {
+                exact[id] = at;
+                reserved.AddRange(TermMatcher.IndexesOfTerm(answer, title).Select(i => (i, i + title.Trim().Length)));
+            }
+        }
+
+        var found = new List<(int Position, int Rank, int Order, ChatSource Source, string RoleId)>();
         foreach (var id in _projectIds)
         {
             var project = _projects[id];
-            var position = NamedAt(answer, project.Title);
+            var (position, rank) = exact.TryGetValue(id, out var whole) ? (whole, 0) : (PartlyNamedAt(answer, project.Title, reserved), 1);
             if (position >= 0 || _lookedUp.Contains(id))
             {
                 var at = position >= 0 ? position : int.MaxValue;
-                found.Add((at, found.Count, new ChatSource(ChatSourceKind.Project, project.Id, project.Title), project.RoleId));
+                found.Add((at, rank, found.Count, new ChatSource(ChatSourceKind.Project, project.Id, project.Title), project.RoleId));
             }
         }
 
@@ -104,12 +133,13 @@ internal sealed class AnswerSources
             var position = RoleNamedAt(answer, role);
             if (position >= 0)
             {
-                found.Add((position, found.Count, new ChatSource(ChatSourceKind.Role, role.Id, $"{role.Title}, {role.Employer}"), role.Id));
+                found.Add((position, 0, found.Count, new ChatSource(ChatSourceKind.Role, role.Id, $"{role.Title}, {role.Employer}"), role.Id));
             }
         }
 
         return found
             .OrderBy(f => f.Position)
+            .ThenBy(f => f.Rank)
             .ThenBy(f => f.Order)
             .Take(max)
             .Select(f => f.Source)
@@ -155,35 +185,44 @@ internal sealed class AnswerSources
         }
 
         // With several roles at one employer, the employer alone doesn't say which one the answer means, so the job
-        // title names it, and its place orders the roles.
-        if (_rolesByEmployer[employer].Count() > 1)
+        // title names it, and its place orders the roles. A title inside a longer sibling title ("Developer" in
+        // "Senior Developer") doesn't count there.
+        var siblings = _rolesByEmployer[employer].ToList();
+        if (siblings.Count > 1)
         {
-            return FirstIndex(answer, role.Title);
+            var longer = siblings
+                .Where(r => r.Title.Trim().Length > role.Title.Trim().Length)
+                .SelectMany(r => TermMatcher.IndexesOfTerm(answer, r.Title).Select(i => (Start: i, End: i + r.Title.Trim().Length)))
+                .ToList();
+            return TermMatcher.IndexesOfTerm(answer, role.Title)
+                .Where(i => !longer.Any(span => i >= span.Start && i + role.Title.Trim().Length <= span.End))
+                .DefaultIfEmpty(-1)
+                .First();
         }
 
         return at;
     }
 
     /// <summary>
-    /// Where the answer names a title: the whole title, or at least half its words (and two or more) when
-    /// the answer words it differently, as in "the order platform migration" for "Live migration of the order
-    /// platform". -1 when it doesn't.
+    /// Where the answer names a title in its own words: at least half the title's words (and two or more), as in "the
+    /// order platform migration" for "Live migration of the order platform". Words inside a <paramref name="reserved"/>
+    /// span (another title named whole) don't count. -1 when it doesn't.
     /// </summary>
-    internal static int NamedAt(string answer, string title)
+    internal static int PartlyNamedAt(string answer, string title, IReadOnlyList<(int Start, int End)> reserved)
     {
-        var whole = FirstIndex(answer, title);
-        if (whole >= 0)
-        {
-            return whole;
-        }
-
         var words = Words(title).Where(w => !MinorWords.Contains(w)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (words.Count < 2)
         {
             return -1;
         }
 
-        var positions = words.Select(w => FirstIndex(answer, w)).Where(i => i >= 0).ToList();
+        var positions = words
+            .Select(w => TermMatcher.IndexesOfTerm(answer, w)
+                .Where(i => !reserved.Any(span => i >= span.Start && i + w.Length <= span.End))
+                .DefaultIfEmpty(-1)
+                .First())
+            .Where(i => i >= 0)
+            .ToList();
         return positions.Count >= 2 && positions.Count * 2 >= words.Count ? positions.Min() : -1;
     }
 
