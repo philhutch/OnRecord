@@ -18,6 +18,9 @@ public sealed class ChatOptions
     /// <summary>Most follow-up suggestions returned with an answer.</summary>
     public int MaxSuggestions { get; set; } = 3;
 
+    /// <summary>Most sources (resume roles and projects) returned with an answer. 0 turns sources off.</summary>
+    public int MaxSources { get; set; } = 4;
+
     /// <summary>The owner's own style rules, added after the engine's rules (for example, how long answers should be).</summary>
     public string? ExtraInstructions { get; set; }
 
@@ -43,6 +46,7 @@ public sealed class ChatOptions
         AtLeast(MaxTurnsPerConversation, 1, nameof(MaxTurnsPerConversation));
         AtLeast(HistoryTurns, 0, nameof(HistoryTurns));
         AtLeast(MaxSuggestions, 0, nameof(MaxSuggestions));
+        AtLeast(MaxSources, 0, nameof(MaxSources));
         if (string.IsNullOrWhiteSpace(LimitReachedAnswer))
         {
             throw new ArgumentException("Chat:LimitReachedAnswer can't be blank.", nameof(LimitReachedAnswer));

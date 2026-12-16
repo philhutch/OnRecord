@@ -485,6 +485,20 @@ body.onrecord-chat-page {
   color: var(--onrecord-on-accent);
 }
 
+/* Sources: small, quiet links to the resume sections behind an answer. */
+.onrecord-sources { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-size: var(--onrecord-source-size, 0.8125rem); }
+.onrecord-sources::before { content: "Sources:"; align-self: center; color: var(--onrecord-muted); }
+.onrecord-source {
+  display: inline-block;
+  padding: 2px 10px;
+  border: 1px solid var(--onrecord-input-border);
+  border-radius: 999px;
+  color: var(--onrecord-muted);
+  text-decoration: none;
+}
+
+.onrecord-source:hover, .onrecord-source:focus-visible { border-color: var(--onrecord-accent); color: var(--onrecord-accent); }
+
 .onrecord-notice { margin: 14px 0 0; font-size: 0.8125rem; color: var(--onrecord-muted); text-align: center; }
 
 @media (max-width: 600px) {

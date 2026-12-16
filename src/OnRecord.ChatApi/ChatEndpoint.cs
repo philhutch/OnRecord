@@ -8,7 +8,21 @@ namespace OnRecord.ChatApi;
 public sealed record ChatRequestBody(string? Message, string? ConversationId);
 
 /// <summary>The reply to POST /chat. Send <see cref="ConversationId"/> back with the next question.</summary>
-public sealed record ChatResponseBody(string? ConversationId, string Answer, IReadOnlyList<string> Suggestions, ChatOutcome Outcome);
+public sealed record ChatResponseBody(string? ConversationId, string Answer, IReadOnlyList<string> Suggestions, ChatOutcome Outcome)
+{
+    /// <summary>The resume roles and projects behind the answer, best first. Empty unless the answer came from the record.</summary>
+    public IReadOnlyList<ChatSourceBody> Sources { get; init; } = [];
+}
+
+/// <summary>
+/// One source: <see cref="Kind"/> is <c>project</c> or <c>role</c>, and <see cref="Anchor"/> the id of its section on the
+/// resume page, so a front end links to <c>resume/#{anchor}</c>.
+/// </summary>
+public sealed record ChatSourceBody(string Kind, string Title, string Anchor)
+{
+    public static ChatSourceBody From(ChatSource source) =>
+        new(source.Kind == ChatSourceKind.Project ? "project" : "role", source.Title, source.Anchor);
+}
 
 public static class ChatEndpoint
 {
@@ -39,7 +53,10 @@ public static class ChatEndpoint
                 statusCode: StatusCodes.Status503ServiceUnavailable);
         }
 
-        var response = new ChatResponseBody(answer.ConversationId?.Value, answer.Answer, answer.Suggestions, answer.Outcome);
+        var response = new ChatResponseBody(answer.ConversationId?.Value, answer.Answer, answer.Suggestions, answer.Outcome)
+        {
+            Sources = answer.Sources.Select(ChatSourceBody.From).ToList(),
+        };
         return answer.Outcome switch
         {
             ChatOutcome.Rejected => Results.BadRequest(response),

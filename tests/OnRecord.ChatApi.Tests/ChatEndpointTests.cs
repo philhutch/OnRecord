@@ -53,6 +53,13 @@ public sealed class ChatEndpointTests : IDisposable
         Assert.Equal("Answered", body.GetProperty("outcome").GetString());
         Assert.True(ConversationId.TryParse(body.GetProperty("conversationId").GetString(), out _));
 
+        // The project the answer names comes back as a source, linked by its resume page anchor.
+        var source = Assert.Single(body.GetProperty("sources").EnumerateArray());
+        Assert.Equal("project", source.GetProperty("kind").GetString());
+        Assert.Equal("Live migration of the order platform to Azure SQL", source.GetProperty("title").GetString());
+        Assert.Equal("project-order-platform-migration", source.GetProperty("anchor").GetString());
+        Assert.False(source.TryGetProperty("id", out _));
+
         // The tool ran against the example person's record.
         var toolResult = _server.Model.Requests[1].Messages[^1].Content.OfType<ToolResultContent>().Single(r => r.CallId == "c1");
         Assert.Contains("migration", toolResult.Result);
