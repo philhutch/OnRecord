@@ -1,0 +1,58 @@
+name: Bug report
+description: Something in OnRecord doesn't work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. **Please don't paste real personal data** (your own resume, knowledge folder or chat logs). Reproduce the problem with the made-up person in `examples/jordan-sample`, or a small made-up folder. Security problems go through [private reporting](https://github.com/philhutch/OnRecord/security/advisories/new) instead.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Knowledge format or validation
+        - MCP server
+        - Chat API
+        - Site builder or chat front end
+        - Eval harness
+        - Storage, limits or human check
+        - Containers or hosting
+        - Docs
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, including any error message or log lines.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Commands, settings and the question or request you sent, using the Jordan example.
+      placeholder: |
+        1. dotnet run --project src/OnRecord.McpServer
+        2. Call find_evidence with ...
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The commit you're on (`git rev-parse --short HEAD`).
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, .NET SDK version, and how you ran it (dotnet run, Docker, Aspire AppHost), plus the model provider if it's the chat API.
