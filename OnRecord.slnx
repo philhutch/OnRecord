@@ -4,6 +4,7 @@
     <Project Path="src/OnRecord.Application/OnRecord.Application.csproj" />
     <Project Path="src/OnRecord.ChatApi/OnRecord.ChatApi.csproj" />
     <Project Path="src/OnRecord.Domain/OnRecord.Domain.csproj" />
+    <Project Path="src/OnRecord.Evals/OnRecord.Evals.csproj" />
     <Project Path="src/OnRecord.Infrastructure.AzureTables/OnRecord.Infrastructure.AzureTables.csproj" />
     <Project Path="src/OnRecord.Infrastructure/OnRecord.Infrastructure.csproj" />
     <Project Path="src/OnRecord.McpServer/OnRecord.McpServer.csproj" />
@@ -15,6 +16,7 @@
     <Project Path="tests/OnRecord.Application.Tests/OnRecord.Application.Tests.csproj" />
     <Project Path="tests/OnRecord.ChatApi.Tests/OnRecord.ChatApi.Tests.csproj" />
     <Project Path="tests/OnRecord.Domain.Tests/OnRecord.Domain.Tests.csproj" />
+    <Project Path="tests/OnRecord.Evals.Tests/OnRecord.Evals.Tests.csproj" />
     <Project Path="tests/OnRecord.Infrastructure.Tests/OnRecord.Infrastructure.Tests.csproj" />
     <Project Path="tests/OnRecord.McpServer.Tests/OnRecord.McpServer.Tests.csproj" />
     <Project Path="tests/OnRecord.ServiceDefaults.Tests/OnRecord.ServiceDefaults.Tests.csproj" />
