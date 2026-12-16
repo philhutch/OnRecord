@@ -83,7 +83,7 @@ For each question, `AnswerVisitorQuestion`:
 5. runs every tool call against `RecordQueries` and sends all the results back in one message, up to `MaxToolRounds` model calls (after that, if the provider declines, or if the answer has no lookup behind it, the bot gives the policy's "not on record" reply; an answer cut off by the output limit is replaced by `TooLongAnswer`);
 6. splits follow-up suggestions (lines starting `>>`) from the answer, and logs the question, answer and tool names under a random conversation id, with email addresses and phone numbers masked.
 
-`POST /chat` takes `{ "message": "...", "conversationId": "..." }` (leave the id out for the first question) and returns `{ "conversationId", "answer", "suggestions", "outcome" }`. `outcome` is `Answered`, `SmallTalk` (an approved small-talk reply; a front end shows its starter questions after it), `Rejected`, `LimitReached` or `Unavailable`. The status is 200 when answered (including small talk), 400 for a blank or too-long question, 429 when a limit is reached and 503 when the model can't be reached.
+`POST /chat` takes `{ "message": "...", "conversationId": "..." }` (leave the id out for the first question) and returns `{ "conversationId", "answer", "suggestions", "outcome", "sources" }`. `outcome` is `Answered`, `SmallTalk` (an approved small-talk reply; a front end shows its starter questions after it), `Rejected`, `LimitReached` or `Unavailable`. `sources` lists the resume roles and projects behind an answer, best first, as `{ "kind": "project" | "role", "title", "anchor" }`; a front end links each to `resume/#{anchor}`. It is empty for anything not answered from the record (small talk, approved FAQ replies, declined topics, "not on record", limits and errors). The status is 200 when answered (including small talk), 400 for a blank or too-long question, 429 when a limit is reached and 503 when the model can't be reached.
 
 Run it against the example person (it needs a Claude API key: `ant auth login`, or set `ANTHROPIC_API_KEY`):
 
@@ -124,6 +124,7 @@ Settings (in `appsettings.json`, or environment variables such as `Chat__Limits_
 | `Chat:TooLongAnswer` | (a short apology) | The reply when an answer hits `MaxOutputTokens`. |
 | `Chat:HistoryTurns` | 6 | Earlier turns sent to the model as context. |
 | `Chat:MaxSuggestions` | 3 | Most follow-up questions suggested with an answer (0 for none). |
+| `Chat:MaxSources` | 4 | Most sources (resume roles and projects) returned with an answer (0 for none). |
 | `Chat:ExtraInstructions` | (none) | Your own style rules, added after the engine's rules. |
 | `Chat:AllowedOrigins` | (none) | Origins allowed to call `/chat` from a browser (CORS). |
 | `Chat:HumanCheck:Provider` | `altcha` | Self-hosted proof-of-work check before any model call (`none` turns it off; Development turns it off). See [docs/hosting.md](docs/hosting.md#human-check). |

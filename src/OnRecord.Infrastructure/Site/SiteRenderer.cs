@@ -67,7 +67,7 @@ public sealed class SiteRenderer
             foreach (var project in overview.Highlights)
             {
                 html.Append("    <li data-project=\"").Append(E(project.Id)).Append("\">");
-                html.Append("<a href=\"").Append(E(root)).Append("resume/#project-").Append(E(project.Id)).Append("\">").Append(E(project.Title)).Append("</a> ");
+                html.Append("<a href=\"").Append(E(root)).Append("resume/#").Append(E(RecordAnchors.Project(project.Id))).Append("\">").Append(E(project.Title)).Append("</a> ");
                 html.Append("<span class=\"onrecord-employer\">").Append(E(project.Employer)).Append("</span> ");
                 html.Append("<span class=\"onrecord-summary\">").Append(E(project.Summary)).Append("</span></li>\n");
             }
@@ -175,7 +175,7 @@ public sealed class SiteRenderer
         foreach (var entry in experience)
         {
             var role = _rolesById[entry.RoleId];
-            html.Append("  <article class=\"resume-role\" id=\"role-").Append(E(entry.RoleId)).Append("\">\n");
+            html.Append("  <article class=\"resume-role\" id=\"").Append(E(RecordAnchors.Role(entry.RoleId))).Append("\">\n");
             html.Append("    <h3><span class=\"resume-title\">").Append(E(entry.Title)).Append("</span> <span class=\"resume-employer\">")
                 .Append(E(entry.Employer)).Append("</span></h3>\n");
             html.Append("    <p class=\"resume-when\"><span class=\"resume-period\">").Append(E(MonthSpan(role.Start, role.End))).Append("</span>");
@@ -193,7 +193,7 @@ public sealed class SiteRenderer
                 foreach (var summary in entry.Projects)
                 {
                     var project = _projectsById[summary.Id];
-                    html.Append("      <li class=\"resume-project\" id=\"project-").Append(E(project.Id)).Append("\">\n");
+                    html.Append("      <li class=\"resume-project\" id=\"").Append(E(RecordAnchors.Project(project.Id))).Append("\">\n");
                     html.Append("        <h4>").Append(E(project.Title)).Append("</h4>\n");
                     if (project.Start is { } start)
                     {

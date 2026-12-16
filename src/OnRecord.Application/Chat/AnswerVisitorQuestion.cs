@@ -35,7 +35,14 @@ public sealed record ChatAnswer(
     ChatOutcome Outcome,
     ConversationId? ConversationId,
     string Answer,
-    IReadOnlyList<string> Suggestions);
+    IReadOnlyList<string> Suggestions)
+{
+    /// <summary>
+    /// The roles and projects on the resume page that back the answer, for a front end to link. Empty for anything but
+    /// an answer from the record: small talk, approved FAQ replies, declined topics, "not on record" and limits.
+    /// </summary>
+    public IReadOnlyList<ChatSource> Sources { get; init; } = [];
+}
 
 /// <summary>
 /// Answers one visitor question: checks the limits, runs the model with the lookup tools until it gives an answer,
@@ -52,6 +59,7 @@ public sealed class AnswerVisitorQuestion
     private readonly OnRecordMetrics? _metrics;
     private readonly string _instructions;
     private readonly string _unknownAnswer;
+    private readonly KnowledgeBase _knowledge;
     private readonly HashSet<string> _approvedReplies;
     private readonly SemaphoreSlim[] _gates = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
 
@@ -69,7 +77,7 @@ public sealed class AnswerVisitorQuestion
         _toolbox = toolbox ?? throw new ArgumentNullException(nameof(toolbox));
         _usageGuard = usageGuard ?? throw new ArgumentNullException(nameof(usageGuard));
         _log = log ?? throw new ArgumentNullException(nameof(log));
-        ArgumentNullException.ThrowIfNull(knowledge);
+        _knowledge = knowledge ?? throw new ArgumentNullException(nameof(knowledge));
         _options = options ?? throw new ArgumentNullException(nameof(options));
         options.Validate();
         _time = time ?? TimeProvider.System;
@@ -207,7 +215,8 @@ public sealed class AnswerVisitorQuestion
 
         messages.Add(ChatMessage.User(text));
 
-        var loop = await RunToolLoopAsync(usageRequest, messages, new EvidenceCheck(_toolbox, text), stats, cancellationToken).ConfigureAwait(false);
+        var sources = new AnswerSources(_knowledge);
+        var loop = await RunToolLoopAsync(usageRequest, messages, new EvidenceCheck(_toolbox, text), sources, stats, cancellationToken).ConfigureAwait(false);
         if (loop.BudgetSpent)
         {
             stats.FallbackReason = "budget_spent";
@@ -221,10 +230,16 @@ public sealed class AnswerVisitorQuestion
             (answer, suggestions) = (_unknownAnswer, []);
         }
 
+        // Only an answer worded from the record gets sources; a fallback or a word-for-word approved reply doesn't.
+        var normalized = Normalize(answer);
+        var cited = loop.Backed && !_approvedReplies.Contains(normalized) && normalized != Normalize(_unknownAnswer)
+            ? sources.For(answer, _options.MaxSources)
+            : [];
+
         var turnToLog = new ConversationTurn(
             _time.GetUtcNow(), TranscriptRedactor.Redact(text), TranscriptRedactor.Redact(answer), loop.ToolsCalled);
         await _log.AppendAsync(id, turnToLog, cancellationToken).ConfigureAwait(false);
-        return new ChatAnswer(ChatOutcome.Answered, id, answer, suggestions);
+        return new ChatAnswer(ChatOutcome.Answered, id, answer, suggestions) { Sources = cited };
     }
 
     private sealed class AskStats
@@ -237,10 +252,11 @@ public sealed class AnswerVisitorQuestion
         public string? FallbackReason;
     }
 
-    private sealed record LoopResult(string Text, IReadOnlyList<string> ToolsCalled, bool BudgetSpent = false);
+    /// <summary><see cref="Backed"/> is true when <see cref="Text"/> is the model's own answer and passed the evidence check.</summary>
+    private sealed record LoopResult(string Text, IReadOnlyList<string> ToolsCalled, bool BudgetSpent = false, bool Backed = false);
 
     private async Task<LoopResult> RunToolLoopAsync(
-        UsageRequest usageRequest, List<ChatMessage> messages, EvidenceCheck evidence, AskStats stats, CancellationToken cancellationToken)
+        UsageRequest usageRequest, List<ChatMessage> messages, EvidenceCheck evidence, AnswerSources sources, AskStats stats, CancellationToken cancellationToken)
     {
         var toolsCalled = new List<string>();
         for (var round = 0; ; round++)
@@ -273,7 +289,7 @@ public sealed class AnswerVisitorQuestion
                         stats.FallbackReason = "unbacked";
                     }
 
-                    return new LoopResult(accepted ? reply.Text : _unknownAnswer, toolsCalled);
+                    return new LoopResult(accepted ? reply.Text : _unknownAnswer, toolsCalled, Backed: accepted);
             }
 
             if (round + 1 >= _options.MaxToolRounds)
@@ -288,8 +304,9 @@ public sealed class AnswerVisitorQuestion
             {
                 toolsCalled.Add(call.Name);
                 stats.ToolCalls++;
-                var result = _toolbox.Run(call);
+                var (result, value) = _toolbox.Execute(call);
                 evidence.Add(call, result);
+                sources.Add(value);
                 results.Add(result);
             }
 

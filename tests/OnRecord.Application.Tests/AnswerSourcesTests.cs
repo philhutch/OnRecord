@@ -1,0 +1,176 @@
+using OnRecord.Application.Chat;
+using OnRecord.Application.Queries;
+using OnRecord.Application.Tools;
+using OnRecord.Domain.Knowledge;
+
+namespace OnRecord.Application.Tests;
+
+/// <summary>The resume roles and projects returned with an answer as its sources.</summary>
+public class AnswerSourcesTests
+{
+    private readonly FakeGuard _guard = new();
+    private readonly FakeLog _log = new();
+    private readonly ChatOptions _options = new();
+
+    private Task<ChatAnswer> Ask(string question, params ChatModelReply[] replies)
+    {
+        var knowledge = RecordQueriesTests.Knowledge();
+        var chat = new AnswerVisitorQuestion(
+            new ScriptedModel(replies), new RecordToolbox(new RecordQueries(knowledge), knowledge), _guard, _log, knowledge, _options);
+        return chat.AskAsync(new VisitorQuestion(question, null, "client-1"));
+    }
+
+    private static (ChatSourceKind, string, string) Shape(ChatSource s) => (s.Kind, s.Title, s.Anchor);
+
+    [Fact]
+    public async Task Cites_the_project_a_skill_answer_names()
+    {
+        var answer = await Ask(
+            "Has Jordan worked with Azure SQL?",
+            ScriptedModel.CheckAnd("Has Jordan worked with Azure SQL?", "find_evidence", new { skill = "Azure SQL" }),
+            ScriptedModel.Say("Yes. Jordan used Azure SQL in the order platform migration.\n>> What did the migration involve?"));
+
+        var source = Assert.Single(answer.Sources);
+        Assert.Equal((ChatSourceKind.Project, "Order platform migration", "project-migration"), Shape(source));
+    }
+
+    [Fact]
+    public async Task Leaves_out_listed_projects_the_answer_does_not_name()
+    {
+        // find_evidence on C# returns all three projects; the answer talks about one.
+        var answer = await Ask(
+            "Has Jordan used C#?",
+            ScriptedModel.CheckAnd("Has Jordan used C#?", "find_evidence", new { skill = "C#" }),
+            ScriptedModel.Say("Yes. Most recently on the tenant platform."));
+
+        Assert.Equal(["project-platform"], answer.Sources.Select(s => s.Anchor));
+    }
+
+    [Fact]
+    public async Task Cites_a_project_looked_up_on_its_own_even_when_the_answer_rewords_it()
+    {
+        var answer = await Ask(
+            "What was the migration?",
+            ScriptedModel.CheckAnd("What was the migration?", "get_project", new { idOrTitle = "migration" }),
+            ScriptedModel.Say("Jordan moved the orders database to the cloud over six months."));
+
+        Assert.Equal(["project-migration"], answer.Sources.Select(s => s.Anchor));
+    }
+
+    [Fact]
+    public async Task Cites_roles_by_employer_in_the_order_the_answer_names_them()
+    {
+        var answer = await Ask(
+            "Where has Jordan worked?",
+            ScriptedModel.CheckAnd("Where has Jordan worked?", "list_experience", new { }),
+            ScriptedModel.Say("Jordan was a developer at Fabrikam, then joined Contoso as a senior developer."));
+
+        Assert.Equal(
+            [
+                (ChatSourceKind.Role, "Developer, Fabrikam, Inc.", "role-fabrikam"),
+                (ChatSourceKind.Role, "Senior Developer, Contoso Ltd.", "role-contoso"),
+            ],
+            answer.Sources.Select(Shape));
+    }
+
+    [Fact]
+    public async Task Leaves_out_a_role_when_one_of_its_projects_is_cited()
+    {
+        var answer = await Ask(
+            "Where has Jordan used Azure SQL?",
+            ScriptedModel.CheckAnd("Where has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }),
+            ScriptedModel.Say("At Contoso, in the order platform migration."));
+
+        Assert.Equal(["project-migration"], answer.Sources.Select(s => s.Anchor));
+    }
+
+    [Fact]
+    public async Task Stops_at_the_source_limit()
+    {
+        _options.MaxSources = 1;
+
+        var answer = await Ask(
+            "Has Jordan used C#?",
+            ScriptedModel.CheckAnd("Has Jordan used C#?", "find_evidence", new { skill = "C#" }),
+            ScriptedModel.Say("Yes: the Reporting API, the order platform migration and the tenant platform."));
+
+        Assert.Equal(["project-reports"], answer.Sources.Select(s => s.Anchor));
+    }
+
+    [Fact]
+    public async Task Has_none_when_sources_are_turned_off()
+    {
+        _options.MaxSources = 0;
+
+        var answer = await Ask(
+            "Has Jordan worked with Azure SQL?",
+            ScriptedModel.CheckAnd("Has Jordan worked with Azure SQL?", "find_evidence", new { skill = "Azure SQL" }),
+            ScriptedModel.Say("Yes, in the order platform migration."));
+
+        Assert.Empty(answer.Sources);
+    }
+
+    [Fact]
+    public async Task Has_none_for_lookups_without_a_resume_section()
+    {
+        var answer = await Ask(
+            "Who is Jordan?",
+            ScriptedModel.CheckAnd("Who is Jordan?", "get_profile", new { }),
+            ScriptedModel.Say("Jordan Sample is a senior backend developer in Seattle."));
+
+        Assert.Empty(answer.Sources);
+    }
+
+    [Fact]
+    public async Task Has_none_for_an_approved_faq_reply()
+    {
+        var answer = await Ask(
+            "Is Jordan open to relocating?",
+            ScriptedModel.Calls(("check", "check_question", new { question = "Is Jordan open to relocating?" }), ("lookup", "list_experience", new { })),
+            ScriptedModel.Say("Jordan prefers hybrid work in the Seattle area."));
+
+        Assert.Equal(ChatOutcome.Answered, answer.Outcome);
+        Assert.Empty(answer.Sources);
+    }
+
+    [Fact]
+    public async Task Has_none_when_the_answer_is_not_backed()
+    {
+        // No check_question call, so the evidence check turns the answer into "not on record".
+        var answer = await Ask(
+            "Has Jordan worked with Azure SQL?",
+            ScriptedModel.Call("lookup", "find_evidence", new { skill = "Azure SQL" }),
+            ScriptedModel.Say("Yes, in the order platform migration."));
+
+        Assert.Equal("Not on record.", answer.Answer);
+        Assert.Empty(answer.Sources);
+    }
+
+    [Fact]
+    public async Task Has_none_for_small_talk()
+    {
+        var answer = await Ask("Hi");
+
+        Assert.Equal(ChatOutcome.SmallTalk, answer.Outcome);
+        Assert.Empty(answer.Sources);
+    }
+
+    [Fact]
+    public async Task Ignores_a_project_lookup_that_found_nothing()
+    {
+        var answer = await Ask(
+            "Tell me about the Kubernetes rollout",
+            ScriptedModel.CheckAnd("Tell me about the Kubernetes rollout", "get_project", new { idOrTitle = "Kubernetes rollout" }),
+            ScriptedModel.Say("Not on record."));
+
+        Assert.Empty(answer.Sources);
+    }
+
+    [Fact]
+    public void Anchors_match_the_resume_page()
+    {
+        Assert.Equal("project-migration", new ChatSource(ChatSourceKind.Project, "migration", "Order platform migration").Anchor);
+        Assert.Equal("role-contoso", new ChatSource(ChatSourceKind.Role, "contoso", "Senior Developer, Contoso Ltd.").Anchor);
+        Assert.Equal("role-contoso", RecordAnchors.Role("contoso"));
+    }
+}

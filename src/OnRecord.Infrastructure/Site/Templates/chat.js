@@ -120,6 +120,7 @@
     var chatDays = parseInt(app.getAttribute("data-chat-days") || "7", 10);
     var store = chatDays > 0 ? localStore() : sessionStore();
     var apiBase = app.getAttribute("data-api-base") || "";
+    var resumeUrl = app.getAttribute("data-resume-url") || "resume/";
     var chatUrl = endpoint(apiBase, "chat");
     var check = humanCheck(apiBase);
     var maxLength = parseInt(question.getAttribute("maxlength") || "0", 10);
@@ -307,6 +308,7 @@
           text: body.answer,
           outcome: typeof body.outcome === "string" ? body.outcome : "Answered",
           suggestions: Array.isArray(body.suggestions) ? body.suggestions.filter(isText) : [],
+          sources: validSources(body.sources),
         };
         state.messages.push(answer);
         save();
@@ -394,6 +396,7 @@
         paragraphs(message.text).forEach(function (paragraph) {
           element.append(paragraph);
         });
+        element.append(sourceList(message.sources));
         if (message.outcome === "SmallTalk") {
           element.append(chipList(startersExcept(null)));
         } else if (message.suggestions && message.suggestions.length) {
@@ -410,6 +413,30 @@
 
       thread.append(element);
       return element;
+    }
+
+    // The resume sections an answer came from, as links. Only roles and projects become sources, and both have a
+    // section on the resume page, so every link lands somewhere.
+    function sourceList(sources) {
+      sources = validSources(sources);
+      if (!sources.length) {
+        return document.createDocumentFragment();
+      }
+      var list = document.createElement("ul");
+      list.className = "onrecord-sources";
+      list.setAttribute("data-sources", "");
+      list.setAttribute("aria-label", "Sources on the resume");
+      sources.forEach(function (source) {
+        var item = document.createElement("li");
+        var link = document.createElement("a");
+        link.className = "onrecord-source";
+        link.setAttribute("data-source", source.kind);
+        link.href = resumeUrl + "#" + encodeURIComponent(source.anchor);
+        link.textContent = source.title;
+        item.append(link);
+        list.append(item);
+      });
+      return list;
     }
 
     function overviewCard() {
@@ -503,7 +530,8 @@
           var card = (thread && thread.querySelector("[data-overview]")) || overviewCard();
           return "Overview: " + (card ? visibleText(card) : "");
         }
-        return "Answer: " + plainText(message.text);
+        var cited = validSources(message.sources).map(function (source) { return source.title; });
+        return "Answer: " + plainText(message.text) + (cited.length ? "\nSources: " + cited.join("; ") : "");
       }).join("\n\n");
     }
 
@@ -719,6 +747,19 @@
     if (element.scrollIntoView) {
       element.scrollIntoView({ block: "start" });
     }
+  }
+
+  // Sources from the API or a saved chat, keeping only well-formed ones: { kind: "project" | "role", title, anchor }.
+  function validSources(sources) {
+    if (!Array.isArray(sources)) {
+      return [];
+    }
+    return sources.filter(function (source) {
+      return source && (source.kind === "project" || source.kind === "role")
+        && isText(source.title) && isText(source.anchor) && source.anchor.indexOf(source.kind + "-") === 0;
+    }).map(function (source) {
+      return { kind: source.kind, title: source.title, anchor: source.anchor };
+    });
   }
 
   function isText(value) {

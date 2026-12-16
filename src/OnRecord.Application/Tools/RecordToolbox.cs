@@ -66,7 +66,10 @@ public sealed class RecordToolbox
     public (FaqEntry Entry, string Trigger)? MatchTrigger(string message) => _queries.MatchTrigger(message);
 
     /// <summary>Runs one tool call. Bad input comes back as an error result for the model, never as an exception.</summary>
-    public ToolResultContent Run(ToolCallContent call)
+    public ToolResultContent Run(ToolCallContent call) => Execute(call).Result;
+
+    /// <summary>Runs one tool call and also returns the lookup's own result object (null on an error), for the engine's own use.</summary>
+    internal (ToolResultContent Result, object? Value) Execute(ToolCallContent call)
     {
         ArgumentNullException.ThrowIfNull(call);
         var started = Stopwatch.GetTimestamp();
@@ -87,12 +90,12 @@ public sealed class RecordToolbox
                 _ => throw new ToolInputException($"There is no tool named '{call.Name}'."),
             };
             OnRecordTelemetry.RecordToolInvocation(activity, _metrics, "chat", call.Name, Stopwatch.GetElapsedTime(started), isError: false);
-            return new ToolResultContent(call.Id, JsonSerializer.Serialize(result, RecordJson.Options));
+            return (new ToolResultContent(call.Id, JsonSerializer.Serialize(result, RecordJson.Options)), result);
         }
         catch (ToolInputException ex)
         {
             OnRecordTelemetry.RecordToolInvocation(activity, _metrics, "chat", call.Name, Stopwatch.GetElapsedTime(started), isError: true);
-            return new ToolResultContent(call.Id, JsonSerializer.Serialize(new { error = ex.Message }, RecordJson.Options), IsError: true);
+            return (new ToolResultContent(call.Id, JsonSerializer.Serialize(new { error = ex.Message }, RecordJson.Options), IsError: true), null);
         }
         catch (Exception ex)
         {

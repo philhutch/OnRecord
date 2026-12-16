@@ -65,13 +65,14 @@ If the puzzle can't be solved (the browser's hashing fails, or it takes more tha
 Behaviour, markup and look are separate (see "Behaviour separate from look" in [web-front-end.md](web-front-end.md)).
 
 - **Copy** (starter chips, placeholder, notice) lives in `index.html`. Export the defaults with `--export-templates <folder>`, edit them, and build with `--templates <folder>`. The placeholders are listed in [static-site.md](static-site.md).
-- **Look** lives in `onrecord.css`: override the custom properties at the top, or replace the file. Answer headings also read `--onrecord-answer-heading-size` and `--onrecord-answer-subheading-size`, and code reads `--onrecord-mono`, when a site sets them.
+- **Look** lives in `onrecord.css`: override the custom properties at the top, or replace the file. Answer headings also read `--onrecord-answer-heading-size` and `--onrecord-answer-subheading-size`, code reads `--onrecord-mono`, and source links read `--onrecord-source-size`, when a site sets them. Hide sources with `[data-sources] { display: none; }`, or turn them off in the API with `Chat:MaxSources` set to 0.
 - **Layout:** rearrange the markup freely; the script finds elements only by these `data-` attributes.
 
 | Attribute | On | What the script does with it |
 | --- | --- | --- |
-| `data-chat` | The chat's outer element | Reads `data-api-base`, `data-chat-days` and `data-name`. Sets `data-state` to `landing` or `thread`, and `data-busy` while waiting. |
+| `data-chat` | The chat's outer element | Reads `data-api-base`, `data-resume-url` (default `resume/`), `data-chat-days` and `data-name`. Sets `data-state` to `landing` or `thread`, and `data-busy` while waiting. |
 | `data-thread` | The message list | Adds messages. Each has `data-message`, `data-from` (`visitor` or `answer`) and, on answers, `data-outcome` (`Answered`, `SmallTalk` or `Overview`). Hidden until the first message. |
+| `data-sources` | Added by the script under an answer | The resume sections behind the answer, as links to `data-resume-url` + `#anchor`. Each link has `data-source` (`project` or `role`). Left out when the answer has none. |
 | `data-composer` | The ask box area | Shown when the script runs (hidden without JavaScript). |
 | `data-ask-form`, `data-question`, `data-send` | The form, text area and send button | Enter sends and Shift+Enter adds a line, on keyboards; the text area's `maxlength` is the limit. |
 | `data-counter` | A text element | Shows "n of max characters" near the limit. |
@@ -99,7 +100,7 @@ OnRecordChat.on("beforeSend", async (request) => {
   request.headers["X-Example-Token"] = await getToken();
 });
 
-// Runs after each answer is shown, with the answer's element and the parsed POST /chat response, for example to
-// show source links (#35).
+// Runs after each answer is shown, with the answer's element and the parsed POST /chat response (which includes
+// its sources), for example to track which answers visitors get.
 OnRecordChat.on("afterAnswer", (element, response) => { /* ... */ });
 ```

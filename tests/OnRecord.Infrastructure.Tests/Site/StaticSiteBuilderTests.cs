@@ -90,7 +90,7 @@ public sealed class StaticSiteBuilderTests : IDisposable
         Assert.StartsWith("<!DOCTYPE html>", page);
         Assert.Contains("<title>Jordan Sample: Senior Backend Developer (.NET, Azure)</title>", page);
         Assert.Contains("<h1>Jordan Sample</h1>", page);
-        Assert.Contains("data-api-base=\"\" data-chat-days=\"7\" data-name=\"Jordan Sample\"", page);
+        Assert.Contains("data-api-base=\"\" data-chat-days=\"7\" data-name=\"Jordan Sample\" data-resume-url=\"./resume/\"", page);
         Assert.Contains("maxlength=\"1000\"", page);
         Assert.Contains("<a href=\"./resume/\">Full resume</a>", page);
         Assert.Contains("<a href=\"https://www.linkedin.com/in/jordan-sample-example\" data-profile-link>LinkedIn</a>", page);
