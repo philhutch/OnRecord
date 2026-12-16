@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 270" width="720" height="270" role="img" aria-labelledby="t d">
+<title id="t">Clean Architecture layers in OnRecord</title><desc id="d">Nested layers: hosts wrap infrastructure, which wraps the application layer, which holds the domain. Dependencies point inward. The application layer defines ports such as IKnowledgeStore and IChatModel, and infrastructure implements them.</desc>
+<style>
+svg { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.d-box { fill: #f7f7f5; stroke: #e3e5e8; stroke-width: 1.5; }
+.d-layer { fill: #ffffff; }
+.d-strong { stroke: #8a939e; }
+.d-accent { fill: #e8f0fa; stroke: #1f5fae; }
+.d-group { fill: none; stroke: #c9cdd2; stroke-width: 1.5; stroke-dasharray: 6 5; }
+.d-text { fill: #1d2127; font-size: 13.5px; font-weight: 600; }
+.d-small { fill: #5b6470; font-size: 12.5px; }
+.d-label { fill: #5b6470; font-size: 12px; }
+.d-line { fill: none; stroke: #5b6470; stroke-width: 1.5; }
+.d-arrowhead { fill: #5b6470; }
+@media (prefers-color-scheme: dark) {
+  .d-box { fill: #1f2328; stroke: #343a42; }
+  .d-layer { fill: #15181c; }
+  .d-strong { stroke: #6b7480; }
+  .d-accent { fill: #243447; stroke: #8ab8f0; }
+  .d-group { stroke: #4a515a; }
+  .d-text { fill: #e8eaed; }
+  .d-small, .d-label { fill: #a9b1bb; }
+  .d-line { stroke: #a9b1bb; }
+  .d-arrowhead { fill: #a9b1bb; }
+}
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="d-arrowhead" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+<rect class="d-box" x="10" y="10" width="700" height="250" rx="14"/>
+<text class="d-text" x="30" y="38">Hosts</text><text class="d-small" x="30" y="58">Chat API · MCP server · site builder · AppHost. Only wire things together.</text>
+<rect class="d-box d-layer" x="30" y="72" width="660" height="174" rx="12"/>
+<text class="d-text" x="50" y="98">Infrastructure</text><text class="d-small" x="50" y="118">Files on disk · Claude · Gemini · SQLite · Azure Table Storage · ALTCHA. Swappable adapters.</text>
+<rect class="d-box" x="50" y="132" width="620" height="100" rx="10"/>
+<text class="d-text" x="70" y="158">Application</text><text class="d-small" x="70" y="178">Lookups, tools and the evidence gate. Defines ports:</text><text class="d-small" x="70" y="196">IKnowledgeStore · IChatModel · IUsageGuard · IConversationLog</text>
+<rect class="d-box d-accent" x="500" y="146" width="150" height="72" rx="10"/>
+<text class="d-text" x="575" y="178" text-anchor="middle">Domain</text><text class="d-small" x="575" y="198" text-anchor="middle">depends on nothing</text>
+</svg>

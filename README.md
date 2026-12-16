@@ -2,15 +2,35 @@
 
 An engine for a personal career site that answers questions about you: a chatbot for visitors and an MCP server for recruiters' AI tools. It only ever answers from what you have put **on the record**, a folder of reviewed facts, and says plainly when something isn't there.
 
-> Status: early and private.
+> **Status:** early, but working end to end. The format and APIs may still change before a first release.
+
+![The chat-first landing page, shown with the made-up example person](docs/design/web-front-end/chat-first-landing-desktop.png)
+
+*Design mockup of the landing page, using the made-up person in [`examples/jordan-sample`](examples/jordan-sample).*
+
+**What you get**
+
+- **A knowledge format.** YAML and Markdown files for your profile, roles, projects, skills, approved FAQ answers and the topics you'd rather not discuss. The engine validates references, dates and duplicates when it loads the folder.
+- **An MCP server** that lets a recruiter's AI tool look things up about you, such as matching a job's requirements to the projects that show them.
+- **A chat API** for website visitors. A language model words each answer, but it can only use the same lookups. Before a generated answer goes out, the engine checks that the model ran the required lookups (it checks which ran, not each sentence). Replies you approved word for word can go out as they are.
+- **A static site builder** for the landing page with the chat, a resume page and an overview card, all from the same folder.
+
+## Quick start
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). In development, the MCP server and chat API use the made-up example person by default; the site builder takes `--knowledge <folder> --out <folder>`.
+
+```
+git clone https://github.com/philhutch/OnRecord.git
+cd OnRecord
+dotnet test OnRecord.slnx                      # build and run the tests
+dotnet run --project src/OnRecord.McpServer    # MCP server on http://localhost:5080/mcp, no API key needed
+```
+
+The chat API needs a model API key; see [Chat API](#chat-api), or [Containers](#containers) to run both hosts with Docker. To use your own facts, see [Your own knowledge](#your-own-knowledge).
 
 ## How it fits together
 
-```
-knowledge folder ──► FileKnowledgeStore ──► RecordQueries ──► MCP server tools
- (yaml + markdown)     (Infrastructure)      (Application)  └► RecordToolbox ──► AnswerVisitorQuestion ──► chat API
-                                                                                 (IChatModel, IUsageGuard, IConversationLog)
-```
+![A knowledge folder is loaded and validated, and the MCP server, chat API and site builder all use the same deterministic lookups](docs/diagrams/how-it-fits-together.svg)
 
 | Project | Role |
 | --- | --- |
@@ -24,6 +44,10 @@ knowledge folder ──► FileKnowledgeStore ──► RecordQueries ──► 
 | `OnRecord.SitePreview` | Dev-only host. Builds the static site at startup and serves it, for a local preview with the chat pointed at a running chat API. Never deployed. |
 | `OnRecord.ServiceDefaults` | Shared host wiring: vendor-neutral OpenTelemetry (OTLP by default, opt-in Azure Monitor), `/health` and `/alive` probes, and resilient HTTP client defaults. |
 | `OnRecord.AppHost` | Optional dev-time .NET Aspire orchestrator. Launches `OnRecord.ChatApi`, `OnRecord.McpServer`, the `OnRecord.SitePreview` site preview and the Aspire dashboard together on F5 or `dotnet run`. |
+
+![Clean Architecture layers: hosts, infrastructure, application and domain, with dependencies pointing inward](docs/diagrams/layers.svg)
+
+*Dependencies point inward. The application layer defines the ports, and infrastructure implements them, so the model, storage or cloud can change without touching the core.*
 
 `RecordQueries` provides `GetProfile`, `ListExperience`, `ListEducation`, `ListSkills`, `GetProject`, `FindEvidence(skill)`, `MatchRequirements(requirements)` and `CheckQuestion(question)`. `MatchRequirements` pairs each job requirement with the best projects that show it (three by default), lists each project once for all the requirements, and reports "not on record" instead of guessing. `CheckQuestion` runs before the bot answers: it returns the approved FAQ answers and declined topics whose keywords appear in the question as whole words and phrases, approved answers first. They are candidates: the bot confirms one fits what was asked before giving its reply word for word. `GetProject` matches title words in any order, so "order migration" finds "Live migration of the order platform to Azure SQL". `ListSkills` lists every skill by category with its aliases, how many projects show it and its note, so a caller can use the record's own wording before asking `FindEvidence` about a skill.
 
@@ -46,6 +70,8 @@ Knowledge__Path=/path/to/knowledge dotnet run --project src/OnRecord.McpServer -
 ## Chat API
 
 The chat API answers a website visitor's questions. A language model words each answer, but it can only call the same lookups the MCP server offers, and its instructions (built from the folder's policy) tell it to answer only from them, to call `check_question` first, and to say plainly when something isn't on record. The engine also enforces the first two. It runs the same check on the visitor's own words, and an answer only reaches the visitor if the model's `check_question` calls returned every candidate those words trigger (so a paraphrase can't drop a keyword) and either another lookup succeeded or the answer is one of the candidates' replies word for word. An approved FAQ answer or declined-topic reply given word for word always passes, since the owner wrote it. Anything else gets the policy's "not on record" reply. (When a lookup ran, the engine checks that it ran, not that every sentence matches it.) Tool names and descriptions are shared with the MCP server (`RecordToolText`), so a model sees the same wording through either host.
+
+![How a question is answered: human check, chat API, model, lookup tools over the knowledge folder, then the evidence gate decides between the answer and the not-on-record reply](docs/diagrams/how-a-question-is-answered.svg)
 
 For each question, `AnswerVisitorQuestion`:
 
@@ -149,7 +175,7 @@ See [docs/knowledge-format.md](docs/knowledge-format.md) and the made-up example
 
 ## Web front end
 
-The visitor-facing site (chat-first landing, overview card, resume page, contact form) is designed in [docs/web-front-end.md](docs/web-front-end.md), with mockups and the reasons behind each choice. The reference chat front end that the build step writes, its settings and its hooks are in [docs/chat-front-end.md](docs/chat-front-end.md). Work is tracked in #31.
+The visitor-facing site (chat-first landing, overview card, resume page, contact form) is designed in [docs/web-front-end.md](docs/web-front-end.md), with mockups and the reasons behind each choice. The reference chat front end that the build step writes, its settings and its hooks are in [docs/chat-front-end.md](docs/chat-front-end.md). Work is tracked in [#31](https://github.com/philhutch/OnRecord/issues/31).
 
 ## Development
 
@@ -160,6 +186,10 @@ git config core.hooksPath .githooks      # once per clone: privacy check before 
 
 The privacy check blocks commits that contain keys or any term from `.privacy/denylist.txt` (git-ignored) or the `PRIVACY_DENYLIST` CI secret.
 
+## Contributing and security
+
+Issues and pull requests are welcome. Please read [AGENTS.md](AGENTS.md) first: it holds the repository's rules for people and AI assistants alike, above all that examples stay made up and no real person's data goes in. Report security problems privately, as described in [SECURITY.md](SECURITY.md), not in a public issue.
+
 ## License
 
-MIT
+[MIT](LICENSE)
