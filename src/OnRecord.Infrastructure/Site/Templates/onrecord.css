@@ -174,13 +174,14 @@ body.onrecord-chat-page {
 .resume-when > *::before,
 .resume-contact > *::before {
   content: "·";
+  content: "·" / "";
   position: absolute;
   left: calc(-0.5 * var(--onrecord-separator-space));
   transform: translateX(-50%);
   color: var(--onrecord-muted);
 }
 
-.resume-employer::before { content: "· "; color: var(--onrecord-muted); font-weight: 400; }
+.resume-employer::before { content: "· "; content: "· " / ""; color: var(--onrecord-muted); font-weight: 400; }
 .resume-employer { font-weight: 400; }
 
 .resume-projects {
@@ -260,7 +261,7 @@ body.onrecord-chat-page {
 .onrecord-skill-list li,
 .onrecord-role-list li { display: inline; }
 .onrecord-skill-list li + li::before { content: ", "; }
-.onrecord-role-list li + li::before { content: " · "; }
+.onrecord-role-list li + li::before { content: " · "; content: " · " / ""; }
 
 
 /* The landing page and chat, as index.html marks them up. The script only toggles hidden and data- attributes. */
@@ -487,7 +488,7 @@ body.onrecord-chat-page {
 
 /* Sources: small, quiet links to the resume sections behind an answer. */
 .onrecord-sources { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-size: var(--onrecord-source-size, 0.8125rem); }
-.onrecord-sources::before { content: "Sources:"; align-self: center; color: var(--onrecord-muted); }
+.onrecord-sources::before { content: "Sources:"; content: "Sources:" / ""; align-self: center; color: var(--onrecord-muted); }
 .onrecord-source {
   display: inline-block;
   padding: 2px 10px;
@@ -500,6 +501,33 @@ body.onrecord-chat-page {
 .onrecord-source:hover, .onrecord-source:focus-visible { border-color: var(--onrecord-accent); color: var(--onrecord-accent); }
 
 .onrecord-notice { margin: 14px 0 0; font-size: 0.8125rem; color: var(--onrecord-muted); text-align: center; }
+
+.resume h1,
+.resume h2,
+.resume h3,
+.onrecord-overview h2,
+.onrecord-intro h1,
+.onrecord-message [data-answer-heading] {
+  text-wrap: balance;
+}
+
+.resume p,
+.onrecord-overview [data-field="summary"],
+.onrecord-message p,
+.onrecord-message li {
+  text-wrap: pretty;
+}
+
+@media (pointer: coarse) {
+  .onrecord-sources { gap: 10px; }
+  .onrecord-source { box-sizing: border-box; min-height: 44px; display: inline-flex; align-items: center; padding: 8px 14px; }
+}
+
+@media (forced-colors: active) {
+  .onrecord-send {
+    border: 1px solid ButtonBorder;
+  }
+}
 
 @media (max-width: 600px) {
   /* Phone header: name and buttons on the first row, site links on the second. */

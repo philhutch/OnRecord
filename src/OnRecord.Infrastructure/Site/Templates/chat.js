@@ -74,9 +74,12 @@
     }
 
     var media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+    var systemDark = function () {
+      return !!(media && media.matches);
+    };
     var isDark = function () {
       var chosen = html.getAttribute("data-theme");
-      return chosen ? chosen === "dark" : !!(media && media.matches);
+      return chosen ? chosen === "dark" : systemDark();
     };
     var sync = function () {
       toggles.forEach(function (toggle) {
@@ -88,14 +91,31 @@
       toggle.hidden = false;
       toggle.addEventListener("click", function () {
         var next = isDark() ? "light" : "dark";
-        html.setAttribute("data-theme", next);
-        write(localStore(), THEME_KEY, next);
+        if ((next === "dark") === systemDark()) {
+          html.removeAttribute("data-theme");
+          remove(localStore(), THEME_KEY);
+        } else {
+          html.setAttribute("data-theme", next);
+          write(localStore(), THEME_KEY, next);
+        }
         sync();
       });
     });
     if (media && media.addEventListener) {
       media.addEventListener("change", sync);
     }
+    window.addEventListener("storage", function (event) {
+      if (event.storageArea !== localStore() || (event.key !== null && event.key !== THEME_KEY)) {
+        return;
+      }
+      var next = event.newValue;
+      if (next === "light" || next === "dark") {
+        html.setAttribute("data-theme", next);
+      } else {
+        html.removeAttribute("data-theme");
+      }
+      sync();
+    });
     sync();
   }
 
@@ -154,7 +174,7 @@
 
     question.addEventListener("keydown", function (event) {
       // Enter sends and Shift+Enter adds a line, on keyboards. On touch screens Enter adds a line; the button sends.
-      if (event.key === "Enter" && !event.shiftKey && !event.isComposing && !coarsePointer) {
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229 && !coarsePointer) {
         event.preventDefault();
         ask(question.value);
       }
@@ -260,6 +280,9 @@
             setStatus("Checking this is a person's browser…");
           }
           var token = await check.token(attempt > 0);
+          if (mine !== generation) {
+            return;
+          }
           sent = token || null;
           if (token) {
             request.headers[SESSION_HEADER] = token;
@@ -269,12 +292,12 @@
           }
           for (var i = 0; i < hooks.beforeSend.length; i++) {
             await hooks.beforeSend[i](request);
+            if (mine !== generation) {
+              return;
+            }
           }
         } catch (error) {
           hookError = error || new Error("");
-          break;
-        }
-        if (mine !== generation) {
           break;
         }
         try {
