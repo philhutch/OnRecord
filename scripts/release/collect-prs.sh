@@ -7,6 +7,8 @@ repo="$1" previous="$2" sha="$3"
 commits="$(mktemp)"
 trap 'rm -f "$commits"' EXIT
 
+# The compare API returns at most 250 commits in one response, but pages past that with per_page and page, so a long
+# gap between releases is still listed in full.
 page=1
 while :; do
   if [ -n "$previous" ]; then

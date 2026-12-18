@@ -112,9 +112,11 @@ For the repository owner.
 **Prepare, then publish.**
 
 1. Run **Prepare release** from `main` (Actions → Prepare release → Run workflow). Leave the version empty to use the one the labels give, or type one.
-2. It refreshes the draft notes up to that commit, adds `docs/release-notes/vX.Y.Z.md` at the top if that file exists, and pins the draft to the commit.
-3. It builds both tools, tests them on the example person, pushes both images, writes the manifest and uploads everything. Then it downloads it all again and checks it against the manifest, the commit and the image digests. If anything fails, the draft is left unprepared.
-4. Read the draft on the Releases page and click **Publish release**. Publishing is always a person's step.
+2. It builds both tools and tests them on the example person.
+3. Before it pushes or changes anything, it checks that the version is newer than the last release and not already tagged at another commit, that a `breaking` pull request comes with a breaking version bump, and that each one has its Migration section. If a check fails, nothing is pushed and an existing prepared draft stays as it was.
+4. It pushes both images, writes the manifest, refreshes the draft notes up to that commit (with `docs/release-notes/vX.Y.Z.md` at the top if that file exists), pins the draft to the commit and uploads the files.
+5. It downloads everything again and checks it against the manifest, the commit and the image digests. If anything fails, the draft is left unprepared.
+6. Read the draft on the Releases page and click **Publish release**. Publishing is always a person's step.
 
 While a prepared draft is waiting, later merges don't change it, so the notes, tag and files keep describing the build that was checked. Run **Prepare release** again to take them in.
 

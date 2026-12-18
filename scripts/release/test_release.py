@@ -46,6 +46,32 @@ class MigrationNoteTests(unittest.TestCase):
         body = "### Migration (breaking changes only)\r\nDo this.\r\n### Next\r\nNot this."
         self.assertEqual(release.migration_note(body), "Do this.")
 
+    def test_comments_in_code_blocks_are_not_headings(self):
+        body = (
+            "## Migration\n"
+            "Rename the field:\n"
+            "```yaml\n"
+            "# skills.yaml\n"
+            "aliases: [csharp]\n"
+            "```\n"
+            "~~~~bash\n"
+            "# rebuild\n"
+            "~~~\n"
+            "# still inside: a shorter fence doesn't close it\n"
+            "~~~~\n"
+            "Then rebuild.\n"
+            "## Verification\n"
+            "No.")
+        note = release.migration_note(body)
+        self.assertTrue(note.startswith("Rename the field:"))
+        self.assertIn("# skills.yaml", note)
+        self.assertIn("# still inside", note)
+        self.assertTrue(note.endswith("Then rebuild."))
+
+    def test_code_block_before_the_section_is_skipped(self):
+        body = "## Summary\n```\n## Migration\nnot this\n```\n## Migration\nThis."
+        self.assertEqual(release.migration_note(body), "This.")
+
     def test_deeper_headings_stay_inside_the_section(self):
         body = "## Migration\nIntro.\n### Settings\nRename it.\n## Verification\nNo."
         self.assertEqual(release.migration_note(body), "Intro.\n### Settings\nRename it.")
@@ -72,11 +98,12 @@ class ManifestTests(unittest.TestCase):
         return release.build_manifest(version, SHA, "owner/repo", previous, list(prs), [], list(images))
 
     def test_breaking_release_carries_its_migration_notes(self):
-        manifest = self.build(prs=[pr(7, ["breaking"], MIGRATION_BODY), pr(8, ["bug"])])
+        manifest = self.build(prs=[pr(9, ["breaking"], MIGRATION_BODY), pr(7, ["breaking"], MIGRATION_BODY), pr(8, ["bug"])])
         self.assertTrue(manifest["breaking"])
-        self.assertEqual(manifest["migrations"], [
-            {"pullRequest": 7, "title": "PR 7", "notes": "Rename `Chat:Old` to `Chat:New` in your settings."}])
-        self.assertEqual(manifest["pullRequests"], [7, 8])
+        self.assertEqual([m["pullRequest"] for m in manifest["migrations"]], [7, 9])
+        self.assertEqual(manifest["migrations"][0],
+                         {"pullRequest": 7, "title": "PR 7", "notes": "Rename `Chat:Old` to `Chat:New` in your settings."})
+        self.assertEqual(manifest["pullRequests"], [7, 8, 9])
         self.assertEqual(manifest["tag"], "v0.2.0")
 
     def test_compatible_release_is_not_breaking(self):

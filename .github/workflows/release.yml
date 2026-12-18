@@ -4,10 +4,11 @@ name: Prepare release
 # compiles OnRecord itself. See docs/releases.md.
 #
 # Run it by hand from main (Actions > Prepare release > Run workflow). It:
-#   1. refreshes the draft notes up to this commit and pins the draft to it;
-#   2. builds the self-contained onrecord-site and onrecord-eval tools (Linux x64) and tests them on the example person;
+#   1. builds the self-contained onrecord-site and onrecord-eval tools (Linux x64) and tests them on the example person;
+#   2. checks the version, the tag and the pull requests' labels and Migration sections, before changing anything;
 #   3. pushes the chat API and MCP server images to GitHub Container Registry, tagged with the version;
-#   4. writes release-manifest.json (commit, checksums, image digests, migration notes) and uploads it all;
+#   4. writes release-manifest.json (commit, checksums, image digests, migration notes), refreshes the draft notes up
+#      to this commit, pins the draft to it and uploads the files;
 #   5. downloads everything again and checks it against the manifest.
 # Then the repository owner reads the notes and clicks Publish. If any step fails, the draft stays unprepared.
 #
@@ -100,7 +101,7 @@ jobs:
 
       - uses: actions/checkout@v4
 
-      - name: Find the previous release and unfreeze the draft
+      - name: Find the previous release
         id: previous
         run: |
           set -euo pipefail
@@ -108,9 +109,6 @@ jobs:
           tag="$(gh api "repos/$REPO/releases/latest" --jq .tag_name 2>/dev/null)" || tag=""
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
-          # A rerun replaces the files of an earlier attempt.
-          gh api "repos/$REPO/releases?per_page=100" --jq '.[] | select(.draft) | .assets[].id' |
-            while read -r asset; do gh api -X DELETE "repos/$REPO/releases/assets/$asset"; done
 
       - name: Choose the version
         id: choose
@@ -130,32 +128,17 @@ jobs:
           commitish: ${{ github.sha }}
           dry-run: true
 
-      - name: Read the hand-written summary, if any
-        id: summary
+      # Everything that can reject the release runs before anything is pushed or any draft is changed, so a failed
+      # run leaves no image tags behind and a prepared draft stays as it was.
+      - name: Check the version, the tag and the pull requests
         env:
+          TAG: ${{ steps.dry.outputs.tag_name }}
           VERSION: ${{ steps.dry.outputs.resolved_version }}
-        run: |
-          file="docs/release-notes/v$VERSION.md"
-          {
-            echo "header<<ONRECORD_EOF"
-            if [ -f "$file" ]; then cat "$file"; echo; fi
-            echo "ONRECORD_EOF"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Refresh the draft up to this commit
-        id: draft
-        uses: release-drafter/release-drafter@219950ee989b0cc9e6515de35a006bb6686309b7 # v8.0.0
-        with:
-          version: ${{ steps.dry.outputs.resolved_version }}
-          commitish: ${{ github.sha }}
-          header: ${{ steps.summary.outputs.header }}
-
-      - name: Check the tag
-        env:
-          TAG: ${{ steps.draft.outputs.tag_name }}
+          PREVIOUS_TAG: ${{ steps.previous.outputs.tag }}
+          PREVIOUS: ${{ steps.previous.outputs.version }}
         run: |
           set -euo pipefail
-          [ "$TAG" = "v${{ steps.draft.outputs.resolved_version }}" ] || { echo "::error::Unexpected tag $TAG"; exit 1; }
+          [ "$TAG" = "v$VERSION" ] || { echo "::error::Unexpected tag $TAG for version $VERSION"; exit 1; }
           # Only published releases answer here: a published version is never prepared again.
           if gh api "repos/$REPO/releases/tags/$TAG" > /dev/null 2>&1; then
             echo "::error::$TAG is already published. Use a newer version."
@@ -165,6 +148,12 @@ jobs:
             commit="$(gh api "repos/$REPO/git/tags/$target" --jq .object.sha 2>/dev/null || echo "$target")"
             [ "$commit" = "$SHA" ] || { echo "::error::Tag $TAG already exists at $commit, not $SHA."; exit 1; }
           fi
+          # The version order, breaking label vs. version bump, and Migration sections, checked without any files.
+          scripts/release/collect-prs.sh "$REPO" "$PREVIOUS_TAG" "$SHA" > "$RUNNER_TEMP/prs.json"
+          mkdir -p "$RUNNER_TEMP/no-assets"
+          python3 scripts/release/release.py manifest --version "$VERSION" --commit "$SHA" --repository "$REPO" \
+            --previous "$PREVIOUS" --prs "$RUNNER_TEMP/prs.json" --assets "$RUNNER_TEMP/no-assets" \
+            --out "$RUNNER_TEMP/preflight.json" > /dev/null
 
       - uses: actions/download-artifact@v4
         with:
@@ -174,7 +163,7 @@ jobs:
       - name: Push the container images
         id: images
         env:
-          VERSION: ${{ steps.draft.outputs.resolved_version }}
+          VERSION: ${{ steps.dry.outputs.resolved_version }}
           REPO_OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
@@ -197,17 +186,47 @@ jobs:
 
       - name: Write the manifest
         env:
-          VERSION: ${{ steps.draft.outputs.resolved_version }}
-          PREVIOUS_TAG: ${{ steps.previous.outputs.tag }}
+          VERSION: ${{ steps.dry.outputs.resolved_version }}
           PREVIOUS: ${{ steps.previous.outputs.version }}
           IMAGES: ${{ steps.images.outputs.args }}
         run: |
           set -euo pipefail
-          scripts/release/collect-prs.sh "$REPO" "$PREVIOUS_TAG" "$SHA" > "$RUNNER_TEMP/prs.json"
           # shellcheck disable=SC2086 # IMAGES is a list of --image arguments without spaces inside them.
           python3 scripts/release/release.py manifest --version "$VERSION" --commit "$SHA" --repository "$REPO" \
             --previous "$PREVIOUS" --prs "$RUNNER_TEMP/prs.json" --assets "$RUNNER_TEMP/assets" $IMAGES \
             --out "$RUNNER_TEMP/assets/release-manifest.json"
+
+      - name: Read the hand-written summary, if any
+        id: summary
+        env:
+          VERSION: ${{ steps.dry.outputs.resolved_version }}
+        run: |
+          file="docs/release-notes/v$VERSION.md"
+          {
+            echo "header<<ONRECORD_EOF"
+            if [ -f "$file" ]; then cat "$file"; echo; fi
+            echo "ONRECORD_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Clear the files of an earlier attempt
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/releases?per_page=100" --jq '.[] | select(.draft) | .assets[].id' |
+            while read -r asset; do gh api -X DELETE "repos/$REPO/releases/assets/$asset"; done
+
+      - name: Refresh the draft up to this commit
+        id: draft
+        uses: release-drafter/release-drafter@219950ee989b0cc9e6515de35a006bb6686309b7 # v8.0.0
+        with:
+          version: ${{ steps.dry.outputs.resolved_version }}
+          commitish: ${{ github.sha }}
+          header: ${{ steps.summary.outputs.header }}
+
+      - name: Check the draft matches
+        env:
+          EXPECTED: ${{ steps.dry.outputs.tag_name }}
+          TAG: ${{ steps.draft.outputs.tag_name }}
+        run: '[ "$TAG" = "$EXPECTED" ] || { echo "::error::The draft is tagged $TAG, expected $EXPECTED"; exit 1; }'
 
       - name: Attach the files and pin the draft to this commit
         env:

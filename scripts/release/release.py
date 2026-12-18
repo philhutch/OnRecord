@@ -25,6 +25,7 @@ BREAKING_LABEL = "breaking"
 MANIFEST_NAME = "release-manifest.json"
 PLACEHOLDER = re.compile(r"<!--.*?-->", re.DOTALL)
 HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*#*\s*$")
+FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 IMAGE = re.compile(r"^(?P<name>[a-z0-9-]+)=(?P<ref>[^@\s]+)@(?P<digest>sha256:[0-9a-f]{64})$")
 
@@ -32,8 +33,23 @@ IMAGE = re.compile(r"^(?P<name>[a-z0-9-]+)=(?P<ref>[^@\s]+)@(?P<digest>sha256:[0
 def migration_note(body):
     """The text under a "Migration" heading, without HTML comments, or "" when there is none."""
     lines = (body or "").replace("\r\n", "\n").split("\n")
-    collecting, level, found = False, 0, []
+    collecting, level, found, fence = False, 0, [], None
     for line in lines:
+        opener = FENCE.match(line)
+        if fence is not None:
+            # Inside a code block a "#" line is a comment, not a heading. The block ends at a fence of the same
+            # character at least as long as the one that opened it.
+            if opener and opener.group(1)[0] == fence[0] and len(opener.group(1)) >= len(fence) \
+                    and not line.strip()[len(opener.group(1)):].strip():
+                fence = None
+            if collecting:
+                found.append(line)
+            continue
+        if opener:
+            fence = opener.group(1)
+            if collecting:
+                found.append(line)
+            continue
         heading = HEADING.match(line)
         if heading:
             depth = len(line) - len(line.lstrip("#"))
@@ -93,7 +109,7 @@ def build_manifest(version, commit, repository, previous, prs, assets, images):
             f"pull requests labelled '{BREAKING_LABEL}' ({', '.join('#' + str(pr['number']) for pr in labelled)}) "
             f"need a breaking version bump, but {previous} -> {version} isn't one")
     migrations = []
-    for pr in labelled:
+    for pr in sorted(labelled, key=lambda pr: pr["number"]):
         note = migration_note(pr.get("body"))
         if not note:
             raise ValueError(f"#{pr['number']} is labelled '{BREAKING_LABEL}' but has no Migration section")
