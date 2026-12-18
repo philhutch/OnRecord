@@ -300,6 +300,7 @@
           hookError = error || new Error("");
           break;
         }
+        // Covers a hook throwing after New chat.
         if (mine !== generation) {
           break;
         }

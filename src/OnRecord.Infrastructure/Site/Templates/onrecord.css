@@ -520,12 +520,11 @@ body.onrecord-chat-page {
 
 @media (pointer: coarse) {
   .onrecord-sources { gap: 10px; }
-  .onrecord-source { padding: 8px 14px; }
+  .onrecord-source { min-height: 44px; display: inline-flex; align-items: center; padding: 8px 14px; }
 }
 
 @media (forced-colors: active) {
-  .onrecord-send,
-  .onrecord-chip[data-action="overview"] {
+  .onrecord-send {
     border: 1px solid ButtonBorder;
   }
 }
