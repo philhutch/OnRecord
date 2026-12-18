@@ -1,15 +1,16 @@
 # Keeps NuGet packages, the browser tests' npm packages and GitHub Actions current. Security updates are on in the repository settings.
 # The container images use floating .NET 10 tags (for example aspnet:10.0), which pick up patches on rebuild.
+# Each ecosystem's weekly updates, major versions included, arrive as one grouped pull request, so a week's
+# updates need one review, one CI run and one merge instead of a rebase after every merge.
 version: 2
 updates:
   - package-ecosystem: nuget
     directory: "/"
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
     groups:
-      minor-and-patch:
-        update-types: [minor, patch]
+      nuget:
+        patterns: ["*"]
 
   - package-ecosystem: github-actions
     directory: "/"
@@ -23,3 +24,6 @@ updates:
     directory: "/tests/web"
     schedule:
       interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]
