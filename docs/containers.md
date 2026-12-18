@@ -7,7 +7,7 @@ The chat API and the MCP server each have a Dockerfile, so anyone can run OnReco
 | Chat API | `src/OnRecord.ChatApi/Dockerfile` | 8080 | A knowledge folder at `/knowledge`, a model id and key, and a volume at `/data` for the default SQLite store |
 | MCP server | `src/OnRecord.McpServer/Dockerfile` | 8080 | A knowledge folder at `/knowledge` |
 
-Build them from the repository root:
+Each [release](releases.md) publishes both images to GitHub Container Registry, built once and tagged with the version (`ghcr.io/philhutch/onrecord-chat-api:vX.Y.Z` and `ghcr.io/philhutch/onrecord-mcp-server:vX.Y.Z`); the release manifest gives their digests. To build them yourself, from the repository root:
 
 ```
 docker build -f src/OnRecord.ChatApi/Dockerfile -t onrecord-chat-api .
@@ -41,6 +41,8 @@ The images hold no knowledge folder and nothing about any person. Give them one 
   FROM onrecord-chat-api
   COPY knowledge /knowledge
   ```
+
+  With a release, start from the published image by digest instead, as in [releases.md](releases.md#using-a-release-from-a-site).
 
 The server checks the folder at startup and stops if it doesn't load, so a broken folder never serves answers. `Knowledge__Path` points somewhere else if you need it to.
 

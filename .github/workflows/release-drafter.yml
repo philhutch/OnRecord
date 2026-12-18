@@ -1,0 +1,47 @@
+name: Release drafter
+
+# Keeps a draft of the next release up to date as pull requests merge into main. See docs/releases.md.
+# Once "Prepare release" has built and attached the files, the draft is frozen: this workflow leaves it alone so the
+# notes keep describing the verified build. Run "Prepare release" again to take in later merges.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  update-draft:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/release
+
+      - name: Skip a prepared draft, and start at 0.1.0
+        id: state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # Stops on several drafts or any failed lookup, rather than rewrite a prepared draft.
+          state="$(scripts/release/draft-state.sh "$REPO")"
+          echo "$state" >> "$GITHUB_OUTPUT"
+
+      - name: Update the draft
+        if: steps.state.outputs.prepared == 'false'
+        uses: release-drafter/release-drafter@219950ee989b0cc9e6515de35a006bb6686309b7 # v8.0.0
+        with:
+          version: ${{ steps.state.outputs.version }}
+      - name: Say why nothing changed
+        if: steps.state.outputs.prepared == 'true'
+        run: echo "A prepared draft is waiting to be published, so it was left as it is. Run Prepare release again to take in this merge." >> "$GITHUB_STEP_SUMMARY"

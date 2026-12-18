@@ -1,0 +1,39 @@
+# Release notes for OnRecord, drafted as pull requests merge into main. See docs/releases.md.
+# Labels decide the section and the version: while on 0.x a `breaking` PR bumps the minor version and everything else
+# bumps the patch. At 1.0, change the breaking category to `semver-increment: major`.
+name-template: 'v$RESOLVED_VERSION'
+tag-template: 'v$RESOLVED_VERSION'
+change-template: '- $CHANGE_TITLE ($CHANGE_REFERENCE)'
+change-title-escapes: '\<*_&'
+categories:
+  - title: 'Breaking changes'
+    semver-increment: minor
+    exclusive: true
+    when:
+      label: breaking
+  - title: 'Features'
+    exclusive: true
+    when:
+      label: enhancement
+  - title: 'Fixes'
+    exclusive: true
+    when:
+      label: bug
+  - title: 'Documentation'
+    exclusive: true
+    when:
+      label: documentation
+  - title: 'Dependencies'
+    collapse-after: 3
+    exclusive: true
+    when:
+      label: dependencies
+  - title: 'Other changes'
+  - type: version-resolver
+    semver-increment: patch
+template: |
+  $CHANGES
+footer: |
+
+  ---
+  Every release attaches `release-manifest.json` (commit, checksums, image digests and any migration notes), the self-contained `onrecord-site` and `onrecord-eval` tools for Linux x64, and the chat API and MCP server images on GitHub Container Registry. How to pin and upgrade: [docs/releases.md](https://github.com/$OWNER/$REPOSITORY/blob/main/docs/releases.md).

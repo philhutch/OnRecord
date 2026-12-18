@@ -1,0 +1,324 @@
+name: Prepare release
+
+# Builds a release once, from one commit, and attaches everything a site needs to the draft release, so a site never
+# compiles OnRecord itself. See docs/releases.md.
+#
+# Run it by hand from main (Actions > Prepare release > Run workflow). It:
+#   1. builds the self-contained onrecord-site and onrecord-eval tools (Linux x64) and tests them on the example person;
+#   2. checks the version, the tag and the pull requests' labels and Migration sections, before changing anything;
+#   3. pushes the chat API and MCP server images to GitHub Container Registry, tagged with the version;
+#   4. writes release-manifest.json (commit, checksums, image digests, migration notes), refreshes the draft notes up
+#      to this commit, pins the draft to it and uploads the tools;
+#   5. downloads the tools again and pulls the images anonymously, checks them against the manifest, and only then
+#      attaches the manifest, which marks the draft as prepared.
+# Then the repository owner reads the notes and clicks Publish. If any step fails, the draft stays unprepared.
+#
+# On pull requests that touch the release tooling, only step 1 runs, as a dry run.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, such as 0.2.0. Leave empty to use the version the labels give.
+        required: false
+        default: ""
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/release-drafter.yml
+      - scripts/release/**
+      - Directory.Build.props
+      - Directory.Packages.props
+      - src/OnRecord.SiteBuilder/OnRecord.SiteBuilder.csproj
+      - src/OnRecord.Evals/OnRecord.Evals.csproj
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'release-main' || format('release-{0}', github.ref) }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  tools:
+    name: Build and test the tools
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Test the release scripts
+        run: |
+          python3 -m unittest discover -s scripts/release
+          scripts/release/test-scripts.sh
+      - name: Publish self-contained single-file tools
+        # No trimming: YamlDotNet and System.Text.Json use reflection.
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/assets"
+          publish() { # <project> <tool name>
+            dotnet publish "src/$1" --configuration Release --runtime linux-x64 --self-contained \
+              -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+              -p:EnableCompressionInSingleFile=true -p:DebugType=none --output "$RUNNER_TEMP/publish/$2" -nologo
+            mv "$RUNNER_TEMP/publish/$2/$1" "$RUNNER_TEMP/publish/$2/$2"
+            cp LICENSE "$RUNNER_TEMP/publish/$2/"
+            tar -czf "$RUNNER_TEMP/assets/$2-linux-x64.tar.gz" -C "$RUNNER_TEMP/publish/$2" --owner=0 --group=0 "$2" LICENSE
+          }
+          publish OnRecord.SiteBuilder onrecord-site
+          publish OnRecord.Evals onrecord-eval
+          ls -l "$RUNNER_TEMP/assets"
+      - name: Test the tools on the example person
+        run: |
+          set -euo pipefail
+          scripts/release/smoke-test.sh "$RUNNER_TEMP/assets" examples/jordan-sample examples/evals/jordan-sample.yaml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-tools
+          path: ${{ runner.temp }}/assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Prepare the draft release
+    needs: tools
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.sha }}
+      # The files this workflow attaches and may replace, as a jq array. Anything else on the draft is left alone.
+      OWNED_ASSETS: '["onrecord-site-linux-x64.tar.gz", "onrecord-eval-linux-x64.tar.gz", "release-manifest.json"]'
+    steps:
+      - name: Only from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Prepare release runs from main only."
+          exit 1
+
+      - uses: actions/checkout@v4
+
+      - name: Find the previous release
+        id: previous
+        run: |
+          set -euo pipefail
+          # Empty when nothing is published yet. A failed lookup stops the run, so it can't pass for a first release.
+          tag="$(scripts/release/previous-release.sh "$REPO")"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Choose the version
+        id: choose
+        env:
+          REQUESTED: ${{ inputs.version }}
+          PREVIOUS: ${{ steps.previous.outputs.tag }}
+        run: |
+          version="${REQUESTED#v}"
+          if [ -z "$version" ] && [ -z "$PREVIOUS" ]; then version=0.1.0; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Work out the version from the labels
+        id: dry
+        uses: release-drafter/release-drafter@219950ee989b0cc9e6515de35a006bb6686309b7 # v8.0.0
+        with:
+          version: ${{ steps.choose.outputs.version }}
+          commitish: ${{ github.sha }}
+          dry-run: true
+
+      # Everything that can reject the release runs before anything is pushed or any draft is changed, so a failed
+      # run leaves no image tags behind and a prepared draft stays as it was.
+      - name: Check the version, the tag, the draft and the pull requests
+        id: preflight
+        env:
+          TAG: ${{ steps.dry.outputs.tag_name }}
+          VERSION: ${{ steps.dry.outputs.resolved_version }}
+          PREVIOUS_TAG: ${{ steps.previous.outputs.tag }}
+          PREVIOUS: ${{ steps.previous.outputs.version }}
+        run: |
+          set -euo pipefail
+          [ "$TAG" = "v$VERSION" ] || { echo "::error::Unexpected tag $TAG for version $VERSION"; exit 1; }
+          scripts/release/check-tag.sh "$REPO" "$TAG" "$SHA"
+          # The one draft this run may change. Release Drafter updates it, or creates it when there is none.
+          # A separate assignment, so a failure (several drafts, a failed lookup) stops the step.
+          draft="$(scripts/release/find-draft.sh "$REPO")"
+          echo "draft=$draft" >> "$GITHUB_OUTPUT"
+          # The version order, breaking label vs. version bump, and Migration sections, checked without any files.
+          scripts/release/collect-prs.sh "$REPO" "$PREVIOUS_TAG" "$SHA" > "$RUNNER_TEMP/prs.json"
+          mkdir -p "$RUNNER_TEMP/no-assets"
+          python3 scripts/release/release.py manifest --version "$VERSION" --commit "$SHA" --repository "$REPO" \
+            --previous "$PREVIOUS" --prs "$RUNNER_TEMP/prs.json" --assets "$RUNNER_TEMP/no-assets" \
+            --out "$RUNNER_TEMP/preflight.json" > /dev/null
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-tools
+          path: ${{ runner.temp }}/assets
+
+      - name: Push the container images
+        id: images
+        env:
+          VERSION: ${{ steps.dry.outputs.resolved_version }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          owner="${REPO_OWNER,,}"
+          images=()
+          for app in chat-api:OnRecord.ChatApi mcp-server:OnRecord.McpServer; do
+            name="${app%%:*}" project="${app#*:}"
+            ref="ghcr.io/$owner/onrecord-$name:v$VERSION"
+            docker build -f "src/$project/Dockerfile" -t "$ref" \
+              --label org.opencontainers.image.source="https://github.com/$REPO" \
+              --label org.opencontainers.image.revision="$SHA" \
+              --label org.opencontainers.image.version="$VERSION" \
+              --label org.opencontainers.image.licenses=MIT .
+            docker push "$ref"
+            digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$ref")"
+            images+=("--image" "$name=$ref@${digest#*@}")
+          done
+          docker logout ghcr.io
+          echo "args=${images[*]}" >> "$GITHUB_OUTPUT"
+
+      - name: Write the manifest
+        env:
+          VERSION: ${{ steps.dry.outputs.resolved_version }}
+          PREVIOUS: ${{ steps.previous.outputs.version }}
+          IMAGES: ${{ steps.images.outputs.args }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/manifest"
+          # shellcheck disable=SC2086 # IMAGES is a list of --image arguments without spaces inside them.
+          python3 scripts/release/release.py manifest --version "$VERSION" --commit "$SHA" --repository "$REPO" \
+            --previous "$PREVIOUS" --prs "$RUNNER_TEMP/prs.json" --assets "$RUNNER_TEMP/assets" $IMAGES \
+            --out "$RUNNER_TEMP/manifest/release-manifest.json"
+
+      - name: Read the hand-written summary, if any
+        id: summary
+        env:
+          VERSION: ${{ steps.dry.outputs.resolved_version }}
+        run: |
+          file="docs/release-notes/v$VERSION.md"
+          {
+            echo "header<<ONRECORD_EOF"
+            if [ -f "$file" ]; then cat "$file"; echo; fi
+            echo "ONRECORD_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      # Only this workflow's own files on the one draft are replaced. Anything else attached to it stays.
+      - name: Clear the files of an earlier attempt
+        if: steps.preflight.outputs.draft != ''
+        env:
+          DRAFT: ${{ steps.preflight.outputs.draft }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2016 # $owned is a jq variable.
+          gh api "repos/$REPO/releases/$DRAFT" --jq "$OWNED_ASSETS"' as $owned | .assets[] | select(.name | IN($owned[])) | .id' |
+            while read -r asset; do gh api -X DELETE "repos/$REPO/releases/assets/$asset"; done
+
+      - name: Refresh the draft up to this commit
+        id: draft
+        uses: release-drafter/release-drafter@219950ee989b0cc9e6515de35a006bb6686309b7 # v8.0.0
+        with:
+          version: ${{ steps.dry.outputs.resolved_version }}
+          commitish: ${{ github.sha }}
+          header: ${{ steps.summary.outputs.header }}
+
+      - name: Check the draft is the one expected
+        env:
+          EXPECTED_TAG: ${{ steps.dry.outputs.tag_name }}
+          TAG: ${{ steps.draft.outputs.tag_name }}
+          EXPECTED_ID: ${{ steps.preflight.outputs.draft }}
+          ID: ${{ steps.draft.outputs.id }}
+        run: |
+          [ "$TAG" = "$EXPECTED_TAG" ] || { echo "::error::The draft is tagged $TAG, expected $EXPECTED_TAG"; exit 1; }
+          [ -z "$EXPECTED_ID" ] || [ "$ID" = "$EXPECTED_ID" ] || { echo "::error::Release Drafter changed draft $ID, expected $EXPECTED_ID"; exit 1; }
+
+      - name: Attach the tools and pin the draft to this commit
+        env:
+          RELEASE_ID: ${{ steps.draft.outputs.id }}
+        run: |
+          set -euo pipefail
+          for file in "$RUNNER_TEMP"/assets/*; do
+            gh api -X POST -H "Content-Type: application/octet-stream" --input "$file" \
+              "https://uploads.github.com/repos/$REPO/releases/$RELEASE_ID/assets?name=$(basename "$file")" --jq .name
+          done
+          gh api -X PATCH "repos/$REPO/releases/$RELEASE_ID" -f target_commitish="$SHA" --jq .target_commitish
+
+      # Checked as a site would see them: the tools as downloaded from the draft, the images pulled anonymously.
+      - name: Check the uploaded tools and the images
+        env:
+          RELEASE_ID: ${{ steps.draft.outputs.id }}
+        run: |
+          set -euo pipefail
+          manifest="$RUNNER_TEMP/manifest/release-manifest.json"
+          check="$RUNNER_TEMP/check"
+          mkdir -p "$check"
+          [ "$(gh api "repos/$REPO/releases/$RELEASE_ID" --jq .target_commitish)" = "$SHA" ]
+          jq -r '.assets[].name' "$manifest" | while read -r name; do
+            id="$(gh api "repos/$REPO/releases/$RELEASE_ID" --jq ".assets[] | select(.name == \"$name\") | .id")"
+            [ -n "$id" ] || { echo "::error::$name isn't attached to the draft"; exit 1; }
+            gh api -H "Accept: application/octet-stream" "repos/$REPO/releases/assets/$id" > "$check/$name"
+          done
+          python3 scripts/release/release.py verify --manifest "$manifest" --assets "$check"
+          jq -r '.images[] | "\(.tag) \(.digest)"' "$manifest" | while read -r tag digest; do
+            pinned="${tag%:*}@$digest"
+            docker image rm --force "$tag" > /dev/null
+            docker pull --quiet "$pinned" || {
+              echo "::error::Can't pull $pinned without signing in. Make the package public (see docs/releases.md) and run Prepare release again."
+              exit 1
+            }
+            revision="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$pinned")"
+            [ "$revision" = "$SHA" ] || { echo "::error::$pinned was built from $revision, not $SHA"; exit 1; }
+            [ "$(docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' | jq -r .digest)" = "$digest" ] \
+              || { echo "::error::$tag no longer points at $digest"; exit 1; }
+          done
+          scripts/release/smoke-test.sh "$check" examples/jordan-sample examples/evals/jordan-sample.yaml
+
+      # The manifest goes last and marks the draft as prepared: Release drafter then leaves it alone.
+      - name: Attach the manifest
+        env:
+          RELEASE_ID: ${{ steps.draft.outputs.id }}
+        run: |
+          set -euo pipefail
+          manifest="$RUNNER_TEMP/manifest/release-manifest.json"
+          id="$(gh api -X POST -H "Content-Type: application/octet-stream" --input "$manifest" \
+            "https://uploads.github.com/repos/$REPO/releases/$RELEASE_ID/assets?name=release-manifest.json" --jq .id)"
+          gh api -H "Accept: application/octet-stream" "repos/$REPO/releases/assets/$id" > "$RUNNER_TEMP/manifest-check.json"
+          cmp "$RUNNER_TEMP/manifest-check.json" "$manifest"
+
+      - name: Leave the draft unprepared if anything failed
+        if: (failure() || cancelled()) && steps.draft.outputs.id != ''
+        env:
+          RELEASE_ID: ${{ steps.draft.outputs.id }}
+        run: |
+          # shellcheck disable=SC2016 # $owned is a jq variable.
+          gh api "repos/$REPO/releases/$RELEASE_ID" --jq "$OWNED_ASSETS"' as $owned | .assets[] | select(.name | IN($owned[])) | .id' |
+            while read -r asset; do gh api -X DELETE "repos/$REPO/releases/assets/$asset"; done
+
+      - name: Summary
+        env:
+          URL: ${{ steps.draft.outputs.html_url }}
+          TAG: ${{ steps.draft.outputs.tag_name }}
+          PREVIOUS: ${{ steps.previous.outputs.tag }}
+        run: |
+          {
+            echo "### $TAG is ready to publish"
+            echo
+            echo "Built and checked from \`$SHA\`. Read the notes, then publish the draft: $URL"
+            if [ -z "$PREVIOUS" ]; then
+              echo
+              echo "**First release:** Release Drafter adds its own note about having no earlier release to compare with. Delete it from the notes before publishing."
+            fi
+            echo
+            echo '```json'
+            cat "$RUNNER_TEMP/manifest/release-manifest.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

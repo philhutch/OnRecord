@@ -1,0 +1,24 @@
+name: Release checks
+
+# A pull request labelled `breaking` must say what a site has to change, under a "Migration" heading in its
+# description. That text goes into the release manifest. See docs/releases.md.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  migration-note:
+    if: contains(github.event.pull_request.labels.*.name, 'breaking')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the Migration section
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s' "$BODY" > "$RUNNER_TEMP/body.md"
+          python3 -B scripts/release/release.py migration-note --body-file "$RUNNER_TEMP/body.md" \
+            || { echo "::error::Breaking pull requests need a '## Migration' section that says what a site must change."; exit 1; }
