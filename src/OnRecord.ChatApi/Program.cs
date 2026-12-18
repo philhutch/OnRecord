@@ -121,12 +121,6 @@ switch (modelProvider)
         break;
 
     case "gemini":
-        if (authOptions.Mode != AnthropicAuthOptions.ApiKeyMode)
-        {
-            throw new ArgumentException(
-                "Chat:Model:Auth applies to the 'anthropic' and 'anthropic-meai' providers only. Leave it empty or 'apikey' for 'gemini'.");
-        }
-
         builder.Services.AddKeyedSingleton<Func<IServiceProvider, IChatClient>>(Program.InnerChatClientKey, (_, _) => services =>
         {
             if (string.IsNullOrWhiteSpace(modelOptions.Model))
@@ -148,6 +142,12 @@ switch (modelProvider)
 
         builder.Services.AddSingleton<IChatModel>(services =>
         {
+            if (authOptions.Mode != AnthropicAuthOptions.ApiKeyMode)
+            {
+                throw new ArgumentException(
+                    "Chat:Model:Auth applies to the 'anthropic' and 'anthropic-meai' providers only. Leave it empty or 'apikey' for 'gemini'.");
+            }
+
             if (!string.IsNullOrWhiteSpace(modelOptions.Effort))
             {
                 throw new ArgumentException(

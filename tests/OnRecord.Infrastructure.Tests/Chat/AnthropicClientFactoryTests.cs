@@ -77,14 +77,21 @@ public class AnthropicClientFactoryTests
         var path = Path.Combine(Path.GetTempPath(), "onrecord-tests", Guid.NewGuid().ToString("N") + ".jwt");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await File.WriteAllTextAsync(path, IdentityJwt);
-        var handler = new StubHandler();
-        var options = WorkloadIdentity(w => { w.TokenSource = "file"; w.Path = path; });
-        var client = AnthropicClientFactory.Create(options, NoEnvironment, httpClient: new HttpClient(handler));
+        try
+        {
+            var handler = new StubHandler();
+            var options = WorkloadIdentity(w => { w.TokenSource = "file"; w.Path = path; });
+            var client = AnthropicClientFactory.Create(options, NoEnvironment, httpClient: new HttpClient(handler));
 
-        await Ask(client);
+            await Ask(client);
 
-        Assert.Contains(IdentityJwt, handler.Requests[0].Body);
-        Assert.Equal(AccessToken, handler.Requests[1].Bearer);
+            Assert.Contains(IdentityJwt, handler.Requests[0].Body);
+            Assert.Equal(AccessToken, handler.Requests[1].Bearer);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Theory]
