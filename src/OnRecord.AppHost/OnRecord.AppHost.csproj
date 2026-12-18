@@ -6,6 +6,7 @@
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.AppHost" />
     <PackageReference Include="Aspire.Hosting.Dotnet" />
+    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" VersionOverride="11.1.0" />
   </ItemGroup>
 </Project>
 
