@@ -100,3 +100,6 @@ data/
 
 # Python bytecode from scripts/release
 __pycache__/
+
+# Browser tests for the chat front end
+tests/web/node_modules/

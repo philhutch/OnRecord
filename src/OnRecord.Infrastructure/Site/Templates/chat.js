@@ -276,9 +276,7 @@
           body: { message: text, conversationId: state.conversationId || null },
         };
         try {
-          if (attempt > 0) {
-            setStatus("Checking this is a person's browser…");
-          }
+          // The waiting cue is set once, before the loop: a second status line would be announced again.
           var token = await check.token(attempt > 0);
           if (mine !== generation) {
             return;
@@ -286,9 +284,6 @@
           sent = token || null;
           if (token) {
             request.headers[SESSION_HEADER] = token;
-          }
-          if (attempt > 0) {
-            setStatus("Checking " + name + "'s record…");
           }
           for (var i = 0; i < hooks.beforeSend.length; i++) {
             await hooks.beforeSend[i](request);

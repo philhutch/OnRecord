@@ -1,4 +1,4 @@
-# Keeps NuGet packages and GitHub Actions current. Security updates are on in the repository settings.
+# Keeps NuGet packages, the browser tests' npm packages and GitHub Actions current. Security updates are on in the repository settings.
 # The container images use floating .NET 10 tags (for example aspnet:10.0), which pick up patches on rebuild.
 version: 2
 updates:
@@ -18,3 +18,8 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: "/tests/web"
+    schedule:
+      interval: weekly

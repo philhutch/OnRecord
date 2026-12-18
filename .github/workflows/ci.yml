@@ -28,6 +28,23 @@ jobs:
           PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}
         run: scripts/privacy-check.sh --all
 
+  web-front-end:
+    # Browser tests for chat.js and onrecord.css (tests/web), against a fake chat API.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tests/web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/web/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+
   container-images:
     runs-on: ubuntu-latest
     steps:
