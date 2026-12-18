@@ -47,8 +47,8 @@ jobs:
     name: Build and test the tools
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       - name: Test the release scripts
@@ -75,7 +75,7 @@ jobs:
         run: |
           set -euo pipefail
           scripts/release/smoke-test.sh "$RUNNER_TEMP/assets" examples/jordan-sample examples/evals/jordan-sample.yaml
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-tools
           path: ${{ runner.temp }}/assets/
@@ -104,7 +104,7 @@ jobs:
           echo "::error::Prepare release runs from main only."
           exit 1
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Find the previous release
         id: previous
@@ -157,7 +157,7 @@ jobs:
             --previous "$PREVIOUS" --prs "$RUNNER_TEMP/prs.json" --assets "$RUNNER_TEMP/no-assets" \
             --out "$RUNNER_TEMP/preflight.json" > /dev/null
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-tools
           path: ${{ runner.temp }}/assets
