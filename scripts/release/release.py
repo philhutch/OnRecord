@@ -23,44 +23,65 @@ import sys
 SCHEMA_VERSION = 1
 BREAKING_LABEL = "breaking"
 MANIFEST_NAME = "release-manifest.json"
-PLACEHOLDER = re.compile(r"<!--.*?-->", re.DOTALL)
 HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*#*\s*$")
 FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 IMAGE = re.compile(r"^(?P<name>[a-z0-9-]+)=(?P<ref>[^@\s]+)@(?P<digest>sha256:[0-9a-f]{64})$")
 
 
+def _without_comments(line, in_comment):
+    """The part of a line outside HTML comments, and whether a comment is still open at its end."""
+    visible = []
+    while line:
+        if in_comment:
+            close = line.find("-->")
+            if close < 0:
+                return "".join(visible), True
+            line, in_comment = line[close + 3:], False
+        else:
+            start = line.find("<!--")
+            if start < 0:
+                visible.append(line)
+                break
+            visible.append(line[:start])
+            line, in_comment = line[start + 4:], True
+    return "".join(visible), in_comment
+
+
 def migration_note(body):
-    """The text under a "Migration" heading, without HTML comments, or "" when there is none."""
+    """The text under a "Migration" heading, or "" when there is none.
+
+    HTML comments are dropped, so a heading or text hidden in one doesn't count. Inside a fenced code block nothing is
+    a heading or a comment: "#" lines and "<!--" stay as they are.
+    """
     lines = (body or "").replace("\r\n", "\n").split("\n")
-    collecting, level, found, fence = False, 0, [], None
+    collecting, level, found, fence, in_comment = False, 0, [], None, False
     for line in lines:
-        opener = FENCE.match(line)
         if fence is not None:
-            # Inside a code block a "#" line is a comment, not a heading. The block ends at a fence of the same
-            # character at least as long as the one that opened it.
-            if opener and opener.group(1)[0] == fence[0] and len(opener.group(1)) >= len(fence) \
-                    and not line.strip()[len(opener.group(1)):].strip():
+            # The block ends at a fence of the same character, at least as long, with nothing after it.
+            closer = FENCE.match(line)
+            if closer and closer.group(1)[0] == fence[0] and len(closer.group(1)) >= len(fence) \
+                    and not line.strip()[len(closer.group(1)):].strip():
                 fence = None
             if collecting:
                 found.append(line)
             continue
+        visible, in_comment = _without_comments(line, in_comment)
+        opener = FENCE.match(visible)
         if opener:
             fence = opener.group(1)
-            if collecting:
-                found.append(line)
-            continue
-        heading = HEADING.match(line)
-        if heading:
-            depth = len(line) - len(line.lstrip("#"))
-            if collecting and depth <= level:
-                break
-            if not collecting and heading.group(1).lower().startswith("migration"):
-                collecting, level = True, depth
-                continue
+        else:
+            heading = HEADING.match(visible)
+            if heading:
+                depth = len(visible) - len(visible.lstrip("#"))
+                if collecting and depth <= level:
+                    break
+                if not collecting and heading.group(1).lower().startswith("migration"):
+                    collecting, level = True, depth
+                    continue
         if collecting:
-            found.append(line)
-    return PLACEHOLDER.sub("", "\n".join(found)).strip()
+            found.append(visible)
+    return "\n".join(found).strip()
 
 
 def parse_version(text):

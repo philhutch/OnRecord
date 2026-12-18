@@ -72,6 +72,17 @@ class MigrationNoteTests(unittest.TestCase):
         body = "## Summary\n```\n## Migration\nnot this\n```\n## Migration\nThis."
         self.assertEqual(release.migration_note(body), "This.")
 
+    def test_a_heading_hidden_in_a_comment_does_not_count(self):
+        body = "<!--\n## Migration\nRename the setting.\n-->\n"
+        self.assertEqual(release.migration_note(body), "")
+        self.assertEqual(release.migration_note("## Migration\n<!-- one line --> Visible. <!-- and\nmore -->Too."),
+                         "Visible. \nToo.")
+
+    def test_comment_examples_inside_a_code_block_stay(self):
+        body = "## Migration\nAdd this to your template:\n```html\n<!-- onrecord:overview -->\n```\n## Next"
+        self.assertEqual(release.migration_note(body),
+                         "Add this to your template:\n```html\n<!-- onrecord:overview -->\n```")
+
     def test_deeper_headings_stay_inside_the_section(self):
         body = "## Migration\nIntro.\n### Settings\nRename it.\n## Verification\nNo."
         self.assertEqual(release.migration_note(body), "Intro.\n### Settings\nRename it.")

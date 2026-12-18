@@ -22,20 +22,34 @@ jobs:
       contents: write
       pull-requests: read
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/release
+
       - name: Skip a prepared draft, and start at 0.1.0
         id: state
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          prepared="$(gh api "repos/$REPO/releases?per_page=100" \
-            --jq '[.[] | select(.draft) | select(any(.assets[]; .name == "release-manifest.json"))] | length')"
-          echo "prepared=$([ "$prepared" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          if gh api "repos/$REPO/releases/latest" > /dev/null 2>&1; then
-            echo "version=" >> "$GITHUB_OUTPUT"
-          else
-            echo "version=0.1.0" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          # The one draft Release Drafter maintains (stops if there are several). It is prepared once it has a manifest.
+          draft="$(scripts/release/find-draft.sh "$REPO")"
+          prepared=false
+          if [ -n "$draft" ] && [ "$(gh api "repos/$REPO/releases/$draft" \
+              --jq '[.assets[] | select(.name == "release-manifest.json")] | length')" -gt 0 ]; then
+            prepared=true
           fi
+          echo "prepared=$prepared" >> "$GITHUB_OUTPUT"
+          # A 404 means there is no release yet, so the first draft is 0.1.0. Any other failed lookup stops the run.
+          status=0
+          scripts/release/gh-get.sh "repos/$REPO/releases/latest" .tag_name > /dev/null || status=$?
+          case "$status" in
+            0) echo "version=" >> "$GITHUB_OUTPUT" ;;
+            3) echo "version=0.1.0" >> "$GITHUB_OUTPUT" ;;
+            *) exit 1 ;;
+          esac
+
       - name: Update the draft
         if: steps.state.outputs.prepared == 'false'
         uses: release-drafter/release-drafter@219950ee989b0cc9e6515de35a006bb6686309b7 # v8.0.0
