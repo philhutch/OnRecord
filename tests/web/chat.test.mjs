@@ -1,0 +1,230 @@
+import { after, before, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { gate, json, launch, open, watchStatus } from "./harness.mjs";
+
+let browser;
+before(async () => { browser = await launch(); });
+after(async () => { await browser?.close(); });
+
+const answer = (text, extra = {}) => ({ answer: text, conversationId: "c1", outcome: "Answered", ...extra });
+
+async function ask(page, text) {
+  await page.fill("[data-question]", text);
+  await page.click("[data-send]");
+}
+
+describe("waiting and status", () => {
+  test("announces the wait once, even when the API asks for the human check", async () => {
+    let posts = 0;
+    const { context, page } = await open(browser, async (route, request) => {
+      const path = new URL(request.url()).pathname;
+      if (path === "/chat") {
+        posts++;
+        if (posts === 1) {
+          return json(route, 401, { answer: "" });
+        }
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return json(route, 200, answer("Jordan led a team of four at Fabrikam."));
+      }
+      if (path === "/chat/challenge") {
+        // salt "s" + 0 hashes to this, so the puzzle is solved at once.
+        return json(route, 200, {
+          algorithm: "SHA-256",
+          challenge: "ec18eac8d758b1eba52d3c10d39adc6dd9806472cb4ae069635d383d9086a513",
+          salt: "s", maxnumber: 10, signature: "sig",
+        });
+      }
+      if (path === "/chat/session") {
+        return json(route, 200, { token: "t1", expiresAt: new Date(Date.now() + 3600000).toISOString() });
+      }
+      return undefined;
+    });
+    const statuses = await watchStatus(page);
+    await ask(page, "Has Jordan led a team?");
+    await page.locator("[data-from=answer]").waitFor();
+
+    assert.equal(posts, 2);
+    assert.deepEqual(await statuses(), ["Checking Jordan Lee's record…"]);
+    assert.equal(await page.textContent("[data-status]"), "");
+    await context.close();
+  });
+
+  test("New chat during the human check leaves the new chat clear", async () => {
+    const challenge = gate();
+    let challengeAsked = gate();
+    const { context, page } = await open(browser, async (route, request) => {
+      const path = new URL(request.url()).pathname;
+      if (path === "/chat") {
+        return json(route, 401, { answer: "" });
+      }
+      if (path === "/chat/challenge") {
+        challengeAsked.open();
+        await challenge.promise;
+        return json(route, 404, {});
+      }
+      return undefined;
+    });
+    await ask(page, "Has Jordan led a team?");
+    await challengeAsked.promise;
+    await page.click("[data-new-chat]");
+    challenge.open();
+    // Give the old question every chance to write to the page.
+    await page.waitForTimeout(300);
+
+    assert.equal(await page.textContent("[data-status]"), "");
+    assert.equal(await page.locator("[data-thread] [data-message]").count(), 0);
+    assert.equal(await page.getAttribute("[data-chat]", "data-state"), "landing");
+    assert.equal(await page.isDisabled("[data-send]"), false);
+    await context.close();
+  });
+
+  test("an error says so once and puts the question back in the box", async () => {
+    const { context, page } = await open(browser, (route, request) =>
+      new URL(request.url()).pathname === "/chat" ? json(route, 503, {}) : undefined);
+    const statuses = await watchStatus(page);
+    await ask(page, "Has Jordan led a team?");
+    await page.locator("[data-status][data-kind=error]").waitFor();
+
+    const shown = await statuses();
+    assert.equal(shown.length, 2);
+    assert.equal(shown[0], "Checking Jordan Lee's record…");
+    assert.match(shown[1], /Your question is still in the box/);
+    assert.equal(await page.inputValue("[data-question]"), "Has Jordan led a team?");
+    assert.equal(await page.locator("[data-thread] [data-message]").count(), 0);
+    await context.close();
+  });
+});
+
+describe("typing", () => {
+  test("Enter while an input method is composing doesn't send", async () => {
+    let posts = 0;
+    const { context, page } = await open(browser, (route, request) => {
+      if (new URL(request.url()).pathname === "/chat") {
+        posts++;
+        return json(route, 200, answer("Yes."));
+      }
+      return undefined;
+    });
+    await page.fill("[data-question]", "かな");
+    // Safari reports the Enter that ends a composition with keyCode 229 and isComposing false.
+    await page.$eval("[data-question]", (box) => {
+      const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+      Object.defineProperty(event, "keyCode", { value: 229 });
+      box.dispatchEvent(event);
+      box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, isComposing: true }));
+    });
+    await page.waitForTimeout(200);
+    assert.equal(posts, 0);
+
+    await page.press("[data-question]", "Enter");
+    await page.locator("[data-from=answer]").waitFor();
+    assert.equal(posts, 1);
+    await context.close();
+  });
+});
+
+describe("theme", () => {
+  test("going back to the device's theme forgets the choice, in this tab and the others", async () => {
+    const { context, page } = await open(browser, () => undefined, { colorScheme: "light" });
+    const other = await context.newPage();
+    await other.goto(page.url());
+    const toggle = "[data-theme-toggle]";
+
+    await page.click(toggle);
+    assert.equal(await page.getAttribute("html", "data-theme"), "dark");
+    assert.equal(await page.getAttribute(toggle, "aria-pressed"), "true");
+    await other.waitForFunction(() => document.documentElement.getAttribute("data-theme") === "dark");
+    assert.equal(await other.getAttribute(toggle, "aria-pressed"), "true");
+
+    await page.click(toggle);
+    assert.equal(await page.getAttribute("html", "data-theme"), null);
+    assert.equal(await page.evaluate(() => localStorage.getItem("onrecord-theme")), null);
+    assert.equal(await page.getAttribute(toggle, "aria-pressed"), "false");
+    await other.waitForFunction(() => !document.documentElement.hasAttribute("data-theme"));
+    assert.equal(await other.getAttribute(toggle, "aria-pressed"), "false");
+    await context.close();
+  });
+
+  test("the toggle still works when storage is blocked", async () => {
+    const { context, page } = await open(browser, () => undefined, { colorScheme: "light" });
+    await context.addInitScript(() => {
+      Object.defineProperty(window, "localStorage", { get() { throw new Error("blocked"); } });
+      Object.defineProperty(window, "sessionStorage", { get() { throw new Error("blocked"); } });
+    });
+    await page.reload();
+    await page.click("[data-theme-toggle]");
+    assert.equal(await page.getAttribute("html", "data-theme"), "dark");
+    await page.click("[data-theme-toggle]");
+    assert.equal(await page.getAttribute("html", "data-theme"), null);
+    await context.close();
+  });
+});
+
+describe("answer Markdown", () => {
+  async function render(text) {
+    const { context, page } = await open(browser, (route, request) =>
+      new URL(request.url()).pathname === "/chat" ? json(route, 200, answer(text)) : undefined);
+    await ask(page, "Tell me about Jordan");
+    const element = page.locator("[data-from=answer]");
+    await element.waitFor();
+    return { context, page, element };
+  }
+
+  test("headings, lists, emphasis, code and links", async () => {
+    const { context, element } = await render(
+      "## At Fabrikam\nJordan built **two** *web* apps with `C#`.\n\n3. Northwind\n4. Contoso\n\n- See [the resume](https://jordan.example/resume/)");
+    assert.equal(await element.locator("h3[data-answer-heading]").textContent(), "At Fabrikam");
+    assert.equal(await element.locator("strong").textContent(), "two");
+    assert.equal(await element.locator("em").textContent(), "web");
+    assert.equal(await element.locator("code").textContent(), "C#");
+    assert.equal(await element.locator("ol").getAttribute("start"), "3");
+    assert.equal(await element.locator("ol li").count(), 2);
+    assert.equal(await element.locator("ul a").getAttribute("href"), "https://jordan.example/resume/");
+    await context.close();
+  });
+
+  test("raw HTML stays text and only web and mail addresses become links", async () => {
+    const { context, element } = await render(
+      '<img src=x onerror="window.hacked=1"> [click](javascript:alert(1)) [inner https://contoso.example](https://fabrikam.example)');
+    assert.equal(await element.locator("img").count(), 0);
+    assert.match(await element.textContent(), /<img src=x/);
+    const links = element.locator("a");
+    assert.equal(await links.count(), 1);
+    assert.equal(await links.first().getAttribute("href"), "https://fabrikam.example");
+    assert.equal(await element.locator("a a").count(), 0);
+    assert.equal(await element.evaluate(() => window.hacked), undefined);
+    await context.close();
+  });
+});
+
+describe("contrast themes and right to left", () => {
+  test("filled buttons keep a border when colours are forced", async () => {
+    const { context, page } = await open(browser, () => undefined, { forcedColors: "active" });
+    const width = (selector) => page.$eval(selector, (element) => getComputedStyle(element).borderTopWidth);
+    assert.equal(await width("[data-send]"), "1px");
+    assert.equal(await width("[data-action=overview]"), "2px");
+    assert.equal(await width("[data-ask]"), "1px");
+    await context.close();
+  });
+
+  test("separators and the visitor's bubble follow the text direction", async () => {
+    const { context, page } = await open(browser, (route, request) =>
+      new URL(request.url()).pathname === "/chat" ? json(route, 200, answer("Yes.")) : undefined);
+    await page.evaluate(() => document.documentElement.setAttribute("dir", "rtl"));
+    const meta = await page.$eval(".onrecord-intro .onrecord-meta", (line) => {
+      const style = getComputedStyle(line);
+      const fields = [...line.children].map((field) => field.getBoundingClientRect());
+      return { clip: style.clipPath, marginRight: style.marginRight, firstRight: fields[0].right, secondRight: fields[1].right };
+    });
+    assert.match(meta.clip, /^inset\(-6px 1\.1em -6px -6px\)$|^inset\(-6px [\d.]+px -6px -6px\)$/);
+    assert.notEqual(meta.marginRight, "0px");
+    // Right to left, the first field sits furthest right.
+    assert.ok(meta.firstRight > meta.secondRight);
+
+    await ask(page, "Has Jordan led a team?");
+    await page.locator("[data-from=answer]").waitFor();
+    const radius = await page.$eval("[data-from=visitor]", (bubble) => getComputedStyle(bubble).borderBottomLeftRadius);
+    assert.equal(radius, "4px");
+    await context.close();
+  });
+});
