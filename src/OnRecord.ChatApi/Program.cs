@@ -8,6 +8,7 @@ using OnRecord.Application.Telemetry;
 using OnRecord.Application.Tools;
 using OnRecord.ChatApi;
 using OnRecord.Domain.Knowledge;
+using OnRecord.Infrastructure.AzureIdentity;
 using OnRecord.Infrastructure.Chat;
 using OnRecord.Infrastructure.Knowledge;
 using OnRecord.ServiceDefaults;
@@ -57,6 +58,7 @@ if (retentionDays < 1)
 }
 
 var storeProvider = builder.AddChatStores(limits, TimeSpan.FromDays(retentionDays));
+var authOptions = chatSection.GetSection("Model").Get<AnthropicAuthOptions>() ?? new AnthropicAuthOptions();
 var modelProvider = (chatSection["Model:Provider"] ?? "anthropic").Trim().ToLowerInvariant();
 if (string.IsNullOrEmpty(modelProvider))
 {
@@ -73,10 +75,7 @@ switch (modelProvider)
                 throw new InvalidOperationException("Set Chat:Model:Model (or Chat__Model__Model) to a Claude model id, such as claude-opus-5-5.");
             }
 
-            // The key comes from Chat:Model:ApiKey when set; otherwise the SDK reads ANTHROPIC_API_KEY.
-            var apiKey = services.GetRequiredService<IConfiguration>()["Chat:Model:ApiKey"];
-            var client = string.IsNullOrWhiteSpace(apiKey) ? new AnthropicClient() : new AnthropicClient { ApiKey = apiKey };
-            return new AnthropicChatModel(client, modelOptions);
+            return new AnthropicChatModel(CreateAnthropicClient(services), modelOptions);
         });
         break;
 
@@ -92,9 +91,7 @@ switch (modelProvider)
                 throw new InvalidOperationException("Set Chat:Model:Model (or Chat__Model__Model) to a Claude model id, such as claude-opus-5-5.");
             }
 
-            var apiKey = services.GetRequiredService<IConfiguration>()["Chat:Model:ApiKey"];
-            var client = string.IsNullOrWhiteSpace(apiKey) ? new AnthropicClient() : new AnthropicClient { ApiKey = apiKey };
-            return client.AsIChatClient(modelOptions.Model);
+            return CreateAnthropicClient(services).AsIChatClient(modelOptions.Model);
         });
 
         builder.Services.AddChatClient(services =>
@@ -145,6 +142,12 @@ switch (modelProvider)
 
         builder.Services.AddSingleton<IChatModel>(services =>
         {
+            if (authOptions.Mode != AnthropicAuthOptions.ApiKeyMode)
+            {
+                throw new ArgumentException(
+                    "Chat:Model:Auth applies to the 'anthropic' and 'anthropic-meai' providers only. Leave it empty or 'apikey' for 'gemini'.");
+            }
+
             if (!string.IsNullOrWhiteSpace(modelOptions.Effort))
             {
                 throw new ArgumentException(
@@ -259,6 +262,23 @@ if (humanCheck)
 }
 
 app.Run();
+
+// One place builds the Claude client for both Anthropic providers, so they sign in the same way (Chat:Model:Auth).
+// Environment variables are read through configuration, which holds them all, so tests can set them.
+AnthropicClient CreateAnthropicClient(IServiceProvider services)
+{
+    var configuration = services.GetRequiredService<IConfiguration>();
+    var client = AnthropicClientFactory.Create(
+        authOptions,
+        name => configuration[name],
+        new Dictionary<string, Func<WorkloadIdentitySettings, Anthropic.Credentials.IIdentityTokenProvider>>
+        {
+            [AzureManagedIdentityTokenSource.Name] = AzureManagedIdentityTokenSource.Create,
+        });
+    services.GetRequiredService<ILoggerFactory>().CreateLogger("OnRecord.ChatApi.ModelAuth")
+        .LogInformation("Claude API sign-in: {Mode}.", AnthropicClientFactory.Describe(authOptions));
+    return client;
+}
 
 /// <summary>Visible to the tests' WebApplicationFactory.</summary>
 public partial class Program

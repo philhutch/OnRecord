@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/OnRecord.Infrastructure/OnRecord.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/OnRecord.Infrastructure.AzureIdentity/OnRecord.Infrastructure.AzureIdentity.csproj" />
     <ProjectReference Include="../../src/OnRecord.Infrastructure.AzureTables/OnRecord.Infrastructure.AzureTables.csproj" />
     <None Include="../../examples/**/*" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
