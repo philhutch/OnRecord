@@ -1,0 +1,88 @@
+// Loads the default landing page template in Chromium with chat.js and onrecord.css, at a made-up address, and
+// answers the chat API's calls from the test. Nothing reaches the network.
+import { readFile } from "node:fs/promises";
+import { chromium } from "playwright";
+
+const templates = new URL("../../src/OnRecord.Infrastructure/Site/Templates/", import.meta.url);
+const ORIGIN = "https://jordan.example";
+
+// The example person's values, enough to fill the template's placeholders.
+const values = {
+  apiBase: "",
+  availability: "Open to work",
+  chatDays: "7",
+  chatKept: "for 7 days",
+  email: "jordan@example.com",
+  headline: "Senior software engineer",
+  location: "Contoso City",
+  logKept: "for 90 days",
+  maxQuestionLength: "1000",
+  name: "Jordan Lee",
+  overview: '<article class="onrecord-overview" data-overview><h2>Jordan Lee</h2><p data-field="summary">Builds web apps at Fabrikam.</p></article>\n',
+  photo: "",
+  profileLinks: "",
+  root: "/",
+  siteStylesheet: "",
+};
+
+export async function launch() {
+  return chromium.launch();
+}
+
+export async function landingPage() {
+  const template = await readFile(new URL("index.html", templates), "utf8");
+  return template.replace(/\{\{(\w+)\}\}/g, (_, key) => {
+    if (!(key in values)) {
+      throw new Error("No test value for {{" + key + "}}");
+    }
+    return values[key];
+  });
+}
+
+// Opens the landing page. api(route, request) answers every call to the chat API; return nothing to send a 404.
+// The page's own files are served from the templates folder.
+export async function open(browser, api, options = {}) {
+  const context = await browser.newContext(options);
+  const page = await context.newPage();
+  const html = await landingPage();
+  await context.route(ORIGIN + "/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/") {
+      return route.fulfill({ contentType: "text/html", body: html });
+    }
+    if (url.pathname.startsWith("/assets/")) {
+      const name = url.pathname.slice("/assets/".length);
+      const type = name.endsWith(".css") ? "text/css" : "text/javascript";
+      return route.fulfill({ contentType: type, body: await readFile(new URL(name, templates), "utf8") });
+    }
+    const handled = await api(route, route.request());
+    if (handled !== true) {
+      await route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+    }
+    return undefined;
+  });
+  await page.goto(ORIGIN + "/");
+  return { context, page };
+}
+
+export function json(route, status, body) {
+  return route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) }).then(() => true);
+}
+
+// A promise and the function that settles it, so a test can hold a call open.
+export function gate() {
+  let open;
+  const promise = new Promise((resolve) => { open = resolve; });
+  return { promise, open };
+}
+
+// Records every text the status line shows, in order, so a test can count announcements.
+export async function watchStatus(page) {
+  await page.evaluate(() => {
+    const status = document.querySelector("[data-status]");
+    window.statusLog = [];
+    new MutationObserver(() => window.statusLog.push(status.textContent))
+      .observe(status, { childList: true, characterData: true, subtree: true });
+  });
+  return () => page.evaluate(() => window.statusLog.filter((text) => text !== ""));
+}

@@ -1,0 +1,12 @@
+{
+  "name": "onrecord-web-tests",
+  "private": true,
+  "description": "Browser tests for the reference chat front end (chat.js and onrecord.css) against a fake chat API.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}
