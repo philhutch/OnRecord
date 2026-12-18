@@ -520,7 +520,7 @@ body.onrecord-chat-page {
 
 @media (pointer: coarse) {
   .onrecord-sources { gap: 10px; }
-  .onrecord-source { min-height: 44px; display: inline-flex; align-items: center; padding: 8px 14px; }
+  .onrecord-source { box-sizing: border-box; min-height: 44px; display: inline-flex; align-items: center; padding: 8px 14px; }
 }
 
 @media (forced-colors: active) {

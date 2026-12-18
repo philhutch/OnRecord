@@ -105,7 +105,7 @@
       media.addEventListener("change", sync);
     }
     window.addEventListener("storage", function (event) {
-      if (event.key && event.key !== THEME_KEY) {
+      if (event.storageArea !== localStore() || (event.key !== null && event.key !== THEME_KEY)) {
         return;
       }
       var next = event.newValue;
@@ -298,10 +298,6 @@
           }
         } catch (error) {
           hookError = error || new Error("");
-          break;
-        }
-        // Covers a hook throwing after New chat.
-        if (mine !== generation) {
           break;
         }
         try {
