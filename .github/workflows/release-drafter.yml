@@ -33,22 +33,9 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          # The one draft Release Drafter maintains (stops if there are several). It is prepared once it has a manifest.
-          draft="$(scripts/release/find-draft.sh "$REPO")"
-          prepared=false
-          if [ -n "$draft" ] && [ "$(gh api "repos/$REPO/releases/$draft" \
-              --jq '[.assets[] | select(.name == "release-manifest.json")] | length')" -gt 0 ]; then
-            prepared=true
-          fi
-          echo "prepared=$prepared" >> "$GITHUB_OUTPUT"
-          # A 404 means there is no release yet, so the first draft is 0.1.0. Any other failed lookup stops the run.
-          status=0
-          scripts/release/gh-get.sh "repos/$REPO/releases/latest" .tag_name > /dev/null || status=$?
-          case "$status" in
-            0) echo "version=" >> "$GITHUB_OUTPUT" ;;
-            3) echo "version=0.1.0" >> "$GITHUB_OUTPUT" ;;
-            *) exit 1 ;;
-          esac
+          # Stops on several drafts or any failed lookup, rather than rewrite a prepared draft.
+          state="$(scripts/release/draft-state.sh "$REPO")"
+          echo "$state" >> "$GITHUB_OUTPUT"
 
       - name: Update the draft
         if: steps.state.outputs.prepared == 'false'

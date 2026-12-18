@@ -110,10 +110,8 @@ jobs:
         id: previous
         run: |
           set -euo pipefail
-          # A 404 means there is no release yet. Any other failed lookup stops the run, so it can't pass for a first release.
-          status=0
-          tag="$(scripts/release/gh-get.sh "repos/$REPO/releases/latest" .tag_name)" || status=$?
-          if [ "$status" = 3 ]; then tag=""; elif [ "$status" != 0 ]; then exit 1; fi
+          # Empty when nothing is published yet. A failed lookup stops the run, so it can't pass for a first release.
+          tag="$(scripts/release/previous-release.sh "$REPO")"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
 
@@ -147,21 +145,11 @@ jobs:
         run: |
           set -euo pipefail
           [ "$TAG" = "v$VERSION" ] || { echo "::error::Unexpected tag $TAG for version $VERSION"; exit 1; }
-          # Only published releases answer here: a published version is never prepared again.
-          status=0
-          scripts/release/gh-get.sh "repos/$REPO/releases/tags/$TAG" .id > /dev/null || status=$?
-          if [ "$status" = 0 ]; then echo "::error::$TAG is already published. Use a newer version."; exit 1; fi
-          [ "$status" = 3 ] || exit 1
-          status=0
-          target="$(scripts/release/gh-get.sh "repos/$REPO/git/ref/tags/$TAG" .object.sha)" || status=$?
-          if [ "$status" = 0 ]; then
-            commit="$(gh api "repos/$REPO/git/commits/$target" --jq .sha 2>/dev/null || gh api "repos/$REPO/git/tags/$target" --jq .object.sha)"
-            [ "$commit" = "$SHA" ] || { echo "::error::Tag $TAG already exists at $commit, not $SHA."; exit 1; }
-          elif [ "$status" != 3 ]; then
-            exit 1
-          fi
+          scripts/release/check-tag.sh "$REPO" "$TAG" "$SHA"
           # The one draft this run may change. Release Drafter updates it, or creates it when there is none.
-          echo "draft=$(scripts/release/find-draft.sh "$REPO")" >> "$GITHUB_OUTPUT"
+          # A separate assignment, so a failure (several drafts, a failed lookup) stops the step.
+          draft="$(scripts/release/find-draft.sh "$REPO")"
+          echo "draft=$draft" >> "$GITHUB_OUTPUT"
           # The version order, breaking label vs. version bump, and Migration sections, checked without any files.
           scripts/release/collect-prs.sh "$REPO" "$PREVIOUS_TAG" "$SHA" > "$RUNNER_TEMP/prs.json"
           mkdir -p "$RUNNER_TEMP/no-assets"
