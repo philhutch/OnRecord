@@ -2,7 +2,7 @@
 
 An engine for a personal career site that answers questions about you: a chatbot for visitors and an MCP server for recruiters' AI tools. It only ever answers from what you have put **on the record**, a folder of reviewed facts, and says plainly when something isn't there.
 
-> **Status:** early, but working end to end. The format and APIs may still change before a first release.
+> **Status:** early, but working end to end. Releases are versioned from `v0.1.0`; while on 0.x, a breaking change bumps the minor version. See [docs/releases.md](docs/releases.md).
 
 ![The chat-first landing page, shown with the made-up example person](docs/design/web-front-end/chat-first-landing-desktop.png)
 
@@ -157,6 +157,10 @@ CHAT_MODEL=claude-opus-5-5 ANTHROPIC_API_KEY=<your key> docker compose up --buil
 ```
 
 See [docs/containers.md](docs/containers.md) for the knowledge folder, settings and secrets, storage, probes and the cleanup job, and [docs/hosting.md](docs/hosting.md) for stores, proxies, rate limits and the human check.
+
+## Releases
+
+Each [release](https://github.com/philhutch/OnRecord/releases) is built once and attaches everything a site needs to deploy it without compiling OnRecord: the self-contained `onrecord-site` and `onrecord-eval` tools for Linux x64, both images on GitHub Container Registry, and a `release-manifest.json` with the commit, checksums, image digests and any migration notes. Pin an exact version from your site's repository. See [docs/releases.md](docs/releases.md) for versioning, the manifest and how to upgrade.
 
 ## Local orchestration & observability (.NET Aspire, optional)
 

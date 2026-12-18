@@ -6,7 +6,7 @@ OnRecord runs a public chatbot that spends money on a language model and answers
 
 Please report security problems privately through GitHub: open the repository's **Security** tab and choose **Report a vulnerability**. Don't open a public issue or pull request for them.
 
-Include what you found, the steps or a small example that shows it, and which version (commit) you tested. Test against your own copy, running the made-up example person in `examples/jordan-sample`, never against someone else's live site.
+Include what you found, the steps or a small example that shows it, and which version (release or commit) you tested. Test against your own copy, running the made-up example person in `examples/jordan-sample`, never against someone else's live site.
 
 OnRecord is maintained by one person in their own time, so replies are best effort. You'll hear back once the report has been read, and again when there's a fix. Please give a reasonable time to fix it before you talk about it publicly.
 
@@ -30,4 +30,4 @@ Not in scope:
 
 ## Supported versions
 
-There are no releases yet. Fixes go to `main`.
+Fixes go to `main` and ship in the next release. Only the latest release is supported: upgrade to it rather than expecting a fix in an older version. Until the first release (`v0.1.0`) is published, `main` is the only supported version. See [docs/releases.md](docs/releases.md).

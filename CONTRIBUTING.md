@@ -38,6 +38,7 @@ See the [README](README.md) for running the MCP server, the chat API and the sit
 
 - One topic per pull request, on its own branch. The pull request template asks for the linked issue, a summary and what you verified.
 - CI builds, runs the tests and the privacy check, and smoke-tests the container images. Both checks must pass before merging.
+- **Label it** `breaking`, `enhancement`, `bug`, `documentation` or `dependencies`. The label picks its section in the release notes and the next version. A `breaking` pull request (one that makes a site change its knowledge folder, templates, settings or API calls) needs a `## Migration` section saying what to change. See [docs/releases.md](docs/releases.md).
 - Reviews follow the **Review style** section of [AGENTS.md](AGENTS.md): a one-line verdict, and findings tagged Blocking, Should fix or Nit.
 
 By contributing, you agree that your contributions are licensed under the [MIT License](LICENSE), and that you'll follow the [Code of Conduct](CODE_OF_CONDUCT.md).

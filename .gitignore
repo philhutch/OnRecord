@@ -94,3 +94,9 @@ data/
 *.db
 *.db-shm
 *.db-wal
+
+# The release scripts (the .NET patterns above ignore any folder named release)
+!scripts/release/
+
+# Python bytecode from scripts/release
+__pycache__/

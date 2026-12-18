@@ -6,6 +6,10 @@
 
 - 
 
+## Migration
+
+<!-- Breaking changes only (label the PR `breaking`): what a site must change to upgrade. This text goes into the release manifest. Delete this section otherwise. -->
+
 ## Verification
 
 - [ ] `dotnet test OnRecord.slnx` passed
