@@ -246,10 +246,11 @@ describe("contrast themes and right to left", () => {
     const meta = await page.$eval(".onrecord-intro .onrecord-meta", (line) => {
       const style = getComputedStyle(line);
       const fields = [...line.children].map((field) => field.getBoundingClientRect());
-      return { clip: style.clipPath, marginRight: style.marginRight, firstRight: fields[0].right, secondRight: fields[1].right };
+      return { clip: style.clipPath, right: parseFloat(style.right), firstRight: fields[0].right, secondRight: fields[1].right };
     });
     assert.match(meta.clip, /^inset\(-6px 1\.1em -6px -6px\)$|^inset\(-6px [\d.]+px -6px -6px\)$/);
-    assert.notEqual(meta.marginRight, "0px");
+    // The logical shift towards the start of the line moves it right, not left.
+    assert.ok(meta.right < 0);
     // Right to left, the first field sits furthest right.
     assert.ok(meta.firstRight > meta.secondRight);
 
