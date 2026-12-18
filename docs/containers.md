@@ -53,6 +53,7 @@ Every setting in the README and [hosting.md](hosting.md) can be set as an enviro
 | Secret | Setting |
 | --- | --- |
 | Model API key | `ANTHROPIC_API_KEY` (or `GEMINI_API_KEY`), or `Chat__Model__ApiKey` |
+| Model sign-in without a key | `Chat__Model__Auth=workload-identity` and the `Chat__Model__WorkloadIdentity__*` ids (not secrets); see [Model authentication](hosting.md#model-authentication) |
 | Visitor key secret | `Chat__ClientKeySecret` |
 | Human-check secret | `Chat__HumanCheck__Secret` (falls back to the visitor key secret) |
 | Table Storage | `Chat__Store__AzureTables__ConnectionString`, or a managed identity with `Chat__Store__AzureTables__ServiceUri` |

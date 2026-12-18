@@ -10,6 +10,7 @@ COPY Directory.Build.props Directory.Packages.props ./
 COPY src/OnRecord.Domain/OnRecord.Domain.csproj src/OnRecord.Domain/
 COPY src/OnRecord.Application/OnRecord.Application.csproj src/OnRecord.Application/
 COPY src/OnRecord.Infrastructure/OnRecord.Infrastructure.csproj src/OnRecord.Infrastructure/
+COPY src/OnRecord.Infrastructure.AzureIdentity/OnRecord.Infrastructure.AzureIdentity.csproj src/OnRecord.Infrastructure.AzureIdentity/
 COPY src/OnRecord.Infrastructure.AzureTables/OnRecord.Infrastructure.AzureTables.csproj src/OnRecord.Infrastructure.AzureTables/
 COPY src/OnRecord.ServiceDefaults/OnRecord.ServiceDefaults.csproj src/OnRecord.ServiceDefaults/
 COPY src/OnRecord.ChatApi/OnRecord.ChatApi.csproj src/OnRecord.ChatApi/

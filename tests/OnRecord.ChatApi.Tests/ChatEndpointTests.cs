@@ -548,6 +548,57 @@ public sealed class ChatEndpointTests : IDisposable
         Assert.Throws<ArgumentException>(() => server.CreateClient());
     }
 
+    private static Dictionary<string, string> WorkloadIdentitySettings(string provider) => new()
+    {
+        ["Chat:Model:Provider"] = provider,
+        ["Chat:Model:Model"] = "claude-opus-5-5",
+        ["Chat:Model:Auth"] = "workload-identity",
+        ["Chat:Model:WorkloadIdentity:FederationRuleId"] = "fdrl_01contoso",
+        ["Chat:Model:WorkloadIdentity:OrganizationId"] = "00000000-0000-4000-8000-000000000001",
+        ["Chat:Model:WorkloadIdentity:TokenSource"] = "file",
+        ["Chat:Model:WorkloadIdentity:Path"] = "/var/run/secrets/contoso/token",
+        // Blank out any key on the machine running the tests, which would (rightly) stop the server.
+        ["ANTHROPIC_API_KEY"] = "",
+        ["ANTHROPIC_AUTH_TOKEN"] = "",
+    };
+
+    [Theory]
+    [InlineData("anthropic")]
+    [InlineData("anthropic-meai")]
+    public async Task Starts_with_workload_identity_sign_in(string provider)
+    {
+        using var server = new ExampleServer(replaceModel: false, settings: WorkloadIdentitySettings(provider));
+
+        var response = await server.CreateClient().GetAsync("/alive");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("anthropic", "Chat:Model:ApiKey")]
+    [InlineData("anthropic-meai", "Chat:Model:ApiKey")]
+    [InlineData("anthropic", "ANTHROPIC_API_KEY")]
+    public void Refuses_to_start_with_workload_identity_and_a_key(string provider, string keySetting)
+    {
+        var settings = WorkloadIdentitySettings(provider);
+        settings[keySetting] = "unused";
+        using var server = new ExampleServer(replaceModel: false, settings: settings);
+
+        var error = Assert.Throws<InvalidOperationException>(() => server.CreateClient());
+        Assert.Contains(keySetting, error.Message);
+    }
+
+    [Fact]
+    public void Refuses_to_start_with_workload_identity_for_gemini()
+    {
+        var settings = WorkloadIdentitySettings("gemini");
+        settings["Chat:Model:Model"] = "gemini-3.8-flash";
+        using var server = new ExampleServer(replaceModel: false, settings: settings);
+
+        var error = Assert.Throws<ArgumentException>(() => server.CreateClient());
+        Assert.Contains("Chat:Model:Auth", error.Message);
+    }
+
     [Fact]
     public async Task Round_trips_gemini_parallel_tool_calls_thought_signature_and_thinking_usage()
     {

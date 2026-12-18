@@ -37,6 +37,7 @@ The chat API needs a model API key; see [Chat API](#chat-api), or [Containers](#
 | `OnRecord.Domain` | The knowledge model (profile, roles, projects, skills, FAQ, disclosure policy) and its validation. No dependencies. |
 | `OnRecord.Application` | Ports (`IKnowledgeStore`, `IChatModel`, `IUsageGuard`, `IConversationLog`), `RecordQueries`: deterministic lookups that back every tool, `RecordToolbox`: the lookups as model tools, and `AnswerVisitorQuestion`: the chatbot's tool loop. |
 | `OnRecord.Infrastructure` | Adapters. `FileKnowledgeStore` reads and validates a knowledge folder. `AnthropicChatModel` calls Claude through the official Anthropic SDK; `ChatClientChatModel` adapts any `Microsoft.Extensions.AI` `IChatClient`. Usage limits and the conversation log are kept in a SQLite file by default (`SqliteUsageGuard`, `SqliteConversationLog`), or in memory for tests. |
+| `OnRecord.Infrastructure.AzureIdentity` | Optional adapter: signs in to the Claude API with an Azure managed identity instead of an API key (`azure-managed-identity` token source). |
 | `OnRecord.Infrastructure.AzureTables` | Optional adapter: usage limits and the conversation log in Azure Table Storage, for hosts that run several instances. Nothing else depends on Azure. |
 | `OnRecord.McpServer` | Host. Serves the lookups as MCP tools over Streamable HTTP at `/mcp`. |
 | `OnRecord.ChatApi` | Host. Answers visitors' questions at `POST /chat`. |
@@ -105,6 +106,7 @@ Settings (in `appsettings.json`, or environment variables such as `Chat__Limits_
 | `Chat:Model:Provider` | `anthropic` | Model adapter: `anthropic` (native `AnthropicChatModel`), `anthropic-meai` (Anthropic SDK via `Microsoft.Extensions.AI` `IChatClient` with `gen_ai.*` telemetry — preserves Claude prompt caching and `Chat:Model:Effort`), or `gemini` (Google AI Studio Gemini via `Google.GenAI` and `Microsoft.Extensions.AI` `IChatClient`). |
 | `Chat:Model:Model` | (required) | Model id for the chosen provider (for example a current Claude model id or Gemini Flash model id). Pick one that fits your budget. |
 | `Chat:Model:ApiKey` | `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` | API key, if not taken from the environment (`ANTHROPIC_API_KEY` for Anthropic, `GEMINI_API_KEY` / `GOOGLE_API_KEY` for Gemini). Keep it in a secret store, never in the repository. |
+| `Chat:Model:Auth` | `apikey` | How the Anthropic providers sign in: `apikey`, or `workload-identity` (no stored key; an Azure managed identity or a token file). See [Model authentication](docs/hosting.md#model-authentication). |
 | `Chat:Model:MaxOutputTokens` | 2048 | Most tokens in one model reply. |
 | `Chat:Model:Effort` | model default | Optional Claude effort level (`anthropic` / `anthropic-meai` only): `low`, `medium`, `high`, `xhigh` or `max`. `low` usually suits short chat answers. |
 | `Chat:Limits:QuestionsPerClientPerHour` | 30 | Per-visitor limit. Visitors are told apart by an HMAC of their address (see `Chat:ClientKeySecret`). |

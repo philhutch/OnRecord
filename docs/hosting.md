@@ -148,6 +148,59 @@ The reference front end does all of this by itself (see [chat-front-end.md](chat
 
 Proof of work raises the cost of abuse; it doesn't stop a determined attacker with computing power. The rate limits, the hourly question limit and the daily token budget still apply after it. A hosted check could be added as another `IHumanCheck` adapter.
 
+## Model authentication
+
+The chat API signs in to the Claude API in one of two ways, set with `Chat:Model:Auth` (the `anthropic` and `anthropic-meai` providers only):
+
+- **`apikey`** (default): an API key from `Chat:Model:ApiKey` or `ANTHROPIC_API_KEY`. Use this for local runs, with a separate low-limit key kept in User Secrets.
+- **`workload-identity`**: no stored key. The host presents a token from its own identity provider, the Claude API exchanges it for an access token that lasts minutes to hours, and the SDK gets a new one before it expires. See Anthropic's [Workload Identity Federation](https://platform.claude.com/docs/en/manage-claude/workload-identity-federation) guide.
+
+| Setting | What it does |
+| --- | --- |
+| `Chat:Model:WorkloadIdentity:FederationRuleId` | The federation rule id (`fdrl_...`) from the Claude Console. Required. |
+| `Chat:Model:WorkloadIdentity:OrganizationId` | The Claude organization id. Required. |
+| `Chat:Model:WorkloadIdentity:ServiceAccountId` | The service account (`svac_...`) the rule targets, if it needs one. |
+| `Chat:Model:WorkloadIdentity:WorkspaceId` | The workspace (`wrkspc_...` or `default`), when the rule covers more than one. |
+| `Chat:Model:WorkloadIdentity:TokenSource` | `azure-managed-identity` or `file`. |
+| `Chat:Model:WorkloadIdentity:Audience` | For `azure-managed-identity`: the token audience, `api://<app id>`. |
+| `Chat:Model:WorkloadIdentity:ManagedIdentityClientId` | For `azure-managed-identity`: the client id of a user-assigned identity. Leave empty for a system-assigned one. |
+| `Chat:Model:WorkloadIdentity:Path` | For `file`: a file holding the token, read again on every exchange (for example a Kubernetes projected service account token). |
+
+The ids are identifiers, not secrets, so they can sit in plain app settings. With `workload-identity` the API **refuses to start** if `Chat:Model:ApiKey`, `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` is also set, so a key left behind can't quietly take over. The startup log says which mode is in use (never the token).
+
+### Azure managed identity
+
+Contoso hosts Jordan's chat API on Azure Container Apps with a user-assigned managed identity. Once:
+
+1. **Entra audience.** Create an app registration to act as the audience: set its identifier URI to `api://<app id>`, set `api.requestedAccessTokenVersion` to `2` in its manifest, and create its service principal. It needs no secrets or permissions.
+2. **Claude Console** (organization admin). Under Workload identity, connect a Microsoft Entra issuer `https://login.microsoftonline.com/<tenant id>/v2.0` and choose **v2.0** tokens. Then raise the issuer's `max_jwt_lifetime_seconds` to `86400`: managed identity tokens can last 24 hours, and a lower limit fails with a bare 401.
+3. **Federation rule.** One rule per identity: audience `<app id>`, and claims `oid` = the managed identity's principal (object) id and `tid` = the tenant id, with no wildcards. Point it at a service account in the workspace the site should bill to.
+4. **App settings.** On the container, then remove `ANTHROPIC_API_KEY` and its secret:
+
+   ```text
+   Chat__Model__Auth=workload-identity
+   Chat__Model__WorkloadIdentity__FederationRuleId=fdrl_...
+   Chat__Model__WorkloadIdentity__OrganizationId=<organization id>
+   Chat__Model__WorkloadIdentity__ServiceAccountId=svac_...
+   Chat__Model__WorkloadIdentity__TokenSource=azure-managed-identity
+   Chat__Model__WorkloadIdentity__Audience=api://<app id>
+   Chat__Model__WorkloadIdentity__ManagedIdentityClientId=<the identity's client id>
+   ```
+
+To roll back, set `Chat__Model__Auth=apikey` and put the key back. Disabling the rule in the Console cuts the app off at once.
+
+### Trying it locally
+
+`apikey` stays the default, so `dotnet run`, User Secrets, `compose.yaml` and the AppHost need no change. To try the federation path without Azure, add a second rule that matches your own Entra sign-in (`oid` of your user), save a token to a file and use the `file` source:
+
+```bash
+az account get-access-token --resource api://<app id> --query accessToken -o tsv > /tmp/claude-id.jwt
+Chat__Model__Auth=workload-identity Chat__Model__WorkloadIdentity__TokenSource=file \
+  Chat__Model__WorkloadIdentity__Path=/tmp/claude-id.jwt ... dotnet run --project src/OnRecord.ChatApi
+```
+
+The file isn't refreshed, so this lasts as long as the token (about an hour). Unset `ANTHROPIC_API_KEY` in that shell first.
+
 ## CORS
 
 `Chat:AllowedOrigins` lists the sites allowed to call the API from a browser. The API allows `GET` and `POST`, the `Content-Type` and `X-OnRecord-Session` (session token) request headers, and lets the page read `Retry-After`.

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Optional adapter: signs in to the Claude API with an Azure managed identity (workload identity federation).
+       Only hosts on Azure need it; nothing else in OnRecord depends on it. -->
+  <ItemGroup>
+    <ProjectReference Include="..\OnRecord.Infrastructure\OnRecord.Infrastructure.csproj" />
+    <PackageReference Include="Azure.Identity" />
+  </ItemGroup>
+</Project>
