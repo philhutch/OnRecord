@@ -6,6 +6,13 @@ let browser;
 before(async () => { browser = await launch(); });
 after(async () => { await browser?.close(); });
 
+// Fails the test, rather than hanging it, when an expected call never comes.
+function within(promise, ms, what) {
+  let timer;
+  const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("No " + what + " within " + ms + " ms")), ms); });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 const answer = (text, extra = {}) => ({ answer: text, conversationId: "c1", outcome: "Answered", ...extra });
 
 async function ask(page, text) {
@@ -50,27 +57,52 @@ describe("waiting and status", () => {
   });
 
   test("New chat during the human check leaves the new chat clear", async () => {
+    // The warm-up on focus finds the check off; the first POST answers 401, so the retry asks for a second
+    // challenge, which is held until after New chat.
     const challenge = gate();
-    let challengeAsked = gate();
+    const retryAsked = gate();
+    let challenges = 0;
+    let posts = 0;
     const { context, page } = await open(browser, async (route, request) => {
       const path = new URL(request.url()).pathname;
       if (path === "/chat") {
+        posts++;
         return json(route, 401, { answer: "" });
       }
       if (path === "/chat/challenge") {
-        challengeAsked.open();
-        await challenge.promise;
+        challenges++;
+        if (challenges > 1) {
+          retryAsked.open();
+          await challenge.promise;
+        }
         return json(route, 404, {});
       }
       return undefined;
     });
+    // A site's beforeSend hook must not run for a question that New chat has dropped.
+    await page.evaluate(() => {
+      window.hookCalls = 0;
+      window.OnRecordChat.on("beforeSend", () => { window.hookCalls++; });
+    });
+    const isChallenge = (request) => new URL(request.url()).pathname === "/chat/challenge";
+    const warmUp = page.waitForRequest(isChallenge, { timeout: 5000 });
+    await page.focus("[data-question]");
+    await warmUp;
+    await page.waitForFunction(() => sessionStorage.getItem("onrecord-human-check:https://jordan.example/") === "off");
+
     await ask(page, "Has Jordan led a team?");
-    await challengeAsked.promise;
+    await within(retryAsked.promise, 5000, "the retry's challenge");
+    assert.equal(posts, 1);
+    assert.equal(challenges, 2);
+    assert.equal(await page.textContent("[data-status]"), "Checking Jordan Lee's record…");
+
     await page.click("[data-new-chat]");
     challenge.open();
-    // Give the old question every chance to write to the page.
+    // Give the old question every chance to write to the page or send again.
     await page.waitForTimeout(300);
 
+    assert.equal(posts, 1);
+    assert.equal(await page.evaluate(() => window.hookCalls), 1);
     assert.equal(await page.textContent("[data-status]"), "");
     assert.equal(await page.locator("[data-thread] [data-message]").count(), 0);
     assert.equal(await page.getAttribute("[data-chat]", "data-state"), "landing");
