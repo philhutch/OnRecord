@@ -557,7 +557,8 @@ public sealed class ChatEndpointTests : IDisposable
         ["Chat:Model:WorkloadIdentity:OrganizationId"] = "00000000-0000-4000-8000-000000000001",
         ["Chat:Model:WorkloadIdentity:TokenSource"] = "file",
         ["Chat:Model:WorkloadIdentity:Path"] = "/var/run/secrets/contoso/token",
-        // Blank out any key on the machine running the tests, which would (rightly) stop the server.
+        // Blank out any key on the machine running the tests (User Secrets or environment), which would (rightly) stop the server.
+        ["Chat:Model:ApiKey"] = "",
         ["ANTHROPIC_API_KEY"] = "",
         ["ANTHROPIC_AUTH_TOKEN"] = "",
     };

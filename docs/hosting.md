@@ -194,12 +194,20 @@ To roll back, set `Chat__Model__Auth=apikey` and put the key back. Disabling the
 `apikey` stays the default, so `dotnet run`, User Secrets, `compose.yaml` and the AppHost need no change. To try the federation path without Azure, add a second rule that matches your own Entra sign-in (`oid` of your user), save a token to a file and use the `file` source:
 
 ```bash
-az account get-access-token --resource api://<app id> --query accessToken -o tsv > /tmp/claude-id.jwt
-Chat__Model__Auth=workload-identity Chat__Model__WorkloadIdentity__TokenSource=file \
-  Chat__Model__WorkloadIdentity__Path=/tmp/claude-id.jwt ... dotnet run --project src/OnRecord.ChatApi
+unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN
+token_file="$(mktemp)"            # readable by you only
+trap 'rm -f "$token_file"' EXIT
+az account get-access-token --resource api://<app id> --query accessToken -o tsv > "$token_file"
+Chat__Model__Auth=workload-identity \
+Chat__Model__WorkloadIdentity__FederationRuleId=fdrl_... \
+Chat__Model__WorkloadIdentity__OrganizationId=<organization id> \
+Chat__Model__WorkloadIdentity__ServiceAccountId=svac_... \
+Chat__Model__WorkloadIdentity__TokenSource=file \
+Chat__Model__WorkloadIdentity__Path="$token_file" \
+  dotnet run --project src/OnRecord.ChatApi
 ```
 
-The file isn't refreshed, so this lasts as long as the token (about an hour). Unset `ANTHROPIC_API_KEY` in that shell first.
+The file isn't refreshed, so this lasts as long as the token (about an hour). If `Chat:Model:ApiKey` is in your User Secrets, the API refuses to start: clear it for this run, for example with `Chat__Model__ApiKey=` on the same command.
 
 ## CORS
 
