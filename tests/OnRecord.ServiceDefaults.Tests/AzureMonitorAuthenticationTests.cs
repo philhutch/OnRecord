@@ -1,8 +1,11 @@
 using Azure.Identity;
+using Azure.Monitor.OpenTelemetry.AspNetCore;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using OnRecord.ServiceDefaults;
 
 namespace OnRecord.ServiceDefaults.Tests;
@@ -35,6 +38,8 @@ public class AzureMonitorAuthenticationTests
     [InlineData("Authorization=AAD;ClientId=")]
     [InlineData("Authorization=AAD;Secret=x")]
     [InlineData("AAD")]
+    [InlineData("Authorization=Key;Authorization=AAD")]
+    [InlineData("Authorization=AAD;ClientId=not-a-guid;ClientId=11111111-2222-3333-4444-555555555555")]
     public void Invalid_setting_stops_startup_with_a_clear_message(string value)
     {
         var error = Assert.Throws<InvalidOperationException>(() => AzureMonitorAuthentication.CreateCredential(value));
@@ -63,9 +68,30 @@ public class AzureMonitorAuthenticationTests
         builder.WebHost.UseTestServer();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
+            // Override any connection string the test process inherits from its environment.
+            ["APPLICATIONINSIGHTS_CONNECTION_STRING"] = "",
             [AzureMonitorAuthentication.SettingName] = "Authorization=Key",
         });
 
         builder.AddServiceDefaults();
+    }
+
+    [Fact]
+    public void AAD_setting_reaches_the_azure_monitor_options()
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
+        builder.WebHost.UseTestServer();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["APPLICATIONINSIGHTS_CONNECTION_STRING"] =
+                "InstrumentationKey=00000000-0000-0000-0000-000000000000;IngestionEndpoint=https://example.invalid/",
+            [AzureMonitorAuthentication.SettingName] = "Authorization=AAD;ClientId=11111111-2222-3333-4444-555555555555",
+        });
+
+        builder.AddServiceDefaults();
+        using var app = builder.Build();
+
+        var options = app.Services.GetRequiredService<IOptionsMonitor<AzureMonitorOptions>>().Get(Options.DefaultName);
+        Assert.IsType<ManagedIdentityCredential>(options.Credential);
     }
 }

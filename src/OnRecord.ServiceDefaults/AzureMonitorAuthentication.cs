@@ -37,11 +37,11 @@ public static class AzureMonitorAuthentication
 
             if (pair[0].Equals("Authorization", StringComparison.OrdinalIgnoreCase))
             {
-                authorization = pair[1];
+                authorization = authorization is null ? pair[1] : throw Invalid("Authorization appears more than once");
             }
             else if (pair[0].Equals("ClientId", StringComparison.OrdinalIgnoreCase))
             {
-                clientId = pair[1];
+                clientId = clientId is null ? pair[1] : throw Invalid("ClientId appears more than once");
             }
             else
             {
@@ -59,12 +59,12 @@ public static class AzureMonitorAuthentication
             return new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned);
         }
 
-        if (!Guid.TryParse(clientId, out _))
+        if (!Guid.TryParse(clientId, out var parsedClientId))
         {
             throw Invalid("ClientId must be the managed identity's client id (a GUID)");
         }
 
-        return new ManagedIdentityCredential(ManagedIdentityId.FromUserAssignedClientId(clientId));
+        return new ManagedIdentityCredential(ManagedIdentityId.FromUserAssignedClientId(parsedClientId.ToString("D")));
     }
 
     private static InvalidOperationException Invalid(string reason) =>
