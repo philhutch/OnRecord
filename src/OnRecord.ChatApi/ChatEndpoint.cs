@@ -4,8 +4,12 @@ using OnRecord.Application.Chat;
 
 namespace OnRecord.ChatApi;
 
-/// <summary>The body of POST /chat. Leave <see cref="ConversationId"/> out for the first question of a chat.</summary>
-public sealed record ChatRequestBody(string? Message, string? ConversationId);
+/// <summary>
+/// The body of POST /chat. Leave <see cref="ConversationId"/> out for the first question of a chat.
+/// <see cref="Source"/> is an optional link source tag (for example <c>newsletter</c>); the API keeps it with a new
+/// conversation only when it is listed in <c>Chat:SourceTags</c>, and drops it otherwise.
+/// </summary>
+public sealed record ChatRequestBody(string? Message, string? ConversationId, string? Source = null);
 
 /// <summary>The reply to POST /chat. Send <see cref="ConversationId"/> back with the next question.</summary>
 public sealed record ChatResponseBody(string? ConversationId, string Answer, IReadOnlyList<string> Suggestions, ChatOutcome Outcome)
@@ -38,7 +42,7 @@ public static class ChatEndpoint
     {
         // An id that doesn't parse starts a new chat; it never reaches the log.
         ConversationId.TryParse(body?.ConversationId, out var conversationId);
-        var question = new VisitorQuestion(body?.Message ?? "", conversationId, clientKeys.For(http));
+        var question = new VisitorQuestion(body?.Message ?? "", conversationId, clientKeys.For(http)) { Source = body?.Source };
 
         ChatAnswer answer;
         try

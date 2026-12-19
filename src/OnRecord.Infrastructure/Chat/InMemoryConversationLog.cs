@@ -37,13 +37,16 @@ public sealed class InMemoryConversationLog : IConversationLog
                 : null);
     }
 
-    public Task AppendAsync(ConversationId id, ConversationTurn turn, CancellationToken cancellationToken = default)
+    public Task AppendAsync(ConversationId id, ConversationTurn turn, CancellationToken cancellationToken = default) =>
+        AppendAsync(id, turn, null, cancellationToken);
+
+    public Task AppendAsync(ConversationId id, ConversationTurn turn, SourceTag? source, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(turn);
         Prune();
         _conversations.AddOrUpdate(
             id,
-            _ => new Conversation(id, turn.At, [turn]),
+            _ => new Conversation(id, turn.At, [turn]) { Source = source },
             (_, existing) => existing with { Turns = [.. existing.Turns, turn] });
         return Task.CompletedTask;
     }

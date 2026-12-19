@@ -29,7 +29,15 @@ public enum ChatOutcome
 }
 
 /// <summary>A visitor's question. <see cref="ConversationId"/> is null for the first question of a chat.</summary>
-public sealed record VisitorQuestion(string Text, ConversationId? ConversationId, string ClientKey);
+public sealed record VisitorQuestion(string Text, ConversationId? ConversationId, string ClientKey)
+{
+    /// <summary>
+    /// Where the chat started, as the front end read it from the page address (for example <c>?from=newsletter</c>).
+    /// Kept only for a new conversation and only when it is one of <see cref="ChatOptions.SourceTags"/>; anything else
+    /// is dropped.
+    /// </summary>
+    public string? Source { get; init; }
+}
 
 public sealed record ChatAnswer(
     ChatOutcome Outcome,
@@ -61,6 +69,7 @@ public sealed class AnswerVisitorQuestion
     private readonly string _unknownAnswer;
     private readonly KnowledgeBase _knowledge;
     private readonly HashSet<string> _approvedReplies;
+    private readonly HashSet<string> _sourceTags;
     private readonly SemaphoreSlim[] _gates = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
 
     public AnswerVisitorQuestion(
@@ -84,6 +93,7 @@ public sealed class AnswerVisitorQuestion
         _metrics = metrics;
         _instructions = ChatInstructions.For(knowledge, options.ExtraInstructions, options.MaxSuggestions);
         _unknownAnswer = knowledge.Policy.UnknownAnswer;
+        _sourceTags = (options.SourceTags ?? []).Select(t => t.Trim().ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
 
         // Replies the owner wrote word for word. One of these can go out even when no lookup matched the question,
         // for example a declined topic asked about in words its keywords don't cover.
@@ -169,6 +179,9 @@ public sealed class AnswerVisitorQuestion
         var id = conversation?.Id ?? ConversationId.New();
         var history = conversation?.Turns ?? [];
 
+        // Only a conversation that starts here records where it came from, and only with a tag the owner approved.
+        var source = conversation is null ? ApprovedSource(question.Source) : null;
+
         if (history.Count >= _options.MaxTurnsPerConversation)
         {
             stats.FallbackReason = "max_turns";
@@ -182,7 +195,7 @@ public sealed class AnswerVisitorQuestion
             var triggeredAnswer = triggered.Entry.Answer.Trim();
             var triggeredTurn = new ConversationTurn(
                 _time.GetUtcNow(), TranscriptRedactor.Redact(text), TranscriptRedactor.Redact(triggeredAnswer), []);
-            await _log.AppendAsync(id, triggeredTurn, cancellationToken).ConfigureAwait(false);
+            await _log.AppendAsync(id, triggeredTurn, source, cancellationToken).ConfigureAwait(false);
             return new ChatAnswer(ChatOutcome.Answered, id, triggeredAnswer, []);
         }
 
@@ -193,7 +206,7 @@ public sealed class AnswerVisitorQuestion
         {
             var smallTalkTurn = new ConversationTurn(
                 _time.GetUtcNow(), TranscriptRedactor.Redact(text), TranscriptRedactor.Redact(smallTalk.Reply), []);
-            await _log.AppendAsync(id, smallTalkTurn, cancellationToken).ConfigureAwait(false);
+            await _log.AppendAsync(id, smallTalkTurn, source, cancellationToken).ConfigureAwait(false);
             return new ChatAnswer(ChatOutcome.SmallTalk, id, smallTalk.Reply, []);
         }
 
@@ -238,9 +251,12 @@ public sealed class AnswerVisitorQuestion
 
         var turnToLog = new ConversationTurn(
             _time.GetUtcNow(), TranscriptRedactor.Redact(text), TranscriptRedactor.Redact(answer), loop.ToolsCalled);
-        await _log.AppendAsync(id, turnToLog, cancellationToken).ConfigureAwait(false);
+        await _log.AppendAsync(id, turnToLog, source, cancellationToken).ConfigureAwait(false);
         return new ChatAnswer(ChatOutcome.Answered, id, answer, suggestions) { Sources = cited };
     }
+
+    private SourceTag? ApprovedSource(string? text) =>
+        SourceTag.TryParse(text, out var tag) && _sourceTags.Contains(tag.Value.Value) ? tag : null;
 
     private sealed class AskStats
     {

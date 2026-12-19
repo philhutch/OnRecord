@@ -77,7 +77,7 @@ jobs:
           docker stop chat-api > /dev/null
           # .NET ticks: 100 ns since 0001-01-01. One conversation from 0001-01-01 (long expired), one from now.
           now=$(( $(date +%s) * 10000000 + 621355968000000000 ))
-          sudo sqlite3 "$db" "INSERT INTO conversations VALUES ('0000000000000000000000000000dead', 0), ('00000000000000000000000000000f00', $now);
+          sudo sqlite3 "$db" "INSERT INTO conversations (id, started_at) VALUES ('0000000000000000000000000000dead', 0), ('00000000000000000000000000000f00', $now);
             INSERT INTO conversation_turns VALUES ('0000000000000000000000000000dead', 1, 0, 'Q', 'A', '[]'), ('00000000000000000000000000000f00', 1, $now, 'Q', 'A', '[]');"
           docker run --rm -v "$PWD/examples/jordan-sample:/knowledge:ro" -v "$RUNNER_TEMP/chat-data:/data" onrecord-chat-api --cleanup
           test "$(sudo sqlite3 "$db" "SELECT group_concat(id) FROM conversations")" = 00000000000000000000000000000f00

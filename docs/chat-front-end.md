@@ -51,6 +51,10 @@ When the pages are on one host (a static site host) and the API on another (`api
 - A header added by a `beforeSend` hook (below) must also be allowed by the API.
 - A Content Security Policy for the pages needs `connect-src` to include the API's origin. The pages have no inline scripts or styles, so `script-src 'self'` and `style-src 'self'` work. The human check solves its puzzle in a worker started from a `blob:` address; allow it with `worker-src blob:`, or leave it out and the puzzle is solved on the page instead (a little less smooth while typing, same result).
 
+## Link source tag
+
+When the page address has a `from` tag, such as `/ask?from=newsletter`, `chat.js` reads it once when the page loads and sends it as `source` with the first question of each chat (not with follow-ups). It sends only a value shaped like a tag, 1 to 24 letters, digits or hyphens, folded to lower case. No other part of the address goes to the chat API: its calls to `/chat`, `/chat/challenge` and `/chat/session` are sent with no `Referer` header. (The request for the page itself goes to the static host with the whole address, as any link does.) The API keeps the tag only when the owner lists it in `Chat:SourceTags` ([hosting.md](hosting.md#where-chats-come-from-link-source-tags)). A `beforeSend` hook sees it as `request.body.source` and may change or delete it.
+
 ## Human check
 
 When the API's human check is on (`Chat:HumanCheck`, see the API's [hosting guide](hosting.md#human-check)), `chat.js` handles it with nothing to set up:
@@ -97,7 +101,7 @@ A site can add its own script after `chat.js` (a `defer` script runs in time) an
 // (the question goes back in the box and the error's message is shown). The built-in human check has already added
 // its X-OnRecord-Session header by then.
 OnRecordChat.on("beforeSend", async (request) => {
-  // request = { url, headers, body: { message, conversationId } }
+  // request = { url, headers, body: { message, conversationId, source? } }
   request.headers["X-Example-Token"] = await getToken();
 });
 

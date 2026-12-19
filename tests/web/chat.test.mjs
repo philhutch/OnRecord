@@ -261,3 +261,74 @@ describe("contrast themes and right to left", () => {
     await context.close();
   });
 });
+
+describe("link source tag", () => {
+  async function bodies(query) {
+    const sent = [];
+    const { context, page } = await open(browser, async (route, request) => {
+      if (new URL(request.url()).pathname === "/chat") {
+        sent.push(request.postDataJSON());
+        return json(route, 200, answer("Jordan works at Fabrikam."));
+      }
+      return undefined;
+    }, { query });
+    await ask(page, "Where does Jordan work?");
+    await page.locator("[data-from=answer]").first().waitFor();
+    await ask(page, "Since when?");
+    await page.locator("[data-from=answer]").nth(1).waitFor();
+    await context.close();
+    return sent;
+  }
+
+  test("sends ?from= with the first question of a chat only", async () => {
+    const sent = await bodies("?from=Newsletter");
+    assert.equal(sent.length, 2);
+    assert.equal(sent[0].source, "newsletter");
+    assert.equal(sent[0].conversationId, null);
+    assert.equal("source" in sent[1], false);
+    assert.equal(sent[1].conversationId, "c1");
+  });
+
+  test("sends no part of the page address to the API, even through the Referer header", async () => {
+    const calls = [];
+    let posts = 0;
+    const { context, page } = await open(browser, async (route, request) => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith("/chat")) {
+        calls.push({ path, referer: await request.headerValue("referer"), body: request.postData() || "" });
+      }
+      if (path === "/chat") {
+        posts++;
+        return posts === 1 ? json(route, 401, { answer: "" }) : json(route, 200, answer("Jordan works at Fabrikam."));
+      }
+      if (path === "/chat/challenge") {
+        // salt "s" + 0 hashes to this, so the puzzle is solved at once.
+        return json(route, 200, {
+          algorithm: "SHA-256",
+          challenge: "ec18eac8d758b1eba52d3c10d39adc6dd9806472cb4ae069635d383d9086a513",
+          salt: "s", maxnumber: 10, signature: "sig",
+        });
+      }
+      if (path === "/chat/session") {
+        return json(route, 200, { token: "t1", expiresAt: new Date(Date.now() + 3600000).toISOString() });
+      }
+      return undefined;
+    }, { query: "?from=not%20a%20tag&other=contoso" });
+    await ask(page, "Where does Jordan work?");
+    await page.locator("[data-from=answer]").waitFor();
+    await context.close();
+
+    assert.deepEqual([...new Set(calls.map((c) => c.path))].sort(), ["/chat", "/chat/challenge", "/chat/session"]);
+    for (const call of calls) {
+      assert.equal(call.referer, null, call.path + " sent a Referer");
+      assert.ok(!call.body.includes("contoso") && !call.body.includes("not a tag"), call.path + " sent the address");
+    }
+  });
+
+  test("sends no source without ?from= or with one that isn't a tag", async () => {
+    for (const query of ["", "?from=", "?from=" + "a".repeat(25), "?from=" + encodeURIComponent("hi there"), "?ref=newsletter"]) {
+      const sent = await bodies(query);
+      assert.equal("source" in sent[0], false, "query " + JSON.stringify(query));
+    }
+  });
+});

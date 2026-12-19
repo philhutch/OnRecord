@@ -54,9 +54,57 @@ It deletes what has expired and exits.
 
 ### What the stores hold about visitors
 
-The conversation log holds the question and answer text (emails and phone numbers masked), the tools called and the times, under a random conversation id. It holds no address and no client key.
+The conversation log holds the question and answer text (emails and phone numbers masked), the tools called and the times, under a random conversation id, plus the link source tag when the chat started from a tagged link (see below). It holds no address, no client key, no referrer and no user agent.
 
 The limit store holds, for up to an hour after a visitor's last question, an opaque key for that visitor and the times of their questions. The key is an HMAC of their address. Set `Chat:ClientKeySecret` (at least 32 random characters, kept in a secret store) so the key stays the same across restarts and instances; otherwise a new secret is made each time the server starts, and per-visitor limits start over with it. The daily budget is not affected either way.
+
+### Where chats come from (link source tags)
+
+An owner who shares the chat page in a few places can tell which one starts conversations, without an analytics service, cookies or a third-party script. Give each place its own link with a short `from` tag, and list the tags in the API settings:
+
+```json
+"Chat": { "SourceTags": ["newsletter", "business-card"] }
+```
+
+Jordan's newsletter then links to `https://jordan-sample.example/ask?from=newsletter`, and the QR code on the business card to `?from=business-card`.
+
+- The reference front end reads `from` from the page address once and sends it as `source` with the first question of a chat ([chat-front-end.md](chat-front-end.md#link-source-tag)). Nothing else about the visit is sent to the API, not even the page address in a `Referer` header.
+- The API keeps the tag with the conversation only when it is in `Chat:SourceTags`; anything else is dropped, never stored. A tag is 1 to 24 lowercase letters, digits or hyphens (`^[a-z0-9-]{1,24}$`; upper case is folded), and the API refuses to start if a listed tag isn't. With no tags listed (the default), nothing is kept.
+- Stores that implement `IConversationLog` keep it through the `AppendAsync` overload that takes a `SourceTag`. A store written before tags existed keeps working: the interface's default for that overload logs the turn and drops the tag.
+- It is stored once per conversation, from its first question, and never changes after that. It lives inside the same anonymous log, under the same retention, and is deleted with the conversation.
+- The chat notice already says questions are kept; an owner who uses tags may add "and which link you came from" to their notice.
+
+**Limits:** only visits that ask at least one question are counted. A visitor who opens the page and leaves, or whose first question is stopped by a limit, isn't in the log at all. Anyone can type a listed tag into the address, so the counts are a guide, not proof.
+
+#### Counting chats by source
+
+Both queries count conversations that started in the last 90 days; change `90` to match `Chat:Log:RetentionDays` or to look at a shorter window. Without the date filter they would also count expired conversations still waiting for the cleanup job. Chats with no tag show as `(none)`.
+
+SQLite (on the machine or volume that holds `Chat:Store:Sqlite:Path`; `started_at` is in .NET ticks):
+
+```
+sqlite3 data/onrecord.db "SELECT COALESCE(source, '(none)') AS source, COUNT(*) AS chats FROM conversations
+  WHERE started_at >= (CAST(strftime('%s', 'now', '-90 days') AS INTEGER) + 62135596800) * 10000000
+  GROUP BY 1 ORDER BY 2 DESC, 1"
+```
+
+Azure Table Storage keeps the tag as `Source` on the first turn of each conversation (row key `000001`) in the `{TablePrefix}Conversations` table. A query returns at most 1,000 rows a page, so this Bash script (it runs in Azure Cloud Shell, and needs the Azure CLI and `jq`) follows the continuation marker until the last page, then counts. If any page fails, it prints no partial counts. Sign in with a role that can read table data, such as Storage Table Data Reader:
+
+```bash
+account=<storage account>
+cutoff=$(date -u -d '90 days ago' +%Y-%m-%dT%H:%M:%SZ)
+marker=()
+tags=$(while :; do
+  page=$(az storage entity query --auth-mode login --account-name "$account" --table-name OnRecordConversations \
+    --filter "RowKey eq '000001' and StartedAt ge datetime'$cutoff'" \
+    --select Source --num-results 1000 "${marker[@]}" -o json) || exit 1
+  jq -r '.items[] | .Source // "(none)"' <<<"$page"
+  next=$(jq -r '.nextMarker // {} | select(.nextpartitionkey) | "nextpartitionkey=\(.nextpartitionkey) nextrowkey=\(.nextrowkey)"' <<<"$page")
+  [ -n "$next" ] || break
+  read -ra marker <<<"--marker $next"
+done) || { echo "The query failed; no counts printed." >&2; exit 1; }
+[ -n "$tags" ] && sort <<<"$tags" | uniq -c | sort -rn
+```
 
 ## Behind a proxy
 

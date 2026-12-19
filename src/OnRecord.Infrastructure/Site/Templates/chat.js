@@ -34,7 +34,8 @@
 
   // --- Hooks for a site's own script, loaded after this one (a deferred script runs in time).
   //   OnRecordChat.on("beforeSend", async (request) => { request.headers["X-Example"] = "..."; });
-  //     request = { url, headers, body: { message, conversationId } }. Change it in place; throw to cancel.
+  //     request = { url, headers, body: { message, conversationId, source? } }. Change it in place; throw to cancel.
+  //     source is the page address's ?from= tag, on a chat's first question only.
   //     The built-in human check has already added its session token header by then.
   //   OnRecordChat.on("afterAnswer", (element, response) => { ... });
   //     element is the answer's message element; response is the parsed POST /chat body (for example, to show sources).
@@ -142,6 +143,9 @@
     var apiBase = app.getAttribute("data-api-base") || "";
     var resumeUrl = pageUrl(app.getAttribute("data-resume-url") || "resume/");
     var chatUrl = endpoint(apiBase, "chat");
+    // Where the visit came from, as the link put it (?from=newsletter). Read once; sent only with the first question
+    // of a chat, and the API keeps it only when it is one of the owner's Chat:SourceTags.
+    var source = linkSource();
     var check = humanCheck(apiBase);
     var maxLength = parseInt(question.getAttribute("maxlength") || "0", 10);
     var defaultPlaceholder = question.getAttribute("placeholder") || "";
@@ -275,6 +279,9 @@
           headers: { "Content-Type": "application/json" },
           body: { message: text, conversationId: state.conversationId || null },
         };
+        if (!state.conversationId && source) {
+          request.body.source = source;
+        }
         try {
           // The waiting cue is set once, before the loop: a second status line would be announced again.
           var token = await check.token(attempt > 0);
@@ -301,6 +308,8 @@
             headers: request.headers,
             body: JSON.stringify(request.body),
             credentials: "omit",
+            // The page address can carry more than the tag (?from=...&anything); none of it goes to the API.
+            referrerPolicy: "no-referrer",
             signal: controller ? controller.signal : undefined,
           });
           body = await response.json().catch(function () { return null; });
@@ -844,7 +853,7 @@
     }
 
     async function solveOne() {
-      var response = await fetch(challengeUrl, { credentials: "omit", cache: "no-store" });
+      var response = await fetch(challengeUrl, { credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" });
       if (response.status === 404) {
         write(tabStore, CHECK_KEY, "off");
         return null;
@@ -869,6 +878,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ solution: solution }),
         credentials: "omit",
+        referrerPolicy: "no-referrer",
       });
       var body = await session.json().catch(function () { return null; });
       if (!session.ok || !body || typeof body.token !== "string") {
@@ -1046,6 +1056,16 @@
       };
       worker.postMessage(task);
     });
+  }
+
+  // The ?from= tag of the page address, when it has the shape of a tag (^[a-z0-9-]{1,24}$, any case); otherwise null.
+  function linkSource() {
+    try {
+      var tag = (new URL(window.location.href).searchParams.get("from") || "").trim().toLowerCase();
+      return /^[a-z0-9-]{1,24}$/.test(tag) ? tag : null;
+    } catch (error) {
+      return null;
+    }
   }
 
   function absolute(url) {

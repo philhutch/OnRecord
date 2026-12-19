@@ -30,4 +30,8 @@ public readonly record struct ConversationId
 /// <summary>One question and the answer given, with the tools the model called on the way.</summary>
 public sealed record ConversationTurn(DateTimeOffset At, string Question, string Answer, IReadOnlyList<string> ToolsCalled);
 
-public sealed record Conversation(ConversationId Id, DateTimeOffset StartedAt, IReadOnlyList<ConversationTurn> Turns);
+public sealed record Conversation(ConversationId Id, DateTimeOffset StartedAt, IReadOnlyList<ConversationTurn> Turns)
+{
+    /// <summary>The approved tag for where the chat started (see <see cref="SourceTag"/>), or null when it had none.</summary>
+    public SourceTag? Source { get; init; }
+}

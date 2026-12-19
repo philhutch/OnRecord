@@ -52,6 +52,7 @@ var retentionDays = chatSection.GetValue("Log:RetentionDays", 90);
 builder.Services.AddSingleton(chatOptions);
 builder.Services.AddSingleton(TimeProvider.System);
 limits.Validate();
+chatOptions.Validate();
 if (retentionDays < 1)
 {
     throw new InvalidOperationException("Chat:Log:RetentionDays must be at least 1.");

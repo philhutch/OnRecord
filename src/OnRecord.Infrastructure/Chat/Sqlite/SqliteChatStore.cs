@@ -30,7 +30,8 @@ public sealed class SqliteChatStore
         CREATE INDEX IF NOT EXISTS spent_challenges_expires_at ON spent_challenges (expires_at);
         CREATE TABLE IF NOT EXISTS conversations (
             id TEXT PRIMARY KEY,
-            started_at INTEGER NOT NULL
+            started_at INTEGER NOT NULL,
+            source TEXT
         );
         CREATE INDEX IF NOT EXISTS conversations_started_at ON conversations (started_at);
         CREATE TABLE IF NOT EXISTS conversation_turns (
@@ -93,6 +94,27 @@ public sealed class SqliteChatStore
         using var command = connection.CreateCommand();
         command.CommandText = Schema;
         command.ExecuteNonQuery();
+        AddMissingColumns(connection);
         return true;
+    }
+
+    /// <summary>Brings a file made by an older version up to date. Each step only adds; nothing is rewritten.</summary>
+    private static void AddMissingColumns(SqliteConnection connection)
+    {
+        using var columns = connection.CreateCommand();
+        columns.CommandText = "SELECT COUNT(*) FROM pragma_table_info('conversations') WHERE name = 'source'";
+        if ((long)columns.ExecuteScalar()! == 0)
+        {
+            using var add = connection.CreateCommand();
+            add.CommandText = "ALTER TABLE conversations ADD COLUMN source TEXT";
+            try
+            {
+                add.ExecuteNonQuery();
+            }
+            catch (SqliteException ex) when (ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase))
+            {
+                // Another process sharing the file added it first.
+            }
+        }
     }
 }

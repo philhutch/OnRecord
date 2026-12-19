@@ -12,7 +12,8 @@ namespace OnRecord.Infrastructure.AzureTables;
 /// number as the row key. Two instances that append to the same conversation at once can't both write the same turn
 /// number, so the later one reads again and takes the next. Table Storage has no automatic expiry, so conversations
 /// past retention are hidden on read and deleted by <see cref="PurgeExpiredAsync"/>, which the host runs on a timer
-/// or as a scheduled job.
+/// or as a scheduled job. The first turn's entity (row key <c>000001</c>) also holds the conversation's
+/// <c>Source</c> tag, when it has one, so chats can be counted by source with one query on that row key.
 /// </summary>
 public sealed class TableConversationLog : IConversationLog, IStoreMaintenance
 {
@@ -55,10 +56,16 @@ public sealed class TableConversationLog : IConversationLog, IStoreMaintenance
             row.GetString("Question") ?? "",
             row.GetString("Answer") ?? "",
             JsonSerializer.Deserialize<List<string>>(row.GetString("Tools") ?? "[]") ?? [])).ToList();
-        return new Conversation(id, startedAt, turns);
+        return new Conversation(id, startedAt, turns)
+        {
+            Source = SourceTag.TryParse(rows[0].GetString("Source"), out var source) ? source : null,
+        };
     }
 
-    public async Task AppendAsync(ConversationId id, ConversationTurn turn, CancellationToken cancellationToken = default)
+    public Task AppendAsync(ConversationId id, ConversationTurn turn, CancellationToken cancellationToken = default) =>
+        AppendAsync(id, turn, null, cancellationToken);
+
+    public async Task AppendAsync(ConversationId id, ConversationTurn turn, SourceTag? source, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(turn);
         await _store.EnsureCreatedAsync(cancellationToken).ConfigureAwait(false);
@@ -74,6 +81,10 @@ public sealed class TableConversationLog : IConversationLog, IStoreMaintenance
                 ["Answer"] = Cut(turn.Answer),
                 ["Tools"] = JsonSerializer.Serialize(turn.ToolsCalled),
             };
+            if (existing.Count == 0 && source is { } tag)
+            {
+                entity["Source"] = tag.Value;
+            }
 
             try
             {
