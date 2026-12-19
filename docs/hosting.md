@@ -173,7 +173,7 @@ The ids are identifiers, not secrets, so they can sit in plain app settings. Wit
 Contoso hosts Jordan's chat API on Azure Container Apps with a user-assigned managed identity. Once:
 
 1. **Entra audience.** Create an app registration to act as the audience: set its identifier URI to `api://<app id>`, set `api.requestedAccessTokenVersion` to `2` in its manifest, and create its service principal. It needs no secrets or permissions.
-2. **Claude Console** (organization admin). Under Workload identity, connect a Microsoft Entra issuer `https://login.microsoftonline.com/<tenant id>/v2.0` and choose **v2.0** tokens. Then raise the issuer's `max_jwt_lifetime_seconds` to `86400`: managed identity tokens can last 24 hours, and a lower limit fails with a bare 401.
+2. **Claude Console** (organization admin). Under Workload identity, connect a Microsoft Entra issuer `https://login.microsoftonline.com/<tenant id>/v2.0` and choose **v2.0** tokens. Then edit the issuer: set **Maximum token lifetime** to **25 hours** and turn **off** single-use tokens (JTI replay protection). Managed identity tokens last a little over 24 hours, so 24 is not enough (the Console's authentication events show `jwt_lifetime_too_long`), and Azure hands out the same cached token for each exchange, which single-use would reject.
 3. **Federation rule.** One rule per identity: audience `<app id>`, and claims `oid` = the managed identity's principal (object) id and `tid` = the tenant id, with no wildcards. Point it at a service account in the workspace the site should bill to.
 4. **App settings.** On the container, without `ANTHROPIC_API_KEY`:
 
