@@ -14,9 +14,13 @@ public interface IConversationLog
     /// <summary>The conversation, or null when it is unknown or has expired.</summary>
     Task<Conversation?> GetAsync(ConversationId id, CancellationToken cancellationToken = default);
 
+    Task AppendAsync(ConversationId id, ConversationTurn turn, CancellationToken cancellationToken = default);
+
     /// <summary>
-    /// Adds a turn. <paramref name="source"/> is kept only when this turn starts the conversation; on a later turn it
-    /// is ignored, so a conversation's source never changes.
+    /// Adds a turn with the conversation's link source tag. <paramref name="source"/> is kept only when this turn starts
+    /// the conversation; on a later turn it is ignored, so a conversation's source never changes. The built-in stores
+    /// keep it; a store written before source tags existed inherits this default, which drops the tag and logs the turn.
     /// </summary>
-    Task AppendAsync(ConversationId id, ConversationTurn turn, SourceTag? source = null, CancellationToken cancellationToken = default);
+    Task AppendAsync(ConversationId id, ConversationTurn turn, SourceTag? source, CancellationToken cancellationToken = default) =>
+        AppendAsync(id, turn, cancellationToken);
 }

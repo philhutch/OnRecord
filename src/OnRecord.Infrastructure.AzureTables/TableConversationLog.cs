@@ -62,7 +62,10 @@ public sealed class TableConversationLog : IConversationLog, IStoreMaintenance
         };
     }
 
-    public async Task AppendAsync(ConversationId id, ConversationTurn turn, SourceTag? source = null, CancellationToken cancellationToken = default)
+    public Task AppendAsync(ConversationId id, ConversationTurn turn, CancellationToken cancellationToken = default) =>
+        AppendAsync(id, turn, null, cancellationToken);
+
+    public async Task AppendAsync(ConversationId id, ConversationTurn turn, SourceTag? source, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(turn);
         await _store.EnsureCreatedAsync(cancellationToken).ConfigureAwait(false);

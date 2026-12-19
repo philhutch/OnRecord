@@ -67,7 +67,10 @@ public sealed class SqliteConversationLog : IConversationLog, IStoreMaintenance
         return new Conversation(id, new DateTimeOffset(startedTicks, TimeSpan.Zero), turns) { Source = source };
     }
 
-    public async Task AppendAsync(ConversationId id, ConversationTurn turn, SourceTag? source = null, CancellationToken cancellationToken = default)
+    public Task AppendAsync(ConversationId id, ConversationTurn turn, CancellationToken cancellationToken = default) =>
+        AppendAsync(id, turn, null, cancellationToken);
+
+    public async Task AppendAsync(ConversationId id, ConversationTurn turn, SourceTag? source, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(turn);
 

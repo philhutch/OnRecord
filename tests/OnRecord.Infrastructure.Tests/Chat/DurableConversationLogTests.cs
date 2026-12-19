@@ -183,6 +183,8 @@ public class DurableConversationLogTests
     [Fact]
     public async Task Sqlite_counts_conversations_by_source_with_the_documented_query()
     {
+        // The query uses the real clock, so the conversations do too.
+        _time.Now = DateTimeOffset.UtcNow;
         var place = DurableStores.NewLocation("sqlite");
         var log = place.Log(Retention, _time);
         SourceTag.TryParse("newsletter", out var newsletter);
@@ -191,12 +193,18 @@ public class DurableConversationLogTests
         await log.AppendAsync(ConversationId.New(), new ConversationTurn(_time.Now, "Q", "A", []), newsletter);
         await log.AppendAsync(ConversationId.New(), new ConversationTurn(_time.Now, "Q", "A", []), card);
         await log.AppendAsync(ConversationId.New(), new ConversationTurn(_time.Now, "Q", "A", []));
+        // Expired an hour ago and not yet cleaned up: not counted.
+        await log.AppendAsync(ConversationId.New(), new ConversationTurn(_time.Now.AddDays(-90).AddHours(-1), "Q", "A", []), card);
 
         // The query in docs/hosting.md, "Counting chats by source".
         await using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={place.Where};Pooling=False");
         await connection.OpenAsync();
         await using var count = connection.CreateCommand();
-        count.CommandText = "SELECT COALESCE(source, '(none)') AS source, COUNT(*) AS chats FROM conversations GROUP BY 1 ORDER BY 2 DESC, 1";
+        count.CommandText = """
+            SELECT COALESCE(source, '(none)') AS source, COUNT(*) AS chats FROM conversations
+              WHERE started_at >= (CAST(strftime('%s', 'now', '-90 days') AS INTEGER) + 62135596800) * 10000000
+              GROUP BY 1 ORDER BY 2 DESC, 1
+            """;
         var rows = new List<string>();
         await using var reader = await count.ExecuteReaderAsync();
         while (await reader.ReadAsync())

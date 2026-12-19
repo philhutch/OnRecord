@@ -112,3 +112,39 @@ public class ChatSourceTagTests
         }
     }
 }
+
+/// <summary>A store written before source tags existed: it implements only the original AppendAsync.</summary>
+public class LegacyConversationLogTests
+{
+    private sealed class OldStore : OnRecord.Application.Ports.IConversationLog
+    {
+        public List<ConversationTurn> Turns { get; } = [];
+
+        public Task<Conversation?> GetAsync(ConversationId id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Conversation?>(null);
+
+        public Task AppendAsync(ConversationId id, ConversationTurn turn, CancellationToken cancellationToken = default)
+        {
+            Turns.Add(turn);
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task Still_logs_the_turn_and_drops_the_tag()
+    {
+        var store = new OldStore();
+        var knowledge = RecordQueriesTests.Knowledge();
+        var chat = new AnswerVisitorQuestion(
+            new ScriptedModel(ScriptedModel.Say("Jordan works at Fabrikam.")),
+            new RecordToolbox(new RecordQueries(knowledge), knowledge),
+            new FakeGuard(),
+            store,
+            knowledge,
+            new ChatOptions { SourceTags = ["newsletter"] });
+
+        await chat.AskAsync(new VisitorQuestion("Where does Jordan work?", null, "client-1") { Source = "newsletter" });
+
+        Assert.Equal("Where does Jordan work?", Assert.Single(store.Turns).Question);
+    }
+}

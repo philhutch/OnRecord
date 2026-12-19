@@ -53,7 +53,7 @@ When the pages are on one host (a static site host) and the API on another (`api
 
 ## Link source tag
 
-When the page address has a `from` tag, such as `/ask?from=newsletter`, `chat.js` reads it once when the page loads and sends it as `source` with the first question of each chat (not with follow-ups). It sends only a value shaped like a tag, 1 to 24 letters, digits or hyphens, folded to lower case; anything else, and every other part of the address, stays in the browser. The API keeps the tag only when the owner lists it in `Chat:SourceTags` ([hosting.md](hosting.md#where-chats-come-from-link-source-tags)). A `beforeSend` hook sees it as `request.body.source` and may change or delete it.
+When the page address has a `from` tag, such as `/ask?from=newsletter`, `chat.js` reads it once when the page loads and sends it as `source` with the first question of each chat (not with follow-ups). It sends only a value shaped like a tag, 1 to 24 letters, digits or hyphens, folded to lower case. No other part of the address goes to the chat API: its calls to `/chat`, `/chat/challenge` and `/chat/session` are sent with no `Referer` header. (The request for the page itself goes to the static host with the whole address, as any link does.) The API keeps the tag only when the owner lists it in `Chat:SourceTags` ([hosting.md](hosting.md#where-chats-come-from-link-source-tags)). A `beforeSend` hook sees it as `request.body.source` and may change or delete it.
 
 ## Human check
 

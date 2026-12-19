@@ -308,6 +308,8 @@
             headers: request.headers,
             body: JSON.stringify(request.body),
             credentials: "omit",
+            // The page address can carry more than the tag (?from=...&anything); none of it goes to the API.
+            referrerPolicy: "no-referrer",
             signal: controller ? controller.signal : undefined,
           });
           body = await response.json().catch(function () { return null; });
@@ -851,7 +853,7 @@
     }
 
     async function solveOne() {
-      var response = await fetch(challengeUrl, { credentials: "omit", cache: "no-store" });
+      var response = await fetch(challengeUrl, { credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" });
       if (response.status === 404) {
         write(tabStore, CHECK_KEY, "off");
         return null;
@@ -876,6 +878,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ solution: solution }),
         credentials: "omit",
+        referrerPolicy: "no-referrer",
       });
       var body = await session.json().catch(function () { return null; });
       if (!session.ok || !body || typeof body.token !== "string") {
