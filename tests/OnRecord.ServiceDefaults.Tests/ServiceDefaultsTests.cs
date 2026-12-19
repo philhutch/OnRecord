@@ -66,6 +66,7 @@ public sealed class ServiceDefaultsTests
             ["OTEL_EXPORTER_OTLP_ENDPOINT"] = "http://localhost:4317",
             ["APPLICATIONINSIGHTS_CONNECTION_STRING"] =
                 "InstrumentationKey=00000000-0000-0000-0000-000000000000;IngestionEndpoint=https://example.invalid/",
+            ["APPLICATIONINSIGHTS_AUTHENTICATION_STRING"] = "Authorization=AAD;ClientId=11111111-2222-3333-4444-555555555555",
         };
 
         await using var app = CreateTestApp("Production", settings);

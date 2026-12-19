@@ -70,7 +70,7 @@ The MCP server calls no model and keeps no data, so it needs no volume and no se
 
 - **Probes:** `GET /health` (ready: every check passes) and `GET /alive` (live). The images have no `HEALTHCHECK` instruction, because container platforms run their own HTTP probes; point them at these paths.
 - **Cleanup:** the chat API cleans up expired data when it starts and every `Chat__Store__CleanupIntervalHours`. Where the container may not stay up that long, run the same image as a scheduled job with `--cleanup` added to the command (`docker run ... onrecord-chat-api --cleanup`); it deletes what has expired and exits.
-- **Telemetry:** off unless you set `OTEL_EXPORTER_OTLP_ENDPOINT` (and, if needed, `OTEL_EXPORTER_OTLP_HEADERS` and `OTEL_SERVICE_NAME`). Traces, metrics and logs then go to any OpenTelemetry collector. No question or answer text is sent.
+- **Telemetry:** off unless you set `OTEL_EXPORTER_OTLP_ENDPOINT` (and, if needed, `OTEL_EXPORTER_OTLP_HEADERS` and `OTEL_SERVICE_NAME`). Traces, metrics and logs then go to any OpenTelemetry collector. No question or answer text is sent. For Azure Monitor, set `APPLICATIONINSIGHTS_CONNECTION_STRING` instead. If the Application Insights resource has local authentication turned off, also set `APPLICATIONINSIGHTS_AUTHENTICATION_STRING=Authorization=AAD;ClientId=<client id>` (or just `Authorization=AAD` for a system-assigned identity) and give that managed identity the **Monitoring Metrics Publisher** role on the resource. A value in any other form stops the container at startup.
 
 ## One chat API instance
 
