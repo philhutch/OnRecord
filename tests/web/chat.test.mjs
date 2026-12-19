@@ -261,3 +261,38 @@ describe("contrast themes and right to left", () => {
     await context.close();
   });
 });
+
+describe("link source tag", () => {
+  async function bodies(query) {
+    const sent = [];
+    const { context, page } = await open(browser, async (route, request) => {
+      if (new URL(request.url()).pathname === "/chat") {
+        sent.push(request.postDataJSON());
+        return json(route, 200, answer("Jordan works at Fabrikam."));
+      }
+      return undefined;
+    }, { query });
+    await ask(page, "Where does Jordan work?");
+    await page.locator("[data-from=answer]").first().waitFor();
+    await ask(page, "Since when?");
+    await page.locator("[data-from=answer]").nth(1).waitFor();
+    await context.close();
+    return sent;
+  }
+
+  test("sends ?from= with the first question of a chat only", async () => {
+    const sent = await bodies("?from=Newsletter");
+    assert.equal(sent.length, 2);
+    assert.equal(sent[0].source, "newsletter");
+    assert.equal(sent[0].conversationId, null);
+    assert.equal("source" in sent[1], false);
+    assert.equal(sent[1].conversationId, "c1");
+  });
+
+  test("sends no source without ?from= or with one that isn't a tag", async () => {
+    for (const query of ["", "?from=", "?from=" + "a".repeat(25), "?from=" + encodeURIComponent("hi there"), "?ref=newsletter"]) {
+      const sent = await bodies(query);
+      assert.equal("source" in sent[0], false, "query " + JSON.stringify(query));
+    }
+  });
+});

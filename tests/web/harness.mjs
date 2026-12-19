@@ -40,9 +40,11 @@ export async function landingPage() {
 }
 
 // Opens the landing page. api(route, request) answers every call to the chat API; return nothing to send a 404.
-// The page's own files are served from the templates folder.
+// The page's own files are served from the templates folder. options.query is added to the page address (for
+// example "?from=newsletter"); the other options go to the browser context.
 export async function open(browser, api, options = {}) {
-  const context = await browser.newContext(options);
+  const { query = "", ...contextOptions } = options;
+  const context = await browser.newContext(contextOptions);
   const page = await context.newPage();
   const html = await landingPage();
   await context.route(ORIGIN + "/**", async (route) => {
@@ -61,7 +63,7 @@ export async function open(browser, api, options = {}) {
     }
     return undefined;
   });
-  await page.goto(ORIGIN + "/");
+  await page.goto(ORIGIN + "/" + query);
   return { context, page };
 }
 

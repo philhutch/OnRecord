@@ -30,6 +30,13 @@ public sealed class ChatOptions
     /// <summary>The reply when the model's answer is cut off by its output limit.</summary>
     public string TooLongAnswer { get; set; } = "That answer ran too long to show here. Please ask about one part of it at a time.";
 
+    /// <summary>
+    /// The link source tags this site accepts (for example <c>newsletter</c> and <c>business-card</c>), each
+    /// <c>^[a-z0-9-]{1,24}$</c>. A new conversation whose front end sends one of these keeps it in the conversation log;
+    /// any other tag is dropped. Empty (the default) keeps none.
+    /// </summary>
+    public List<string> SourceTags { get; set; } = [];
+
     /// <summary>Throws when a setting is out of range, so a bad configuration stops the host at startup.</summary>
     public void Validate()
     {
@@ -47,6 +54,16 @@ public sealed class ChatOptions
         AtLeast(HistoryTurns, 0, nameof(HistoryTurns));
         AtLeast(MaxSuggestions, 0, nameof(MaxSuggestions));
         AtLeast(MaxSources, 0, nameof(MaxSources));
+        foreach (var tag in SourceTags ?? [])
+        {
+            if (!SourceTag.TryParse(tag, out _))
+            {
+                throw new ArgumentException(
+                    $"Chat:SourceTags entry '{tag}' must be 1 to {SourceTag.MaxLength} lowercase letters, digits or hyphens.",
+                    nameof(SourceTags));
+            }
+        }
+
         if (string.IsNullOrWhiteSpace(LimitReachedAnswer))
         {
             throw new ArgumentException("Chat:LimitReachedAnswer can't be blank.", nameof(LimitReachedAnswer));

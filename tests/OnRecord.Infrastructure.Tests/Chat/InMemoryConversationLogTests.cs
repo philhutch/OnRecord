@@ -24,6 +24,20 @@ public class InMemoryConversationLogTests
     }
 
     [Fact]
+    public async Task Keeps_the_source_tag_from_the_first_turn_only()
+    {
+        var log = new InMemoryConversationLog(TimeSpan.FromDays(90), _time);
+        var id = ConversationId.New();
+        SourceTag.TryParse("newsletter", out var newsletter);
+        SourceTag.TryParse("business-card", out var card);
+
+        await log.AppendAsync(id, new ConversationTurn(_time.Now, "Q1", "A1", []), newsletter);
+        await log.AppendAsync(id, new ConversationTurn(_time.Now.AddMinutes(1), "Q2", "A2", []), card);
+
+        Assert.Equal(newsletter, (await log.GetAsync(id))!.Source);
+    }
+
+    [Fact]
     public async Task Forgets_a_conversation_after_the_retention_period()
     {
         var log = new InMemoryConversationLog(TimeSpan.FromDays(90), _time);

@@ -86,11 +86,11 @@ internal sealed class FakeLog : IConversationLog
     public Task<Conversation?> GetAsync(ConversationId id, CancellationToken cancellationToken = default) =>
         Task.FromResult(Conversations.GetValueOrDefault(id));
 
-    public Task AppendAsync(ConversationId id, ConversationTurn turn, CancellationToken cancellationToken = default)
+    public Task AppendAsync(ConversationId id, ConversationTurn turn, SourceTag? source = null, CancellationToken cancellationToken = default)
     {
         Conversations[id] = Conversations.TryGetValue(id, out var c)
             ? c with { Turns = [.. c.Turns, turn] }
-            : new Conversation(id, turn.At, [turn]);
+            : new Conversation(id, turn.At, [turn]) { Source = source };
         return Task.CompletedTask;
     }
 }

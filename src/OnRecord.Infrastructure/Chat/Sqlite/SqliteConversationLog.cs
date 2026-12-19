@@ -34,12 +34,20 @@ public sealed class SqliteConversationLog : IConversationLog, IStoreMaintenance
     {
         await using var connection = await _store.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var head = connection.CreateCommand();
-        head.CommandText = "SELECT started_at FROM conversations WHERE id = $id AND started_at >= $cutoff";
+        head.CommandText = "SELECT started_at, source FROM conversations WHERE id = $id AND started_at >= $cutoff";
         head.Parameters.AddWithValue("$id", id.Value);
         head.Parameters.AddWithValue("$cutoff", Cutoff.UtcTicks);
-        if (await head.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not long startedTicks)
+        long startedTicks;
+        SourceTag? source;
+        await using (var headRow = await head.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
-            return null;
+            if (!await headRow.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return null;
+            }
+
+            startedTicks = headRow.GetInt64(0);
+            source = !headRow.IsDBNull(1) && SourceTag.TryParse(headRow.GetString(1), out var tag) ? tag : null;
         }
 
         await using var read = connection.CreateCommand();
@@ -56,10 +64,10 @@ public sealed class SqliteConversationLog : IConversationLog, IStoreMaintenance
                 JsonSerializer.Deserialize<List<string>>(rows.GetString(3)) ?? []));
         }
 
-        return new Conversation(id, new DateTimeOffset(startedTicks, TimeSpan.Zero), turns);
+        return new Conversation(id, new DateTimeOffset(startedTicks, TimeSpan.Zero), turns) { Source = source };
     }
 
-    public async Task AppendAsync(ConversationId id, ConversationTurn turn, CancellationToken cancellationToken = default)
+    public async Task AppendAsync(ConversationId id, ConversationTurn turn, SourceTag? source = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(turn);
 
@@ -67,9 +75,11 @@ public sealed class SqliteConversationLog : IConversationLog, IStoreMaintenance
         await using var transaction = connection.BeginTransaction();
         await using var head = connection.CreateCommand();
         head.Transaction = transaction;
-        head.CommandText = "INSERT INTO conversations (id, started_at) VALUES ($id, $at) ON CONFLICT (id) DO NOTHING";
+        // The source is set only by the insert that starts the conversation; a later turn leaves it as it is.
+        head.CommandText = "INSERT INTO conversations (id, started_at, source) VALUES ($id, $at, $source) ON CONFLICT (id) DO NOTHING";
         head.Parameters.AddWithValue("$id", id.Value);
         head.Parameters.AddWithValue("$at", turn.At.UtcTicks);
+        head.Parameters.AddWithValue("$source", source is { } tag ? tag.Value : DBNull.Value);
         await head.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
         await using var insert = connection.CreateCommand();

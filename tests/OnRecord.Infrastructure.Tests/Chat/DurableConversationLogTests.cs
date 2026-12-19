@@ -1,4 +1,5 @@
 using OnRecord.Application.Chat;
+using OnRecord.Infrastructure.Chat.Sqlite;
 using OnRecord.Infrastructure.Chat.Storage;
 
 namespace OnRecord.Infrastructure.Tests.Chat;
@@ -123,5 +124,86 @@ public class DurableConversationLogTests
         // SQLite counts conversations, Table Storage counts turn rows; either way nothing is counted twice.
         Assert.True((kind == "sqlite" ? 3 : 12) == counts.Sum(), string.Join(",", counts));
         Assert.Equal(0, await ((IStoreMaintenance)log).PurgeExpiredAsync());
+    }
+
+    [Theory]
+    [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
+    public async Task Keeps_the_source_tag_from_the_first_turn_only(string kind)
+    {
+        var place = DurableStores.NewLocation(kind);
+        var log = place.Log(Retention, _time);
+        SourceTag.TryParse("newsletter", out var newsletter);
+        SourceTag.TryParse("business-card", out var card);
+        var tagged = ConversationId.New();
+        var untagged = ConversationId.New();
+
+        await log.AppendAsync(tagged, new ConversationTurn(_time.Now, "Q", "A", []), newsletter);
+        await log.AppendAsync(tagged, new ConversationTurn(_time.Now.AddMinutes(1), "Q2", "A2", []), card);
+        await log.AppendAsync(untagged, new ConversationTurn(_time.Now, "Q", "A", []));
+        await log.AppendAsync(untagged, new ConversationTurn(_time.Now.AddMinutes(1), "Q2", "A2", []), card);
+
+        var restarted = place.Log(Retention, _time);
+        Assert.Equal(newsletter, (await restarted.GetAsync(tagged))!.Source);
+        Assert.Equal(2, (await restarted.GetAsync(tagged))!.Turns.Count);
+        Assert.Null((await restarted.GetAsync(untagged))!.Source);
+    }
+
+    [Fact]
+    public async Task Sqlite_adds_the_source_column_to_a_file_from_an_older_version()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "onrecord-tests", Guid.NewGuid().ToString("N") + ".db");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var old = ConversationId.New();
+        await using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            await connection.OpenAsync();
+            await using var create = connection.CreateCommand();
+            create.CommandText = $"""
+                CREATE TABLE conversations (id TEXT PRIMARY KEY, started_at INTEGER NOT NULL);
+                CREATE TABLE conversation_turns (
+                    conversation_id TEXT NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
+                    turn INTEGER NOT NULL, at INTEGER NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL,
+                    tools TEXT NOT NULL, PRIMARY KEY (conversation_id, turn));
+                INSERT INTO conversations VALUES ('{old.Value}', {_time.Now.UtcTicks});
+                INSERT INTO conversation_turns VALUES ('{old.Value}', 1, {_time.Now.UtcTicks}, 'Q', 'A', '[]');
+                """;
+            await create.ExecuteNonQueryAsync();
+        }
+
+        var log = new SqliteConversationLog(new SqliteChatStore(path), Retention, _time);
+        SourceTag.TryParse("newsletter", out var newsletter);
+        var fresh = ConversationId.New();
+        await log.AppendAsync(fresh, new ConversationTurn(_time.Now, "Q", "A", []), newsletter);
+
+        Assert.Null((await log.GetAsync(old))!.Source);
+        Assert.Equal("Q", (await log.GetAsync(old))!.Turns.Single().Question);
+        Assert.Equal(newsletter, (await log.GetAsync(fresh))!.Source);
+    }
+
+    [Fact]
+    public async Task Sqlite_counts_conversations_by_source_with_the_documented_query()
+    {
+        var place = DurableStores.NewLocation("sqlite");
+        var log = place.Log(Retention, _time);
+        SourceTag.TryParse("newsletter", out var newsletter);
+        SourceTag.TryParse("business-card", out var card);
+        await log.AppendAsync(ConversationId.New(), new ConversationTurn(_time.Now, "Q", "A", []), newsletter);
+        await log.AppendAsync(ConversationId.New(), new ConversationTurn(_time.Now, "Q", "A", []), newsletter);
+        await log.AppendAsync(ConversationId.New(), new ConversationTurn(_time.Now, "Q", "A", []), card);
+        await log.AppendAsync(ConversationId.New(), new ConversationTurn(_time.Now, "Q", "A", []));
+
+        // The query in docs/hosting.md, "Counting chats by source".
+        await using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={place.Where};Pooling=False");
+        await connection.OpenAsync();
+        await using var count = connection.CreateCommand();
+        count.CommandText = "SELECT COALESCE(source, '(none)') AS source, COUNT(*) AS chats FROM conversations GROUP BY 1 ORDER BY 2 DESC, 1";
+        var rows = new List<string>();
+        await using var reader = await count.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            rows.Add($"{reader.GetString(0)}={reader.GetInt64(1)}");
+        }
+
+        Assert.Equal(["newsletter=2", "(none)=1", "business-card=1"], rows);
     }
 }

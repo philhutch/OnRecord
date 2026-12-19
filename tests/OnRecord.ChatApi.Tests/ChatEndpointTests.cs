@@ -865,6 +865,37 @@ public sealed class ChatEndpointTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task Keeps_an_approved_source_tag_with_a_new_conversation_and_drops_others()
+    {
+        using var server = new ExampleServer(settings: new()
+        {
+            ["Chat:SourceTags:0"] = "newsletter",
+            ["Chat:Limits:QuestionsPerClientPerHour"] = "10",
+        });
+        server.Model.Enqueue(Say("Jordan is a Senior Developer at Contoso."));
+        server.Model.Enqueue(Say("Jordan is a Senior Developer at Contoso."));
+        var http = server.CreateClient();
+
+        var tagged = await (await http.PostAsJsonAsync("/chat", new { message = "Where does Jordan work?", source = "newsletter" })).Content.ReadFromJsonAsync<JsonElement>();
+        var unknown = await (await http.PostAsJsonAsync("/chat", new { message = "Where does Jordan work?", source = "podcast" })).Content.ReadFromJsonAsync<JsonElement>();
+
+        var log = server.Services.GetRequiredService<IConversationLog>();
+        ConversationId.TryParse(tagged.GetProperty("conversationId").GetString(), out var taggedId);
+        ConversationId.TryParse(unknown.GetProperty("conversationId").GetString(), out var unknownId);
+        Assert.Equal("newsletter", (await log.GetAsync(taggedId!.Value))!.Source?.Value);
+        Assert.Null((await log.GetAsync(unknownId!.Value))!.Source);
+    }
+
+    [Fact]
+    public void Refuses_to_start_with_a_source_tag_that_is_not_a_short_label()
+    {
+        using var server = new ExampleServer(settings: new() { ["Chat:SourceTags:0"] = "news letter" });
+
+        var error = Assert.ThrowsAny<Exception>(() => server.CreateClient());
+        Assert.Contains("Chat:SourceTags", error.ToString());
+    }
+
     private static ChatModelReply Say(string text) =>
         new([new TextContent(text)], ChatStopReason.Finished, new ChatUsage(10, 5));
 

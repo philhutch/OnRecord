@@ -54,9 +54,44 @@ It deletes what has expired and exits.
 
 ### What the stores hold about visitors
 
-The conversation log holds the question and answer text (emails and phone numbers masked), the tools called and the times, under a random conversation id. It holds no address and no client key.
+The conversation log holds the question and answer text (emails and phone numbers masked), the tools called and the times, under a random conversation id, plus the link source tag when the chat started from a tagged link (see below). It holds no address, no client key, no referrer and no user agent.
 
 The limit store holds, for up to an hour after a visitor's last question, an opaque key for that visitor and the times of their questions. The key is an HMAC of their address. Set `Chat:ClientKeySecret` (at least 32 random characters, kept in a secret store) so the key stays the same across restarts and instances; otherwise a new secret is made each time the server starts, and per-visitor limits start over with it. The daily budget is not affected either way.
+
+### Where chats come from (link source tags)
+
+An owner who shares the chat page in a few places can tell which one starts conversations, without an analytics service, cookies or a third-party script. Give each place its own link with a short `from` tag, and list the tags in the API settings:
+
+```json
+"Chat": { "SourceTags": ["newsletter", "business-card"] }
+```
+
+Jordan's newsletter then links to `https://jordan-sample.example/ask?from=newsletter`, and the QR code on the business card to `?from=business-card`.
+
+- The reference front end reads `from` from the page address once and sends it as `source` with the first question of a chat ([chat-front-end.md](chat-front-end.md#link-source-tag)). Nothing else about the visit is sent.
+- The API keeps the tag with the conversation only when it is in `Chat:SourceTags`; anything else is dropped, never stored. A tag is 1 to 24 lowercase letters, digits or hyphens (`^[a-z0-9-]{1,24}$`; upper case is folded), and the API refuses to start if a listed tag isn't. With no tags listed (the default), nothing is kept.
+- It is stored once per conversation, from its first question, and never changes after that. It lives inside the same anonymous log, under the same retention, and is deleted with the conversation.
+- The chat notice already says questions are kept; an owner who uses tags may add "and which link you came from" to their notice.
+
+**Limits:** only visits that ask at least one question are counted. A visitor who opens the page and leaves, or whose first question is stopped by a limit, isn't in the log at all. Anyone can type a listed tag into the address, so the counts are a guide, not proof.
+
+#### Counting chats by source
+
+SQLite (on the machine or volume that holds `Chat:Store:Sqlite:Path`):
+
+```
+sqlite3 data/onrecord.db "SELECT COALESCE(source, '(none)') AS source, COUNT(*) AS chats FROM conversations GROUP BY 1 ORDER BY 2 DESC, 1"
+```
+
+Azure Table Storage keeps the tag as `Source` on the first turn of each conversation (row key `000001`) in the `{TablePrefix}Conversations` table. With the Azure CLI, signed in with a role that can read table data (such as Storage Table Data Reader):
+
+```
+az storage entity query --auth-mode login --account-name <account> --table-name OnRecordConversations \
+  --filter "RowKey eq '000001'" --select Source --num-results 1000 --query "items[].Source" -o tsv \
+  | sort | uniq -c
+```
+
+Chats with no tag are left out of this count. Past 1,000 conversations, follow the `nextMarker` the command returns, or use Azure Storage Explorer's query on the same filter. Both counts include only conversations still inside the retention period.
 
 ## Behind a proxy
 
