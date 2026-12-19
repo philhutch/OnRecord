@@ -91,12 +91,23 @@ public static class Extensions
             builder.Services.AddOpenTelemetry().UseOtlpExporter();
         }
 
-        // Opt-in Azure Monitor / Application Insights export when a connection string is configured.
+        // Opt-in Azure Monitor / Application Insights export when a connection string is configured. With
+        // APPLICATIONINSIGHTS_AUTHENTICATION_STRING set, export signs in with a managed identity (Microsoft Entra), which
+        // a resource with local authentication turned off requires.
         var appInsightsConnectionString = builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"];
         if (!string.IsNullOrWhiteSpace(appInsightsConnectionString))
         {
+            var credential = AzureMonitorAuthentication.CreateCredential(
+                builder.Configuration[AzureMonitorAuthentication.SettingName]);
             builder.Services.AddOpenTelemetry()
-                .UseAzureMonitor(options => options.ConnectionString = appInsightsConnectionString);
+                .UseAzureMonitor(options =>
+                {
+                    options.ConnectionString = appInsightsConnectionString;
+                    if (credential is not null)
+                    {
+                        options.Credential = credential;
+                    }
+                });
         }
 
         return builder;
