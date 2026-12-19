@@ -88,13 +88,13 @@ sqlite3 data/onrecord.db "SELECT COALESCE(source, '(none)') AS source, COUNT(*) 
   GROUP BY 1 ORDER BY 2 DESC, 1"
 ```
 
-Azure Table Storage keeps the tag as `Source` on the first turn of each conversation (row key `000001`) in the `{TablePrefix}Conversations` table. A query returns at most 1,000 rows a page, so this Bash script (it runs in Azure Cloud Shell, and needs the Azure CLI and `jq`) follows the continuation marker until the last page, then counts. Sign in with a role that can read table data, such as Storage Table Data Reader:
+Azure Table Storage keeps the tag as `Source` on the first turn of each conversation (row key `000001`) in the `{TablePrefix}Conversations` table. A query returns at most 1,000 rows a page, so this Bash script (it runs in Azure Cloud Shell, and needs the Azure CLI and `jq`) follows the continuation marker until the last page, then counts. If any page fails, it prints no partial counts. Sign in with a role that can read table data, such as Storage Table Data Reader:
 
 ```bash
 account=<storage account>
 cutoff=$(date -u -d '90 days ago' +%Y-%m-%dT%H:%M:%SZ)
 marker=()
-while :; do
+tags=$(while :; do
   page=$(az storage entity query --auth-mode login --account-name "$account" --table-name OnRecordConversations \
     --filter "RowKey eq '000001' and StartedAt ge datetime'$cutoff'" \
     --select Source --num-results 1000 "${marker[@]}" -o json) || exit 1
@@ -102,7 +102,8 @@ while :; do
   next=$(jq -r '.nextMarker // {} | select(.nextpartitionkey) | "nextpartitionkey=\(.nextpartitionkey) nextrowkey=\(.nextrowkey)"' <<<"$page")
   [ -n "$next" ] || break
   read -ra marker <<<"--marker $next"
-done | sort | uniq -c | sort -rn
+done) || { echo "The query failed; no counts printed." >&2; exit 1; }
+[ -n "$tags" ] && sort <<<"$tags" | uniq -c | sort -rn
 ```
 
 ## Behind a proxy
