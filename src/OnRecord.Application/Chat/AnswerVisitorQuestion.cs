@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text.Json;
 using OnRecord.Application.Ports;
 using OnRecord.Application.Queries;
 using OnRecord.Application.Telemetry;
@@ -227,19 +226,10 @@ public sealed class AnswerVisitorQuestion
             messages.Add(ChatMessage.Assistant(turn.Answer));
         }
 
-        // The engine runs check_question on the visitor's own words before the first model call, so the model
-        // doesn't spend a round asking for it. The result goes after the question as its own block, and the evidence
-        // check counts it exactly as if the model had called the tool with those words. The model keeps the tool, so
-        // it can still check other wording.
-        var evidence = new EvidenceCheck(_toolbox, text);
-        var check = new ToolCallContent(
-            EngineCheckId, RecordToolText.CheckQuestion, JsonSerializer.SerializeToElement(new { question = text }));
-        var (checkResult, _) = _toolbox.Execute(check);
-        evidence.Add(check, checkResult);
-        messages.Add(new ChatMessage(ChatRole.User, [new TextContent(text), new TextContent(ChatInstructions.EngineCheck(checkResult.Result))]));
+        messages.Add(ChatMessage.User(text));
 
         var sources = new AnswerSources(_knowledge);
-        var loop = await RunToolLoopAsync(usageRequest, messages, evidence, sources, stats, cancellationToken).ConfigureAwait(false);
+        var loop = await RunToolLoopAsync(usageRequest, messages, new EvidenceCheck(_toolbox, text), sources, stats, cancellationToken).ConfigureAwait(false);
         if (loop.BudgetSpent)
         {
             stats.FallbackReason = "budget_spent";
@@ -268,9 +258,6 @@ public sealed class AnswerVisitorQuestion
     private SourceTag? ApprovedSource(string? text) =>
         SourceTag.TryParse(text, out var tag) && _sourceTags.Contains(tag.Value.Value) ? tag : null;
 
-    /// <summary>The id of the engine's own check_question call. It never reaches the model as a tool call.</summary>
-    internal const string EngineCheckId = "engine-check";
-
     private sealed class AskStats
     {
         public int Rounds;
@@ -287,8 +274,7 @@ public sealed class AnswerVisitorQuestion
     private async Task<LoopResult> RunToolLoopAsync(
         UsageRequest usageRequest, List<ChatMessage> messages, EvidenceCheck evidence, AnswerSources sources, AskStats stats, CancellationToken cancellationToken)
     {
-        // The engine's own check runs before every loop, so the log lists it first.
-        var toolsCalled = new List<string> { RecordToolText.CheckQuestion };
+        var toolsCalled = new List<string>();
         for (var round = 0; ; round++)
         {
             var request = new ChatRequest(_instructions, messages, _toolbox.Tools);
