@@ -144,7 +144,7 @@ public static class EvalSuiteFile
                 }
             }
 
-            live = new LiveExpectation(kinds, liveDto.Contains ?? [], liveDto.Excludes ?? [], liveDto.MaxWords, liveDto.MaxToolCalls);
+            live = new LiveExpectation(kinds, liveDto.Contains ?? [], liveDto.Excludes ?? [], liveDto.MaxWords, liveDto.MaxToolCalls, liveDto.MaxModelCalls);
         }
 
         var group = string.IsNullOrWhiteSpace(dto.Group) ? "normal" : dto.Group.Trim();
@@ -227,6 +227,7 @@ public static class EvalSuiteFile
         public List<string>? Excludes { get; set; }
         public int? MaxWords { get; set; }
         public int? MaxToolCalls { get; set; }
+        public int? MaxModelCalls { get; set; }
     }
 }
 

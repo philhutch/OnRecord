@@ -237,10 +237,10 @@ public class AnswerSourcesTests
     [Fact]
     public async Task Has_none_when_the_answer_is_not_backed()
     {
-        // No check_question call, so the evidence check turns the answer into "not on record".
+        // The lookup failed (no 'skill'), so the evidence check turns the answer into "not on record".
         var answer = await Ask(
             "Has Jordan worked with Azure SQL?",
-            ScriptedModel.Call("lookup", "find_evidence", new { skill = "Azure SQL" }),
+            ScriptedModel.Call("lookup", "find_evidence", new { }),
             ScriptedModel.Say("Yes, in the order platform migration."));
 
         Assert.Equal("Not on record.", answer.Answer);

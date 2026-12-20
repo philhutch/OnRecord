@@ -133,7 +133,8 @@ public sealed class ChatClientChatModel : IChatModel
                 output += details.ReasoningTokenCount.Value;
             }
 
-            return (new ChatUsage(input, output), true);
+            // CachedInputTokenCount is the cache reads; this interface has no common field for cache writes.
+            return (new ChatUsage(input, output) { CacheReadTokens = Math.Max(0, details.CachedInputTokenCount ?? 0) }, true);
         }
 
         if (total > 0)

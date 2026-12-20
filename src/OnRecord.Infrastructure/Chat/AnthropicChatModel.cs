@@ -97,8 +97,14 @@ public sealed class AnthropicChatModel : IChatModel
         };
 
         var usage = message.Usage;
-        var input = usage.InputTokens + (usage.CacheCreationInputTokens ?? 0) + (usage.CacheReadInputTokens ?? 0);
-        return new ChatModelReply(content, stop, new ChatUsage(input, usage.OutputTokens));
+        var cacheRead = usage.CacheReadInputTokens ?? 0;
+        var cacheWrite = usage.CacheCreationInputTokens ?? 0;
+        var input = usage.InputTokens + cacheWrite + cacheRead;
+        return new ChatModelReply(content, stop, new ChatUsage(input, usage.OutputTokens)
+        {
+            CacheReadTokens = cacheRead,
+            CacheWriteTokens = cacheWrite,
+        });
     }
 
     private static MessageParam ToMessageParam(ChatMessage message)

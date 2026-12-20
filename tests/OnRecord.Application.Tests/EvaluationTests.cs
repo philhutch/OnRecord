@@ -202,7 +202,7 @@ public class LiveEvaluatorTests
             ScriptedModel.Say("Jordan Sample is a senior backend developer at Contoso with ten years of experience."));
 
         var result = await Evaluator(model).RunAsync(Live("Tell me about Jordan", QuestionRoute.Record, null,
-            new LiveExpectation([], ["Fabrikam"], ["ten years"], MaxWords: 5, MaxToolCalls: 1)));
+            new LiveExpectation([], ["Fabrikam"], ["ten years"], MaxWords: 5, MaxToolCalls: 1, MaxModelCalls: 1)));
 
         Assert.Equal(
         [
@@ -210,6 +210,7 @@ public class LiveEvaluatorTests
             "Answer contains 'ten years'.",
             "Answer has 14 words, more than 5.",
             "Made 2 tool calls, more than 1.",
+            "Made 2 model calls, more than 1.",
         ], result.Failures);
     }
 

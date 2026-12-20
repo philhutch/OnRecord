@@ -57,10 +57,20 @@ public sealed record ChatUsage(long InputTokens, long OutputTokens)
 {
     public static ChatUsage None { get; } = new(0, 0);
 
+    /// <summary>Of <see cref="InputTokens"/>, how many were read from the provider's prompt cache. 0 when not reported.</summary>
+    public long CacheReadTokens { get; init; }
+
+    /// <summary>Of <see cref="InputTokens"/>, how many were written to the provider's prompt cache. 0 when not reported.</summary>
+    public long CacheWriteTokens { get; init; }
+
     public long Total => InputTokens + OutputTokens;
 
     public static ChatUsage operator +(ChatUsage a, ChatUsage b) =>
-        new(a.InputTokens + b.InputTokens, a.OutputTokens + b.OutputTokens);
+        new(a.InputTokens + b.InputTokens, a.OutputTokens + b.OutputTokens)
+        {
+            CacheReadTokens = a.CacheReadTokens + b.CacheReadTokens,
+            CacheWriteTokens = a.CacheWriteTokens + b.CacheWriteTokens,
+        };
 }
 
 public sealed record ChatModelReply(

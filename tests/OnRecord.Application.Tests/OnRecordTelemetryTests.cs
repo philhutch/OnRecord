@@ -48,7 +48,7 @@ public sealed class OnRecordTelemetryTests
         using (StartMeterListener(meterFactory, measurements))
         {
             var model = new ScriptedModel(
-                ScriptedModel.CheckAnd(sentinelQuestion, "find_evidence", new { skill = "Azure SQL" }),
+                ScriptedModel.Call("lookup", "find_evidence", new { skill = "Azure SQL" }),
                 ScriptedModel.Say(sentinelAnswer));
 
             answer = await Chat(model, metrics).AskAsync(new VisitorQuestion(sentinelQuestion, null, sentinelClientKey));
@@ -59,10 +59,15 @@ public sealed class OnRecordTelemetryTests
         var ask = Assert.Single(activities, a => a.OperationName == "chat.ask");
         Assert.Equal("Answered", ask.GetTagItem("onrecord.chat.outcome"));
         Assert.Equal(2, ask.GetTagItem("onrecord.chat.rounds"));
-        Assert.Equal(2, ask.GetTagItem("onrecord.chat.tool_calls"));
+        Assert.Equal(1, ask.GetTagItem("onrecord.chat.tool_calls")); // the model's own calls; the engine's check is a span below
         Assert.True((long)ask.GetTagItem("onrecord.chat.tokens.reserved")! > 0);
         Assert.Equal(200L, ask.GetTagItem("onrecord.chat.tokens.input"));
         Assert.Equal(30L, ask.GetTagItem("onrecord.chat.tokens.output"));
+        Assert.All(activities.Where(a => a.OperationName == "chat.model_call"), call =>
+        {
+            Assert.Equal(0L, call.GetTagItem("onrecord.chat.tokens.cache_read"));
+            Assert.Equal(0L, call.GetTagItem("onrecord.chat.tokens.cache_write"));
+        });
 
         var modelCalls = activities.Where(a => a.OperationName == "chat.model_call").OrderBy(a => (int)a.GetTagItem("onrecord.chat.round")!).ToList();
         Assert.Equal(2, modelCalls.Count);
