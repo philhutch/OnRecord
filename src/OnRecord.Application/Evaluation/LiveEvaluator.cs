@@ -196,7 +196,13 @@ public sealed class LiveEvaluator
         public async Task<ChatModelReply> CompleteAsync(ChatRequest request, CancellationToken cancellationToken = default)
         {
             Calls++;
+            var callStarted = Stopwatch.GetTimestamp();
             var reply = await inner.CompleteAsync(request, cancellationToken).ConfigureAwait(false);
+            var ms = Stopwatch.GetElapsedTime(callStarted).TotalMilliseconds;
+            var u = reply.Usage;
+            Console.Error.WriteLine(
+                $"CALLTIMING call={Calls} ms={ms:F0} in={u.InputTokens} cacheRead={u.CacheReadTokens} cacheWrite={u.CacheWriteTokens} out={u.OutputTokens} " +
+                $"stop={reply.StopReason} thinkingBlocks={reply.Content.Count(c => c is ProviderContent)} tools=[{string.Join(",", reply.ToolCalls.Select(c => c.Name))}] msgs={request.Messages.Count}");
             InputTokens += reply.Usage.InputTokens;
             OutputTokens += reply.Usage.OutputTokens;
             if (reply.StopReason == ChatStopReason.ToolCalls)
