@@ -351,7 +351,7 @@ public sealed class ChatClientChatModelTests
         stub.Enqueue(new ChatResponse(new MeaiChatMessage(MeaiChatRole.Assistant, [new MeaiTextContent("One.")]))
         {
             FinishReason = ChatFinishReason.Stop,
-            Usage = new UsageDetails { TotalTokenCount = 250 },
+            Usage = new UsageDetails { TotalTokenCount = 250, CachedInputTokenCount = 100 },
         });
         stub.Enqueue(new ChatResponse(new MeaiChatMessage(MeaiChatRole.Assistant, [new MeaiTextContent("Two.")]))
         {
@@ -363,7 +363,7 @@ public sealed class ChatClientChatModelTests
 
         var totalOnly = await model.CompleteAsync(Request(messages: [ChatMessage.User("1")]));
         Assert.True(totalOnly.UsageReported);
-        Assert.Equal(new ChatUsage(250, 0), totalOnly.Usage);
+        Assert.Equal(new ChatUsage(250, 0) { CacheReadTokens = 100 }, totalOnly.Usage);
 
         var empty = await model.CompleteAsync(Request(messages: [ChatMessage.User("2")]));
         Assert.False(empty.UsageReported);

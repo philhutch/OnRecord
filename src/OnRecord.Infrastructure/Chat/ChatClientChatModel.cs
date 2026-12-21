@@ -116,6 +116,8 @@ public sealed class ChatClientChatModel : IChatModel
         }
 
         var total = Math.Max(0, details.TotalTokenCount ?? 0);
+        // CachedInputTokenCount is the cache reads; this interface has no common field for cache writes.
+        var cacheRead = Math.Max(0, details.CachedInputTokenCount ?? 0);
         if (details.InputTokenCount is not null || details.OutputTokenCount is not null)
         {
             var input = Math.Max(0, details.InputTokenCount ?? 0);
@@ -133,13 +135,12 @@ public sealed class ChatClientChatModel : IChatModel
                 output += details.ReasoningTokenCount.Value;
             }
 
-            // CachedInputTokenCount is the cache reads; this interface has no common field for cache writes.
-            return (new ChatUsage(input, output) { CacheReadTokens = Math.Max(0, details.CachedInputTokenCount ?? 0) }, true);
+            return (new ChatUsage(input, output) { CacheReadTokens = cacheRead }, true);
         }
 
         if (total > 0)
         {
-            return (new ChatUsage(total, 0), true);
+            return (new ChatUsage(total, 0) { CacheReadTokens = cacheRead }, true);
         }
 
         return (ChatUsage.None, false);
