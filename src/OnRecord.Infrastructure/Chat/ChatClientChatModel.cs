@@ -116,8 +116,12 @@ public sealed class ChatClientChatModel : IChatModel
         }
 
         var total = Math.Max(0, details.TotalTokenCount ?? 0);
-        // CachedInputTokenCount is the cache reads; this interface has no common field for cache writes.
+        // CachedInputTokenCount is the cache reads. MEAI has no common field for cache writes, so read
+        // AdditionalCounts["CacheCreationInputTokens"] when a provider (such as Anthropic) supplies it.
         var cacheRead = Math.Max(0, details.CachedInputTokenCount ?? 0);
+        var cacheWrite = details.AdditionalCounts?.TryGetValue("CacheCreationInputTokens", out var rawCacheWrite) == true
+            ? Math.Max(0, rawCacheWrite)
+            : 0;
         if (details.InputTokenCount is not null || details.OutputTokenCount is not null)
         {
             var input = Math.Max(0, details.InputTokenCount ?? 0);
@@ -135,12 +139,12 @@ public sealed class ChatClientChatModel : IChatModel
                 output += details.ReasoningTokenCount.Value;
             }
 
-            return (new ChatUsage(input, output) { CacheReadTokens = cacheRead }, true);
+            return (new ChatUsage(input, output) { CacheReadTokens = cacheRead, CacheWriteTokens = cacheWrite }, true);
         }
 
         if (total > 0)
         {
-            return (new ChatUsage(total, 0) { CacheReadTokens = cacheRead }, true);
+            return (new ChatUsage(total, 0) { CacheReadTokens = cacheRead, CacheWriteTokens = cacheWrite }, true);
         }
 
         return (ChatUsage.None, false);
