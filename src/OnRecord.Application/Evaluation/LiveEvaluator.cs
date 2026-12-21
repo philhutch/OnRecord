@@ -126,6 +126,11 @@ public sealed class LiveEvaluator
             failures.Add($"Made {usage.ToolCalls.Count} tool calls, more than {maxCalls}.");
         }
 
+        if (expected.MaxModelCalls is { } maxModelCalls && usage.ModelCalls > maxModelCalls)
+        {
+            failures.Add($"Made {usage.ModelCalls} model calls, more than {maxModelCalls}.");
+        }
+
         return new EvalCaseResult(evalCase, failures, answer.Answer, usage);
     }
 

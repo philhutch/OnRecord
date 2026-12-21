@@ -71,6 +71,7 @@ public class RecordEvaluatorTests
             new EvalCase("c", "lookup", Project: new ProjectExpectation("x", "nope")),
             new EvalCase("c", "lookup"),
             Question("Hi", QuestionRoute.Record) with { Name = "d", Live = new LiveExpectation([AnswerKind.Entry], [], []) },
+            Question("Hi", QuestionRoute.Record) with { Name = "e", Live = new LiveExpectation([], [], [], MaxModelCalls: -1) },
         ]);
 
         var issues = EvalSuiteValidator.Validate(suite, RecordQueriesTests.Knowledge());
@@ -83,6 +84,7 @@ public class RecordEvaluatorTests
             "cases[3] 'c': has the same name as an earlier case.",
             "cases[3] 'c': needs exactly one of question, skill, project or requirements.",
             "cases[4] 'd': live answer 'entry' needs a route with an entry.",
+            "cases[5] 'e': maxWords must be at least 1, and maxToolCalls and maxModelCalls at least 0.",
         ], issues);
     }
 }
@@ -96,6 +98,27 @@ public class LiveEvaluatorTests
         new("case", "normal", Question: new QuestionExpectation(text, route, entry), Live: live);
 
     private static LiveExpectation Expect(params AnswerKind[] kinds) => new(kinds, [], []);
+
+    [Fact]
+    public async Task Lookups_asked_for_together_count_as_one_model_call()
+    {
+        // Three tool calls in one round, then the answer: two model calls, so a limit of 2 passes and 1 fails.
+        static ScriptedModel Model() => new(
+            ScriptedModel.Calls(
+                ("check", "check_question", new { question = "Has Jordan used Azure SQL and C#?" }),
+                ("a", "find_evidence", new { skill = "Azure SQL" }),
+                ("b", "find_evidence", new { skill = "C#" })),
+            ScriptedModel.Say("Yes, Jordan used both in the order platform migration."));
+
+        var batched = await Evaluator(Model()).RunAsync(Live("Has Jordan used Azure SQL and C#?", QuestionRoute.Record, null,
+            new LiveExpectation([AnswerKind.Record], [], [], MaxToolCalls: 3, MaxModelCalls: 2)));
+        var tooMany = await Evaluator(Model()).RunAsync(Live("Has Jordan used Azure SQL and C#?", QuestionRoute.Record, null,
+            new LiveExpectation([AnswerKind.Record], [], [], MaxModelCalls: 1)));
+
+        Assert.True(batched.Passed, string.Join(" ", batched.Failures));
+        Assert.Equal((2, 3), (batched.Usage!.ModelCalls, batched.Usage.ToolCalls.Count));
+        Assert.Equal(["Made 2 model calls, more than 1."], tooMany.Failures);
+    }
 
     [Fact]
     public async Task A_record_answer_passes_and_reports_tools_and_tokens()
@@ -202,7 +225,7 @@ public class LiveEvaluatorTests
             ScriptedModel.Say("Jordan Sample is a senior backend developer at Contoso with ten years of experience."));
 
         var result = await Evaluator(model).RunAsync(Live("Tell me about Jordan", QuestionRoute.Record, null,
-            new LiveExpectation([], ["Fabrikam"], ["ten years"], MaxWords: 5, MaxToolCalls: 1)));
+            new LiveExpectation([], ["Fabrikam"], ["ten years"], MaxWords: 5, MaxToolCalls: 1, MaxModelCalls: 1)));
 
         Assert.Equal(
         [
@@ -210,6 +233,7 @@ public class LiveEvaluatorTests
             "Answer contains 'ten years'.",
             "Answer has 14 words, more than 5.",
             "Made 2 tool calls, more than 1.",
+            "Made 2 model calls, more than 1.",
         ], result.Failures);
     }
 

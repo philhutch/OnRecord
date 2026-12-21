@@ -94,6 +94,9 @@ public static class OnRecordTelemetry
         {
             activity.SetTag("onrecord.chat.tokens.input", usage.InputTokens);
             activity.SetTag("onrecord.chat.tokens.output", usage.OutputTokens);
+            // Part of the input count above, kept apart so a trace shows whether the prompt cache is working.
+            activity.SetTag("onrecord.chat.tokens.cache_read", usage.CacheReadTokens);
+            activity.SetTag("onrecord.chat.tokens.cache_write", usage.CacheWriteTokens);
             activity.SetTag("onrecord.chat.stop_reason", stopReason.ToString());
         }
 
