@@ -175,7 +175,9 @@ jobs:
           for app in chat-api:OnRecord.ChatApi mcp-server:OnRecord.McpServer; do
             name="${app%%:*}" project="${app#*:}"
             ref="ghcr.io/$owner/onrecord-$name:v$VERSION"
-            docker build -f "src/$project/Dockerfile" -t "$ref" \
+            # Try a single manifest so GHCR can read the source label directly from the image config.
+            # The first push with an attestation index was denied after the layers uploaded. Provenance: #118.
+            docker build -f "src/$project/Dockerfile" -t "$ref" --provenance=false --sbom=false \
               --label org.opencontainers.image.source="https://github.com/$REPO" \
               --label org.opencontainers.image.revision="$SHA" \
               --label org.opencontainers.image.version="$VERSION" \
