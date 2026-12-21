@@ -19,7 +19,7 @@ public class AnthropicChatModelTests
             { "type": "tool_use", "id": "toolu_1", "name": "find_evidence", "input": { "skill": "Azure SQL" } }
           ],
           "stop_reason": "tool_use", "stop_sequence": null,
-          "usage": { "input_tokens": 50, "output_tokens": 12, "cache_read_input_tokens": 100, "cache_creation_input_tokens": 0 }
+          "usage": { "input_tokens": 50, "output_tokens": 12, "cache_read_input_tokens": 100, "cache_creation_input_tokens": 20 }
         }
         """;
 
@@ -71,7 +71,8 @@ public class AnthropicChatModelTests
         Assert.Equal("toolu_1", call.Id);
         Assert.Equal("Azure SQL", call.Arguments.GetProperty("skill").GetString());
         Assert.IsType<ProviderContent>(reply.Content[0]);
-        Assert.Equal(new ChatUsage(150, 12) { CacheReadTokens = 100 }, reply.Usage);
+        // Input counts every input token, cached or not; the cache reads and writes are kept apart too.
+        Assert.Equal(new ChatUsage(170, 12) { CacheReadTokens = 100, CacheWriteTokens = 20 }, reply.Usage);
     }
 
     [Fact]

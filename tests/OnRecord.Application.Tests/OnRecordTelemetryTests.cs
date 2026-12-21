@@ -49,7 +49,7 @@ public sealed class OnRecordTelemetryTests
         {
             var model = new ScriptedModel(
                 ScriptedModel.CheckAnd(sentinelQuestion, "find_evidence", new { skill = "Azure SQL" }),
-                ScriptedModel.Say(sentinelAnswer));
+                ScriptedModel.Say(sentinelAnswer) with { Usage = new ChatUsage(100, 20) { CacheReadTokens = 60, CacheWriteTokens = 15 } });
 
             answer = await Chat(model, metrics).AskAsync(new VisitorQuestion(sentinelQuestion, null, sentinelClientKey));
         }
@@ -63,11 +63,11 @@ public sealed class OnRecordTelemetryTests
         Assert.True((long)ask.GetTagItem("onrecord.chat.tokens.reserved")! > 0);
         Assert.Equal(200L, ask.GetTagItem("onrecord.chat.tokens.input"));
         Assert.Equal(30L, ask.GetTagItem("onrecord.chat.tokens.output"));
-        Assert.All(activities.Where(a => a.OperationName == "chat.model_call"), call =>
-        {
-            Assert.Equal(0L, call.GetTagItem("onrecord.chat.tokens.cache_read"));
-            Assert.Equal(0L, call.GetTagItem("onrecord.chat.tokens.cache_write"));
-        });
+        // Each model call carries its own cache reads and writes: none on the first, 60 and 15 on the second.
+        var cacheTags = activities.Where(a => a.OperationName == "chat.model_call")
+            .OrderBy(a => (int)a.GetTagItem("onrecord.chat.round")!)
+            .Select(a => ((long)a.GetTagItem("onrecord.chat.tokens.cache_read")!, (long)a.GetTagItem("onrecord.chat.tokens.cache_write")!));
+        Assert.Equal([(0L, 0L), (60L, 15L)], cacheTags);
 
         var modelCalls = activities.Where(a => a.OperationName == "chat.model_call").OrderBy(a => (int)a.GetTagItem("onrecord.chat.round")!).ToList();
         Assert.Equal(2, modelCalls.Count);
