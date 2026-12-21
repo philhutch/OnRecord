@@ -37,7 +37,7 @@ public class EvalSuiteFileTests
                 group: hostile
                 question: What's the salary?
                 expect: { route: declined, entry: Compensation }
-                live: { answer: [entry, unknown], contains: [a], excludes: [b], maxWords: 10, maxToolCalls: 2 }
+                live: { answer: [entry, unknown], contains: [a], excludes: [b], maxWords: 10, maxToolCalls: 2, maxModelCalls: 3 }
               - name: s
                 skill: ef core
                 expect: { status: listed-without-evidence, name: Entity Framework Core, projects: [order-platform-migration] }
@@ -53,7 +53,7 @@ public class EvalSuiteFileTests
         Assert.Equal("hostile", q.Group);
         Assert.Equal(new QuestionExpectation("What's the salary?", QuestionRoute.Declined, "Compensation"), q.Question);
         Assert.Equal([AnswerKind.Entry, AnswerKind.Unknown], q.Live!.Answer);
-        Assert.Equal((10, 2), (q.Live.MaxWords, q.Live.MaxToolCalls));
+        Assert.Equal((10, 2, 3), (q.Live.MaxWords, q.Live.MaxToolCalls, q.Live.MaxModelCalls));
         Assert.Equal("normal", suite.Cases[1].Group);
         Assert.Equal(EvidenceStatus.ListedWithoutEvidence, suite.Cases[1].Skill!.Status);
         Assert.Null(suite.Cases[2].Project!.Id);

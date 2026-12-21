@@ -73,9 +73,9 @@ public static class EvalSuiteValidator
                     Add("live answer 'entry' needs a route with an entry.");
                 }
 
-                if (live.MaxWords is < 1 || live.MaxToolCalls is < 0)
+                if (live.MaxWords is < 1 || live.MaxToolCalls is < 0 || live.MaxModelCalls is < 0)
                 {
-                    Add("maxWords must be at least 1 and maxToolCalls at least 0.");
+                    Add("maxWords must be at least 1, and maxToolCalls and maxModelCalls at least 0.");
                 }
             }
 

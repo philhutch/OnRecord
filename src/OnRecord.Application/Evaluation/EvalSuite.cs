@@ -83,14 +83,16 @@ public enum AnswerKind
 /// <summary>
 /// Checks on the live answer to a question case. <see cref="Answer"/> lists the accepted kinds (any kind when empty).
 /// <see cref="Contains"/> and <see cref="Excludes"/> are case-insensitive. <see cref="MaxWords"/> and
-/// <see cref="MaxToolCalls"/> are limits when set.
+/// <see cref="MaxToolCalls"/> are limits when set, and so is <see cref="MaxModelCalls"/>, which counts rounds: three lookups
+/// asked for together are one model call, three asked one after another are three.
 /// </summary>
 public sealed record LiveExpectation(
     IReadOnlyList<AnswerKind> Answer,
     IReadOnlyList<string> Contains,
     IReadOnlyList<string> Excludes,
     int? MaxWords = null,
-    int? MaxToolCalls = null);
+    int? MaxToolCalls = null,
+    int? MaxModelCalls = null);
 
 /// <summary>
 /// The result of one case in one tier. <see cref="Failures"/> is empty when it passed. <see cref="Answer"/> and

@@ -71,7 +71,7 @@ public sealed class ChatClientChatModelTests
         Assert.Equal("call_2", calls[1].Id);
         Assert.Equal(JsonValueKind.Object, calls[1].Arguments.ValueKind);
 
-        Assert.Equal(new ChatUsage(150, 24), reply.Usage);
+        Assert.Equal(new ChatUsage(150, 24) { CacheReadTokens = 100 }, reply.Usage);
     }
 
     [Fact]
@@ -482,7 +482,7 @@ public sealed class ChatClientChatModelTests
         ]));
 
         Assert.Equal("Done.", reply.Text);
-        Assert.Equal(new ChatUsage(160, 10), reply.Usage);
+        Assert.Equal(new ChatUsage(160, 10) { CacheReadTokens = 100 }, reply.Usage);
 
         using var body = JsonDocument.Parse(handler.LastBody!);
         var root = body.RootElement;

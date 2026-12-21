@@ -71,7 +71,7 @@ public class AnthropicChatModelTests
         Assert.Equal("toolu_1", call.Id);
         Assert.Equal("Azure SQL", call.Arguments.GetProperty("skill").GetString());
         Assert.IsType<ProviderContent>(reply.Content[0]);
-        Assert.Equal(new ChatUsage(150, 12), reply.Usage);
+        Assert.Equal(new ChatUsage(150, 12) { CacheReadTokens = 100 }, reply.Usage);
     }
 
     [Fact]

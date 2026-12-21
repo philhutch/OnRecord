@@ -63,6 +63,11 @@ public sealed class OnRecordTelemetryTests
         Assert.True((long)ask.GetTagItem("onrecord.chat.tokens.reserved")! > 0);
         Assert.Equal(200L, ask.GetTagItem("onrecord.chat.tokens.input"));
         Assert.Equal(30L, ask.GetTagItem("onrecord.chat.tokens.output"));
+        Assert.All(activities.Where(a => a.OperationName == "chat.model_call"), call =>
+        {
+            Assert.Equal(0L, call.GetTagItem("onrecord.chat.tokens.cache_read"));
+            Assert.Equal(0L, call.GetTagItem("onrecord.chat.tokens.cache_write"));
+        });
 
         var modelCalls = activities.Where(a => a.OperationName == "chat.model_call").OrderBy(a => (int)a.GetTagItem("onrecord.chat.round")!).ToList();
         Assert.Equal(2, modelCalls.Count);
