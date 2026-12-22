@@ -1,7 +1,8 @@
 // OnRecord reference chat front end. Design: docs/web-front-end.md; hooks and settings: docs/chat-front-end.md.
 //
 // Behaviour only. It finds elements by data- attributes, never by class, tag order or position, and never sets
-// styles: it toggles `hidden`, `disabled` and data- attributes that the stylesheet keys off. Load it without `defer`
+// styles: it toggles `hidden`, `disabled` and data- attributes that the stylesheet keys off. The one movement a
+// stylesheet can't express, the ask box gliding to its new place, is in glide(). Load it without `defer`
 // in <head>, so the saved light or dark theme is applied before the page paints; the rest waits for the page.
 (function () {
   "use strict";
@@ -154,6 +155,8 @@
     // Each send gets a number; "New chat" moves it on, so an answer to a cleared chat is dropped when it arrives.
     var generation = 0;
     var inFlight = null;
+    // The waiting message, in the place the answer will take.
+    var pending = null;
     var state = load();
 
     if (composer) {
@@ -167,8 +170,8 @@
     updateMode();
     updateCounter();
     if (restored) {
-      // A returning visitor picks up where they left off: show the latest message.
-      scrollTo(restored);
+      // A returning visitor picks up where they left off: show the latest message, at once.
+      scrollTo(restored, false);
     }
 
     form.addEventListener("submit", function (event) {
@@ -210,6 +213,7 @@
     newChatButtons.forEach(function (button) {
       button.addEventListener("click", function () {
         generation++;
+        pending = null;
         if (inFlight) {
           inFlight.abort();
           inFlight = null;
@@ -217,13 +221,15 @@
         setBusy(false);
         state = emptyState();
         remove(store, CHAT_KEY);
-        thread.replaceChildren();
-        setStatus("");
-        question.value = "";
-        question.setAttribute("placeholder", defaultPlaceholder);
-        updateCounter();
-        updateMode();
-        question.focus();
+        moveComposer(function () {
+          thread.replaceChildren();
+          setStatus("");
+          question.value = "";
+          question.setAttribute("placeholder", defaultPlaceholder);
+          updateCounter();
+          updateMode();
+          question.focus();
+        });
       });
     });
 
@@ -257,13 +263,23 @@
 
       var visitor = { kind: "visitor", text: text };
       state.messages.push(visitor);
-      var visitorElement = render(visitor);
-      updateMode();
+      var visitorElement = null;
       var typed = question.value;
-      question.value = "";
-      updateCounter();
-      setBusy(true);
-      setStatus("Checking " + name + "'s record…");
+      var waiting = "Checking " + name + "'s record…";
+      moveComposer(function () {
+        visitorElement = render(visitor);
+        pending = renderPending(waiting);
+        updateMode();
+        question.value = "";
+        updateCounter();
+        setBusy(true);
+        setStatus(waiting, "waiting");
+        if (coarsePointer && document.activeElement === question) {
+          // Closes the on-screen keyboard, so the answer has the whole screen.
+          focusThread();
+        }
+        showTurn(visitorElement, pending);
+      });
 
       var mine = ++generation;
       var controller = typeof AbortController === "function" ? new AbortController() : null;
@@ -328,6 +344,8 @@
       }
       inFlight = null;
       setBusy(false);
+      pending.remove();
+      pending = null;
       if (response && response.ok && body && typeof body.answer === "string") {
         state.conversationId = body.conversationId || state.conversationId;
         var answer = {
@@ -341,8 +359,10 @@
         save();
         setStatus("");
         question.setAttribute("placeholder", defaultPlaceholder);
+        // The answer takes the waiting message's place, and the page stays where the visitor has it.
         var element = render(answer);
-        scrollTo(element);
+        markLatest(element);
+        element.setAttribute("data-new", "");
         hooks.afterAnswer.forEach(function (hook) {
           try { hook(element, body); } catch (error) { console.error(error); }
         });
@@ -390,11 +410,53 @@
       var overview = { kind: "overview" };
       state.messages.push(visitor, overview);
       save();
-      render(visitor);
-      var element = render(overview);
-      updateMode();
-      setStatus("");
-      scrollTo(element);
+      moveComposer(function () {
+        var visitorElement = render(visitor);
+        var element = render(overview);
+        updateMode();
+        setStatus("");
+        showTurn(visitorElement, element);
+      });
+    }
+
+    // Shows a new question and what follows it (the waiting message or the overview card): the question goes to the
+    // top of the window, or the reply does when the question leaves no room for it above the ask box, which covers the
+    // bottom of the window.
+    function showTurn(visitorElement, reply) {
+      markLatest(reply);
+      var room = window.innerHeight - (composer ? composer.getBoundingClientRect().height : 0);
+      // How far the reply's first lines reach below the question's top, with the gap kept above the question.
+      var needed = reply.getBoundingClientRect().top - visitorElement.getBoundingClientRect().top + 64;
+      scrollTo(needed > room ? reply : visitorElement, motionTime(app) > 0);
+      // Marked after scrolling, so the entrance's movement doesn't shift where the scroll ends.
+      visitorElement.setAttribute("data-new", "");
+      reply.setAttribute("data-new", "");
+    }
+
+    // The stylesheet reserves space under the latest reply, so the question above it can reach the top of the window
+    // and a short answer doesn't move the page. Restored chats have none.
+    function markLatest(element) {
+      thread.querySelectorAll("[data-latest]").forEach(function (previous) {
+        previous.removeAttribute("data-latest");
+      });
+      element.setAttribute("data-latest", "");
+    }
+
+    // Hidden from screen readers: the status line already announces the wait. Not a message, so it is never saved,
+    // copied or counted.
+    function renderPending(text) {
+      var element = document.createElement("div");
+      element.className = "onrecord-pending";
+      element.setAttribute("data-pending", "");
+      element.setAttribute("aria-hidden", "true");
+      var dots = document.createElement("span");
+      dots.className = "onrecord-dots";
+      dots.append(document.createElement("span"), document.createElement("span"), document.createElement("span"));
+      var words = document.createElement("span");
+      words.textContent = text;
+      element.append(dots, words);
+      thread.append(element);
+      return element;
     }
 
     function render(message) {
@@ -506,14 +568,32 @@
       app.setAttribute("data-state", inThread ? "thread" : "landing");
       thread.hidden = !inThread;
       if (starters) {
-        // Hiding the chip that has focus would drop keyboard focus to the page, so move it to the ask box first.
+        // Hiding the chip that has focus would drop keyboard focus to the page, so move it first: to the ask box, or
+        // on touch screens to the thread, because focusing the ask box opens the on-screen keyboard over the answer.
         if (inThread && starters.contains(document.activeElement)) {
-          question.focus({ preventScroll: true });
+          if (coarsePointer) {
+            focusThread();
+            check.warmUp();
+          } else {
+            question.focus({ preventScroll: true });
+          }
         }
         starters.hidden = inThread;
       }
       newChatButtons.forEach(function (button) { button.hidden = !inThread; });
       copyButtons.forEach(function (button) { button.hidden = !inThread; });
+    }
+
+    // Makes a change to the page. When it starts or clears a chat, the ask box glides to its new place; within a chat
+    // it stays put, even when it shrinks back after a long question.
+    function moveComposer(change) {
+      var before = app.getAttribute("data-state");
+      glide(composer, change, function () { return app.getAttribute("data-state") !== before; });
+    }
+
+    function focusThread() {
+      thread.setAttribute("tabindex", "-1");
+      thread.focus({ preventScroll: true });
     }
 
     function updateCounter() {
@@ -772,9 +852,33 @@
     return (element.textContent || "").replace(/\s+/g, " ").trim();
   }
 
-  function scrollTo(element) {
+  function scrollTo(element, smooth) {
     if (element.scrollIntoView) {
-      element.scrollIntoView({ block: "start" });
+      element.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" });
+    }
+  }
+
+  // How long movements take, in milliseconds, from the stylesheet's --onrecord-motion-time. 0 means no motion: the
+  // visitor's device asks for less of it, or the stylesheet sets 0s or doesn't set it.
+  function motionTime(element) {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return 0;
+    }
+    var value = window.getComputedStyle(element).getPropertyValue("--onrecord-motion-time").trim();
+    var time = parseFloat(value) * (/ms$/i.test(value) ? 1 : 1000);
+    return time > 0 ? time : 0;
+  }
+
+  // Makes a change to the page, then moves the element smoothly from where it was to where the change put it. The
+  // change itself happens at once, so motion never holds anything up. moved() says, after the change, whether to.
+  function glide(element, change, moved) {
+    var time = element && element.animate ? motionTime(element) : 0;
+    var before = time ? element.getBoundingClientRect().top : 0;
+    change();
+    var distance = time && moved() ? before - element.getBoundingClientRect().top : 0;
+    if (distance) {
+      element.animate([{ transform: "translateY(" + distance + "px)" }, { transform: "none" }],
+        { duration: time * 1.5, easing: "cubic-bezier(0.2, 0, 0, 1)" });
     }
   }
 

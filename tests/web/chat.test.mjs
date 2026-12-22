@@ -127,6 +127,193 @@ describe("waiting and status", () => {
   });
 });
 
+describe("showing the question and the answer", () => {
+  const long = Array(9).fill("Jordan led a team of four at Fabrikam. ".repeat(6)).join("\n\n");
+
+  // A page whose answers wait until the test releases them, one gate per question.
+  async function held(options) {
+    const gates = [];
+    let queued = gate();
+    const opened = await open(browser, async (route, request) => {
+      if (new URL(request.url()).pathname !== "/chat") {
+        return undefined;
+      }
+      const held = gate();
+      gates.push(held);
+      queued.open();
+      const body = await held.promise;
+      return json(route, body ? 200 : 503, body || {});
+    }, options);
+    const release = async (body) => {
+      await within(queued.promise, 5000, "question sent to the API");
+      gates.shift().open(body);
+      if (!gates.length) {
+        queued = gate();
+      }
+    };
+    return { ...opened, release };
+  }
+
+  // Where the last question and the ask box are, once scrolling and movements have settled.
+  async function settled(page) {
+    let previous;
+    for (let i = 0; i < 100; i++) {
+      const now = await page.evaluate(() => {
+        const box = (element) => element.getBoundingClientRect();
+        const pending = document.querySelector("[data-pending]");
+        return {
+          scroll: Math.round(window.scrollY),
+          question: Math.round(box([...document.querySelectorAll("[data-from=visitor]")].at(-1)).top),
+          pending: pending && Math.round(box(pending).top),
+          composer: Math.round(box(document.querySelector("[data-composer]")).top),
+        };
+      });
+      if (JSON.stringify(now) === JSON.stringify(previous)) {
+        return now;
+      }
+      previous = now;
+      await page.waitForTimeout(100);
+    }
+    throw new Error("The page never settled");
+  }
+
+  for (const [name, viewport] of [["desktop", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
+    test("the question shows at once and the page stays put when the answer arrives (" + name + ")", async () => {
+      const { context, page, release } = await held({ viewport });
+      for (const text of [long, "Yes.", long]) {
+        await ask(page, "Has Jordan led a team?");
+        const waiting = await settled(page);
+        assert.ok(waiting.question >= 0 && waiting.question < 150, "question at " + waiting.question);
+        assert.ok(waiting.pending > waiting.question && waiting.pending < waiting.composer, "waiting message at " + waiting.pending);
+
+        const answers = await page.locator("[data-from=answer]").count();
+        await release(answer(text));
+        await page.locator("[data-from=answer]").nth(answers).waitFor();
+        const { pending, ...answered } = await settled(page);
+        assert.equal(pending, null);
+        assert.deepEqual(answered, { scroll: waiting.scroll, question: waiting.question, composer: waiting.composer });
+      }
+      await context.close();
+    });
+  }
+
+  test("a long question on a short screen leaves the wait and the answer's first line above the ask box", async () => {
+    const { context, page, release } = await held({ viewport: { width: 667, height: 375 } });
+    // The first line of the element, against the top of the window and of the ask box.
+    const visible = (selector) => page.evaluate((selector) => {
+      const top = [...document.querySelectorAll(selector)].at(-1).getBoundingClientRect().top;
+      return top >= 0 && top + 24 <= document.querySelector("[data-composer]").getBoundingClientRect().top;
+    }, selector);
+    for (let turn = 0; turn < 3; turn++) {
+      await ask(page, Array(5).fill("Where?").join("\n"));
+      await settled(page);
+      assert.ok(await visible("[data-pending]"), "waiting message, turn " + turn);
+      await release(answer(turn === 1 ? "Yes." : long));
+      await page.locator("[data-from=answer]").nth(turn).waitFor();
+      await settled(page);
+      assert.ok(await visible("[data-from=answer]"), "answer, turn " + turn);
+    }
+    await context.close();
+  });
+
+  test("a visitor who scrolls away while waiting isn't pulled back", async () => {
+    const { context, page, release } = await held();
+    await ask(page, "Has Jordan led a team?");
+    await release(answer(long));
+    await page.locator("[data-from=answer]").waitFor();
+    await ask(page, "Where?");
+    await settled(page);
+    await page.evaluate(() => window.scrollTo({ top: 0 }));
+    await release(answer(long));
+    await page.locator("[data-from=answer]").nth(1).waitFor();
+    assert.equal((await settled(page)).scroll, 0);
+    await context.close();
+  });
+
+  test("an error and New chat both clear the waiting message", async () => {
+    const { context, page, release } = await held();
+    await ask(page, "Has Jordan led a team?");
+    await page.locator("[data-pending]").waitFor();
+    await release(null);
+    await page.locator("[data-status][data-kind=error]").waitFor();
+    assert.equal(await page.locator("[data-pending]").count(), 0);
+
+    await ask(page, "Has Jordan led a team?");
+    await page.locator("[data-pending]").waitFor();
+    await page.click("[data-new-chat]");
+    assert.equal(await page.locator("[data-pending]").count(), 0);
+    await context.close();
+  });
+
+  test("the waiting message is hidden from screen readers, which hear the status line", async () => {
+    const { context, page } = await held();
+    await ask(page, "Has Jordan led a team?");
+    assert.equal(await page.getAttribute("[data-pending]", "aria-hidden"), "true");
+    assert.equal(await page.textContent("[data-status]"), "Checking Jordan Lee's record…");
+    await context.close();
+  });
+
+  test("on touch screens a starter chip doesn't focus the ask box, which would open the keyboard", async () => {
+    const { context, page } = await held({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    await page.focus("[data-starters] [data-ask]");
+    await page.tap("[data-starters] [data-ask]");
+    await page.locator("[data-pending]").waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.hasAttribute("data-thread")), true);
+    assert.equal(await page.$eval("[data-thread]", (thread) => getComputedStyle(thread).outlineStyle), "none");
+    await context.close();
+  });
+
+  test("copying the chat while waiting still says so", async () => {
+    const { context, page } = await held({ permissions: ["clipboard-read", "clipboard-write"] });
+    await ask(page, "Has Jordan led a team?");
+    const height = () => page.$eval("[data-status]", (status) => status.getBoundingClientRect().height);
+    assert.equal(await height(), 1);
+    await page.click("[data-copy-chat]");
+    await page.waitForFunction(() => document.querySelector("[data-status]").textContent === "Chat copied.");
+    assert.ok(await height() > 10);
+    await context.close();
+  });
+
+  test("the ask box glides when a chat starts, not when a long question is sent within one", async () => {
+    const { context, page, release } = await held({ reducedMotion: "no-preference" });
+    const glides = () => page.evaluate(() => {
+      document.querySelector("[data-send]").click();
+      return document.querySelector("[data-composer]").getAnimations().length;
+    });
+    const lines = Array(8).fill("Has Jordan led a team?").join("\n");
+    await page.fill("[data-question]", lines);
+    assert.equal(await glides(), 1);
+    await release(answer("Yes."));
+    await page.locator("[data-from=answer]").waitFor();
+    await settled(page);
+    await page.fill("[data-question]", lines);
+    assert.equal(await glides(), 0);
+    await context.close();
+  });
+
+  test("motion follows the device's setting and the stylesheet's", async () => {
+    const moving = async (options, css) => {
+      const { context, page } = await held(options);
+      if (css) {
+        await page.addStyleTag({ content: css });
+      }
+      const count = await page.evaluate(() => {
+        document.querySelector("[data-starters] [data-ask]").click();
+        return document.getAnimations().filter((a) => a.effect.getComputedTiming().duration > 0).length;
+      });
+      const shown = await page.locator("[data-pending]").count();
+      await context.close();
+      assert.equal(shown, 1);
+      return count;
+    };
+    assert.ok(await moving({ reducedMotion: "no-preference" }) > 0);
+    assert.equal(await moving({ reducedMotion: "reduce" }), 0);
+    // A site's own speed doesn't bring motion back for a visitor who asked for less.
+    assert.equal(await moving({ reducedMotion: "reduce" }, ":root { --onrecord-motion-time: 300ms; }"), 0);
+    assert.equal(await moving({ reducedMotion: "no-preference" }, ":root { --onrecord-motion-time: 0s; }"), 0);
+  });
+});
+
 describe("typing", () => {
   test("Enter while an input method is composing doesn't send", async () => {
     let posts = 0;

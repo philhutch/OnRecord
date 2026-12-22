@@ -19,6 +19,8 @@
   --onrecord-radius: 12px;
   --onrecord-space: 16px;
   --onrecord-width: 760px;
+  /* How long movements take. 0s switches motion off; a device that asks for reduced motion always gets none. */
+  --onrecord-motion-time: 220ms;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -352,8 +354,26 @@ body.onrecord-chat-page {
 :root[data-onrecord-js] .onrecord-static-overview { display: none; }
 
 .onrecord-thread { display: flex; flex-direction: column; gap: 20px; padding: 16px 0 24px; }
+/* A short chat still fills the page, so the ask box is at the bottom from the first question on. */
+.onrecord-app[data-state="thread"] .onrecord-thread { flex: 1 0 auto; }
+/* Only the script focuses the thread, to keep the on-screen keyboard closed, so it needs no focus ring. */
+.onrecord-app .onrecord-thread:focus-visible { outline: none; }
 
-.onrecord-message { scroll-margin-top: 16px; overflow-wrap: anywhere; }
+.onrecord-message,
+.onrecord-pending { scroll-margin-top: 16px; }
+.onrecord-message { overflow-wrap: anywhere; }
+
+/*
+  Room under the latest question for its answer, so the question can sit at the top of the window and the page doesn't
+  move when the answer arrives. The length taken off is about the height of the question and the ask box area. The
+  first question needs none: it is already at the top.
+*/
+.onrecord-message[data-from="answer"] ~ [data-latest] { min-height: var(--onrecord-answer-space, calc(100dvh - 19.5rem)); }
+
+/* The waiting message, where the answer will appear. The dots are borders, which contrast themes keep. */
+.onrecord-pending { color: var(--onrecord-muted); }
+.onrecord-dots { display: inline-flex; gap: 4px; margin-inline-end: 10px; vertical-align: middle; }
+.onrecord-dots span { border: 3px solid var(--onrecord-accent); border-radius: 50%; }
 .onrecord-message p { margin: 0 0 8px; }
 .onrecord-message > p:last-of-type { margin-bottom: 0; }
 
@@ -470,6 +490,17 @@ body.onrecord-chat-page {
 .onrecord-status { min-height: 1.5em; margin: 8px 4px 0; font-size: 0.9rem; color: var(--onrecord-muted); }
 .onrecord-status:empty { margin-top: 0; min-height: 0; }
 .onrecord-status[data-kind="error"] { color: var(--onrecord-error); }
+/* While waiting, the thread shows the same words; here they are for screen readers, and take no space. */
+.onrecord-status[data-kind="waiting"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 .onrecord-chips { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .onrecord-starters { justify-content: center; }
@@ -488,7 +519,9 @@ body.onrecord-chat-page {
   cursor: pointer;
 }
 
-.onrecord-chip:hover { border-color: var(--onrecord-accent); }
+.onrecord-app:not([data-busy]) .onrecord-chip:hover { border-color: var(--onrecord-accent); }
+/* One question at a time: chips wait for the answer too. */
+.onrecord-app[data-busy] .onrecord-chip { opacity: 0.55; cursor: progress; }
 
 .onrecord-chip[data-action="overview"] {
   border-color: var(--onrecord-accent);
@@ -539,7 +572,8 @@ body.onrecord-chat-page {
 */
 @media (forced-colors: active) {
   .onrecord-send { border: 1px solid ButtonBorder; }
-  .onrecord-send:disabled { border-color: GrayText; color: GrayText; opacity: 1; }
+  .onrecord-send:disabled,
+  .onrecord-app[data-busy] .onrecord-chip { border-color: GrayText; color: GrayText; opacity: 1; }
   .onrecord-chip[data-action="overview"] { border: 2px solid ButtonText; }
   .onrecord-header-button[aria-pressed="true"] { border: 2px solid Highlight; }
   .onrecord-source:hover,
@@ -549,7 +583,41 @@ body.onrecord-chat-page {
   .resume-project { border: 1px solid CanvasText; }
 }
 
+/* Motion: new messages fade in and rise a little, the waiting dots pulse, and buttons answer a press. */
+@media (prefers-reduced-motion: no-preference) {
+  .onrecord-app [data-new] { animation: onrecord-enter var(--onrecord-motion-time) ease-out backwards; }
+  .onrecord-dots span { animation: onrecord-pulse calc(var(--onrecord-motion-time) * 6) ease-in-out infinite; }
+  .onrecord-dots span:nth-child(2) { animation-delay: calc(var(--onrecord-motion-time) * 0.75); }
+  .onrecord-dots span:nth-child(3) { animation-delay: calc(var(--onrecord-motion-time) * 1.5); }
+
+  .onrecord-chip,
+  .onrecord-send,
+  .onrecord-header-button,
+  .onrecord-source {
+    transition: calc(var(--onrecord-motion-time) * 0.6) ease-out;
+    transition-property: border-color, color, opacity;
+  }
+  .onrecord-app:not([data-busy]) .onrecord-chip:active,
+  .onrecord-send:not(:disabled):active,
+  .onrecord-header-button:active { animation: onrecord-press var(--onrecord-motion-time) ease-out; }
+}
+
+@keyframes onrecord-enter {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+@keyframes onrecord-press {
+  50% { transform: scale(0.96); }
+}
+
+@keyframes onrecord-pulse {
+  0%, 60%, 100% { opacity: 0.3; }
+  30% { opacity: 1; }
+}
+
 @media (max-width: 600px) {
+  /* The notice wraps onto more lines, so the ask box area is taller. */
+  .onrecord-message[data-from="answer"] ~ [data-latest] { min-height: var(--onrecord-answer-space, calc(100dvh - 23.5rem)); }
   /* Phone header: name and buttons on the first row, site links on the second. */
   .onrecord-site-header { padding: 4px 12px; flex-wrap: wrap; }
   /* Row 1 is the name and the header buttons; a long name is cut short rather than pushing the buttons down. */
