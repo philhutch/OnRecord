@@ -420,11 +420,14 @@
     }
 
     // Shows a new question and what follows it (the waiting message or the overview card): the question goes to the
-    // top of the window, or the reply does when the question is too long to leave room for it.
+    // top of the window, or the reply does when the question leaves no room for it above the ask box, which covers the
+    // bottom of the window.
     function showTurn(visitorElement, reply) {
       markLatest(reply);
-      var long = visitorElement.getBoundingClientRect().height > window.innerHeight * 0.4;
-      scrollTo(long ? reply : visitorElement, motionTime(app) > 0);
+      var room = window.innerHeight - (composer ? composer.getBoundingClientRect().height : 0);
+      // How far the reply's first lines reach below the question's top, with the gap kept above the question.
+      var needed = reply.getBoundingClientRect().top - visitorElement.getBoundingClientRect().top + 64;
+      scrollTo(needed > room ? reply : visitorElement, motionTime(app) > 0);
       // Marked after scrolling, so the entrance's movement doesn't shift where the scroll ends.
       visitorElement.setAttribute("data-new", "");
       reply.setAttribute("data-new", "");

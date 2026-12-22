@@ -133,20 +133,23 @@ describe("showing the question and the answer", () => {
   // A page whose answers wait until the test releases them, one gate per question.
   async function held(options) {
     const gates = [];
+    let queued = gate();
     const opened = await open(browser, async (route, request) => {
       if (new URL(request.url()).pathname !== "/chat") {
         return undefined;
       }
       const held = gate();
       gates.push(held);
+      queued.open();
       const body = await held.promise;
       return json(route, body ? 200 : 503, body || {});
     }, options);
     const release = async (body) => {
-      while (!gates.length) {
-        await opened.page.waitForTimeout(20);
-      }
+      await within(queued.promise, 5000, "question sent to the API");
       gates.shift().open(body);
+      if (!gates.length) {
+        queued = gate();
+      }
     };
     return { ...opened, release };
   }
@@ -193,6 +196,25 @@ describe("showing the question and the answer", () => {
       await context.close();
     });
   }
+
+  test("a long question on a short screen leaves the wait and the answer's first line above the ask box", async () => {
+    const { context, page, release } = await held({ viewport: { width: 667, height: 375 } });
+    // The first line of the element, against the top of the window and of the ask box.
+    const visible = (selector) => page.evaluate((selector) => {
+      const top = [...document.querySelectorAll(selector)].at(-1).getBoundingClientRect().top;
+      return top >= 0 && top + 24 <= document.querySelector("[data-composer]").getBoundingClientRect().top;
+    }, selector);
+    for (let turn = 0; turn < 3; turn++) {
+      await ask(page, Array(5).fill("Where?").join("\n"));
+      await settled(page);
+      assert.ok(await visible("[data-pending]"), "waiting message, turn " + turn);
+      await release(answer(turn === 1 ? "Yes." : long));
+      await page.locator("[data-from=answer]").nth(turn).waitFor();
+      await settled(page);
+      assert.ok(await visible("[data-from=answer]"), "answer, turn " + turn);
+    }
+    await context.close();
+  });
 
   test("a visitor who scrolls away while waiting isn't pulled back", async () => {
     const { context, page, release } = await held();
