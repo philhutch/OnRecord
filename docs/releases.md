@@ -121,7 +121,7 @@ For the repository owner.
 
    A failed lookup on GitHub stops the run too, rather than being read as "no release yet". If a check fails, nothing is pushed and an existing prepared draft stays as it was.
 4. It pushes both images, refreshes the draft notes up to that commit (with `docs/release-notes/vX.Y.Z.md` at the top if that file exists), pins the draft to the commit and attaches the two tools. It only replaces the files it owns, so anything else you attached to the draft stays.
-5. It downloads the tools from the draft and pulls both images by digest **without signing in**, as a site would. Then it checks them against the manifest and the commit and runs the tools on the example person.
+5. It checks that the draft still has the right tag and commit, downloads the tools from it and pulls both images by digest **without signing in**, as a site would. Then it checks them against the manifest and the commit and runs the tools on the example person.
 6. Only then does it attach `release-manifest.json`, which marks the draft as prepared. If anything fails or the run is cancelled, the manifest isn't there and the draft counts as unprepared.
 7. Read the draft on the Releases page and click **Publish release**. Publishing is always a person's step.
 
@@ -133,7 +133,7 @@ While a prepared draft is waiting, later merges don't change it, so the notes, t
 
 **First release only.**
 
-- New container packages start private, so the first **Prepare release** pushes both images and then stops at the anonymous pull. Set both packages to Public: on your profile's **Packages** tab, open each one, then **Package settings → Change visibility**, and check that each is linked to this repository. Then run **Prepare release** again. A release is never prepared until a site could pull its images.
+- If the new container packages start private, the first **Prepare release** pushes both images and then stops at the anonymous pull. Set both packages to Public: on your profile's **Packages** tab, open each one, then **Package settings → Change visibility**, and check that each is linked to this repository. Then run **Prepare release** again. A release is never prepared until a site could pull its images.
 - Release Drafter adds its own note to the first draft about having no earlier release to compare with. Delete it before publishing; the run's summary reminds you.
 
 **At 1.0.** Change the `breaking` category in `.github/release-drafter.yml` to `semver-increment: major`, and update the table at the top of this page.

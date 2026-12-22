@@ -246,24 +246,28 @@ jobs:
       - name: Attach the tools and pin the draft to this commit
         env:
           RELEASE_ID: ${{ steps.draft.outputs.id }}
+          TAG: ${{ steps.dry.outputs.tag_name }}
         run: |
           set -euo pipefail
           for file in "$RUNNER_TEMP"/assets/*; do
             gh api -X POST -H "Content-Type: application/octet-stream" --input "$file" \
               "https://uploads.github.com/repos/$REPO/releases/$RELEASE_ID/assets?name=$(basename "$file")" --jq .name
           done
-          gh api -X PATCH "repos/$REPO/releases/$RELEASE_ID" -f target_commitish="$SHA" --jq .target_commitish
+          # The tag goes with every edit: GitHub drops a draft's tag when an edit leaves it out.
+          gh api -X PATCH "repos/$REPO/releases/$RELEASE_ID" -f tag_name="$TAG" -f target_commitish="$SHA" \
+            --jq '"\(.tag_name) at \(.target_commitish)"'
 
       # Checked as a site would see them: the tools as downloaded from the draft, the images pulled anonymously.
-      - name: Check the uploaded tools and the images
+      - name: Check the draft, the uploaded tools and the images
         env:
           RELEASE_ID: ${{ steps.draft.outputs.id }}
+          TAG: ${{ steps.dry.outputs.tag_name }}
         run: |
           set -euo pipefail
           manifest="$RUNNER_TEMP/manifest/release-manifest.json"
           check="$RUNNER_TEMP/check"
           mkdir -p "$check"
-          [ "$(gh api "repos/$REPO/releases/$RELEASE_ID" --jq .target_commitish)" = "$SHA" ]
+          scripts/release/check-draft.sh "$REPO" "$RELEASE_ID" "$TAG" "$SHA"
           jq -r '.assets[].name' "$manifest" | while read -r name; do
             id="$(gh api "repos/$REPO/releases/$RELEASE_ID" --jq ".assets[] | select(.name == \"$name\") | .id")"
             [ -n "$id" ] || { echo "::error::$name isn't attached to the draft"; exit 1; }

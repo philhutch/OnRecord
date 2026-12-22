@@ -31,7 +31,10 @@ categories:
   - title: 'Other changes'
   - type: version-resolver
     semver-increment: patch
+# The blank lines keep the list apart from a hand-written summary, which goes straight in front of the template.
 template: |
+
+
   $CHANGES
 footer: |
 
