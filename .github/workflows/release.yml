@@ -292,9 +292,12 @@ jobs:
       - name: Attach the manifest
         env:
           RELEASE_ID: ${{ steps.draft.outputs.id }}
+          TAG: ${{ steps.dry.outputs.tag_name }}
         run: |
           set -euo pipefail
           manifest="$RUNNER_TEMP/manifest/release-manifest.json"
+          # Again, in case someone edited the draft during the checks above.
+          scripts/release/check-draft.sh "$REPO" "$RELEASE_ID" "$TAG" "$SHA"
           id="$(gh api -X POST -H "Content-Type: application/octet-stream" --input "$manifest" \
             "https://uploads.github.com/repos/$REPO/releases/$RELEASE_ID/assets?name=release-manifest.json" --jq .id)"
           gh api -H "Accept: application/octet-stream" "repos/$REPO/releases/assets/$id" > "$RUNNER_TEMP/manifest-check.json"
