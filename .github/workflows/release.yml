@@ -214,7 +214,8 @@ jobs:
             echo "ONRECORD_EOF"
           } >> "$GITHUB_OUTPUT"
 
-      # Only this workflow's own files on the one draft are replaced. Anything else attached to it stays.
+      # Only this workflow's own files on the one draft are replaced. Anything else attached to it stays, and so does
+      # everything on a release someone published in the meantime.
       - name: Clear the files of an earlier attempt
         if: steps.preflight.outputs.draft != ''
         env:
@@ -222,7 +223,7 @@ jobs:
         run: |
           set -euo pipefail
           # shellcheck disable=SC2016 # $owned is a jq variable.
-          gh api "repos/$REPO/releases/$DRAFT" --jq "$OWNED_ASSETS"' as $owned | .assets[] | select(.name | IN($owned[])) | .id' |
+          gh api "repos/$REPO/releases/$DRAFT" --jq "$OWNED_ASSETS"' as $owned | select(.draft) | .assets[] | select(.name | IN($owned[])) | .id' |
             while read -r asset; do gh api -X DELETE "repos/$REPO/releases/assets/$asset"; done
 
       - name: Refresh the draft up to this commit
@@ -309,7 +310,7 @@ jobs:
           RELEASE_ID: ${{ steps.draft.outputs.id }}
         run: |
           # shellcheck disable=SC2016 # $owned is a jq variable.
-          gh api "repos/$REPO/releases/$RELEASE_ID" --jq "$OWNED_ASSETS"' as $owned | .assets[] | select(.name | IN($owned[])) | .id' |
+          gh api "repos/$REPO/releases/$RELEASE_ID" --jq "$OWNED_ASSETS"' as $owned | select(.draft) | .assets[] | select(.name | IN($owned[])) | .id' |
             while read -r asset; do gh api -X DELETE "repos/$REPO/releases/assets/$asset"; done
 
       - name: Summary
