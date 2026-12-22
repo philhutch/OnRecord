@@ -122,6 +122,18 @@ expect "a failed annotated-tag lookup stops" 1 "" "$here/check-tag.sh" o/r v0.2.
 answers $R/git/ref/tags/v0.2.0 503 ''
 expect "a failed tag lookup stops" 1 "" "$here/check-tag.sh" o/r v0.2.0 $SHA
 
+echo "check-draft.sh (Prepare release)"
+answers $R/releases/10 200 "{\"draft\":true,\"tag_name\":\"v0.2.0\",\"target_commitish\":\"$SHA\"}"
+expect "the tag and commit expected" 0 "" "$here/check-draft.sh" o/r 10 v0.2.0 $SHA
+answers $R/releases/10 200 "{\"draft\":true,\"tag_name\":\"untagged-72bdb6\",\"target_commitish\":\"$SHA\"}"
+expect "a dropped tag stops" 1 "" "$here/check-draft.sh" o/r 10 v0.2.0 $SHA
+answers $R/releases/10 200 '{"draft":true,"tag_name":"v0.2.0","target_commitish":"main"}'
+expect "a branch instead of the commit stops" 1 "" "$here/check-draft.sh" o/r 10 v0.2.0 $SHA
+answers $R/releases/10 200 "{\"draft\":false,\"tag_name\":\"v0.2.0\",\"target_commitish\":\"$SHA\"}"
+expect "a published release stops" 1 "" "$here/check-draft.sh" o/r 10 v0.2.0 $SHA
+answers $R/releases/10 503 ''
+expect "a failed lookup stops" 1 "" "$here/check-draft.sh" o/r 10 v0.2.0 $SHA
+
 echo "the workflow's own draft lookup"
 # The same lines as the pre-flight step in release.yml: a failure must stop it, not write draft=.
 preflight_draft() {
