@@ -221,7 +221,7 @@
         setBusy(false);
         state = emptyState();
         remove(store, CHAT_KEY);
-        glide(composer, function () {
+        moveComposer(function () {
           thread.replaceChildren();
           setStatus("");
           question.value = "";
@@ -266,14 +266,14 @@
       var visitorElement = null;
       var typed = question.value;
       var waiting = "Checking " + name + "'s record…";
-      glide(composer, function () {
+      moveComposer(function () {
         visitorElement = render(visitor);
         pending = renderPending(waiting);
         updateMode();
         question.value = "";
         updateCounter();
         setBusy(true);
-        setStatus(waiting);
+        setStatus(waiting, "waiting");
         if (coarsePointer && document.activeElement === question) {
           // Closes the on-screen keyboard, so the answer has the whole screen.
           focusThread();
@@ -410,7 +410,7 @@
       var overview = { kind: "overview" };
       state.messages.push(visitor, overview);
       save();
-      glide(composer, function () {
+      moveComposer(function () {
         var visitorElement = render(visitor);
         var element = render(overview);
         updateMode();
@@ -579,6 +579,13 @@
       }
       newChatButtons.forEach(function (button) { button.hidden = !inThread; });
       copyButtons.forEach(function (button) { button.hidden = !inThread; });
+    }
+
+    // Makes a change to the page. When it starts or clears a chat, the ask box glides to its new place; within a chat
+    // it stays put, even when it shrinks back after a long question.
+    function moveComposer(change) {
+      var before = app.getAttribute("data-state");
+      glide(composer, change, function () { return app.getAttribute("data-state") !== before; });
     }
 
     function focusThread() {
@@ -860,14 +867,13 @@
   }
 
   // Makes a change to the page, then moves the element smoothly from where it was to where the change put it. The
-  // change itself happens at once, so motion never holds anything up.
-  function glide(element, change) {
+  // change itself happens at once, so motion never holds anything up. moved() says, after the change, whether to.
+  function glide(element, change, moved) {
     var time = element && element.animate ? motionTime(element) : 0;
     var before = time ? element.getBoundingClientRect().top : 0;
     change();
-    var distance = time ? before - element.getBoundingClientRect().top : 0;
-    // Small shifts, such as the ask box shrinking back to its empty height, aren't worth a movement.
-    if (Math.abs(distance) > 40) {
+    var distance = time && moved() ? before - element.getBoundingClientRect().top : 0;
+    if (distance) {
       element.animate([{ transform: "translateY(" + distance + "px)" }, { transform: "none" }],
         { duration: time * 1.5, easing: "cubic-bezier(0.2, 0, 0, 1)" });
     }

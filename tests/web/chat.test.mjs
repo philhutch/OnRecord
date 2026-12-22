@@ -237,6 +237,35 @@ describe("showing the question and the answer", () => {
     await page.tap("[data-starters] [data-ask]");
     await page.locator("[data-pending]").waitFor();
     assert.equal(await page.evaluate(() => document.activeElement.hasAttribute("data-thread")), true);
+    assert.equal(await page.$eval("[data-thread]", (thread) => getComputedStyle(thread).outlineStyle), "none");
+    await context.close();
+  });
+
+  test("copying the chat while waiting still says so", async () => {
+    const { context, page } = await held({ permissions: ["clipboard-read", "clipboard-write"] });
+    await ask(page, "Has Jordan led a team?");
+    const height = () => page.$eval("[data-status]", (status) => status.getBoundingClientRect().height);
+    assert.equal(await height(), 1);
+    await page.click("[data-copy-chat]");
+    await page.waitForFunction(() => document.querySelector("[data-status]").textContent === "Chat copied.");
+    assert.ok(await height() > 10);
+    await context.close();
+  });
+
+  test("the ask box glides when a chat starts, not when a long question is sent within one", async () => {
+    const { context, page, release } = await held({ reducedMotion: "no-preference" });
+    const glides = () => page.evaluate(() => {
+      document.querySelector("[data-send]").click();
+      return document.querySelector("[data-composer]").getAnimations().length;
+    });
+    const lines = Array(8).fill("Has Jordan led a team?").join("\n");
+    await page.fill("[data-question]", lines);
+    assert.equal(await glides(), 1);
+    await release(answer("Yes."));
+    await page.locator("[data-from=answer]").waitFor();
+    await settled(page);
+    await page.fill("[data-question]", lines);
+    assert.equal(await glides(), 0);
     await context.close();
   });
 

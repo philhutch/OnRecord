@@ -85,7 +85,7 @@ Behaviour, markup and look are separate (see "Behaviour separate from look" in [
 | `data-composer` | The ask box area | Shown when the script runs (hidden without JavaScript). |
 | `data-ask-form`, `data-question`, `data-send` | The form, text area and send button | Enter sends and Shift+Enter adds a line, on keyboards; the text area's `maxlength` is the limit. |
 | `data-counter` | A text element | Shows "n of max characters" near the limit. |
-| `data-status` | A `role="status"` element | Waiting text and errors; `data-kind="error"` on errors. |
+| `data-status` | A `role="status"` element | Waiting text, errors and "Chat copied."; `data-kind` is `waiting` (visually hidden, because the thread shows the wait) or `error`. |
 | `data-starters` | The starter chip list | Hidden once a chat starts; copied under the overview card and small-talk replies. |
 | `data-ask` | A button | Sends its value, or its text when the value is empty. |
 | `data-action="overview"` | A button | Shows the overview card in the chat. |

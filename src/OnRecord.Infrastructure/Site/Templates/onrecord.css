@@ -356,6 +356,8 @@ body.onrecord-chat-page {
 .onrecord-thread { display: flex; flex-direction: column; gap: 20px; padding: 16px 0 24px; }
 /* A short chat still fills the page, so the ask box is at the bottom from the first question on. */
 .onrecord-app[data-state="thread"] .onrecord-thread { flex: 1 0 auto; }
+/* Only the script focuses the thread, to keep the on-screen keyboard closed, so it needs no focus ring. */
+.onrecord-app .onrecord-thread:focus-visible { outline: none; }
 
 .onrecord-message,
 .onrecord-pending { scroll-margin-top: 16px; }
@@ -489,7 +491,7 @@ body.onrecord-chat-page {
 .onrecord-status:empty { margin-top: 0; min-height: 0; }
 .onrecord-status[data-kind="error"] { color: var(--onrecord-error); }
 /* While waiting, the thread shows the same words; here they are for screen readers, and take no space. */
-.onrecord-app[data-busy] .onrecord-status {
+.onrecord-status[data-kind="waiting"] {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -517,7 +519,7 @@ body.onrecord-chat-page {
   cursor: pointer;
 }
 
-.onrecord-chip:hover { border-color: var(--onrecord-accent); }
+.onrecord-app:not([data-busy]) .onrecord-chip:hover { border-color: var(--onrecord-accent); }
 /* One question at a time: chips wait for the answer too. */
 .onrecord-app[data-busy] .onrecord-chip { opacity: 0.55; cursor: progress; }
 
@@ -570,7 +572,8 @@ body.onrecord-chat-page {
 */
 @media (forced-colors: active) {
   .onrecord-send { border: 1px solid ButtonBorder; }
-  .onrecord-send:disabled { border-color: GrayText; color: GrayText; opacity: 1; }
+  .onrecord-send:disabled,
+  .onrecord-app[data-busy] .onrecord-chip { border-color: GrayText; color: GrayText; opacity: 1; }
   .onrecord-chip[data-action="overview"] { border: 2px solid ButtonText; }
   .onrecord-header-button[aria-pressed="true"] { border: 2px solid Highlight; }
   .onrecord-source:hover,
@@ -592,15 +595,19 @@ body.onrecord-chat-page {
   .onrecord-header-button,
   .onrecord-source {
     transition: calc(var(--onrecord-motion-time) * 0.6) ease-out;
-    transition-property: border-color, color, opacity, transform;
+    transition-property: border-color, color, opacity;
   }
   .onrecord-app:not([data-busy]) .onrecord-chip:active,
   .onrecord-send:not(:disabled):active,
-  .onrecord-header-button:active { transform: scale(0.97); }
+  .onrecord-header-button:active { animation: onrecord-press var(--onrecord-motion-time) ease-out; }
 }
 
 @keyframes onrecord-enter {
   from { opacity: 0; transform: translateY(8px); }
+}
+
+@keyframes onrecord-press {
+  50% { transform: scale(0.96); }
 }
 
 @keyframes onrecord-pulse {
