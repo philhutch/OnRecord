@@ -314,6 +314,53 @@ describe("showing the question and the answer", () => {
   });
 });
 
+describe("moving between pages", () => {
+  // Records, on each page, whether it was revealed with a transition, how long that ran and the chat's state then.
+  async function visit(options) {
+    const opened = await open(browser, (route, request) =>
+      new URL(request.url()).pathname === "/chat" ? json(route, 200, answer("Yes.")) : undefined, options);
+    await opened.context.addInitScript(() => {
+      window.addEventListener("pagereveal", (event) => {
+        window.revealed = event.viewTransition ? event.viewTransition.ready.then(() => ({
+          longest: Math.max(0, ...document.getAnimations()
+            .filter((a) => (a.effect.pseudoElement || "").startsWith("::view-transition"))
+            .map((a) => a.effect.getComputedTiming().duration)),
+          state: document.querySelector("[data-chat]")?.dataset.state,
+        })) : null;
+      });
+    });
+    return opened;
+  }
+
+  async function follow(page, link, path) {
+    await page.click(link);
+    await page.waitForURL("**" + path);
+    await page.waitForFunction(() => window.revealed !== undefined);
+    return page.evaluate(() => window.revealed);
+  }
+
+  test("the resume opens and the chat comes back with a short transition", async () => {
+    const { context, page } = await visit({ reducedMotion: "no-preference" });
+    await ask(page, "Has Jordan led a team?");
+    await page.locator("[data-from=answer]").waitFor();
+    assert.equal((await follow(page, "[href='/resume/']", "/resume/")).longest, 220);
+    const back = await follow(page, ".resume-actions a", "/");
+    assert.equal(back.longest, 220);
+    // The saved chat is already there, so the landing page doesn't flash first.
+    assert.equal(back.state, "thread");
+    await context.close();
+  });
+
+  test("there is none when the device asks for reduced motion, or the site sets the speed to 0s", async () => {
+    const reduced = await visit({ reducedMotion: "reduce" });
+    assert.equal(await follow(reduced.page, "[href='/resume/']", "/resume/"), null);
+    await reduced.context.close();
+    const off = await visit({ reducedMotion: "no-preference", css: ":root { --onrecord-motion-time: 0s; }" });
+    assert.equal((await follow(off.page, "[href='/resume/']", "/resume/")).longest, 0);
+    await off.context.close();
+  });
+});
+
 describe("typing", () => {
   test("Enter while an input method is composing doesn't send", async () => {
     let posts = 0;

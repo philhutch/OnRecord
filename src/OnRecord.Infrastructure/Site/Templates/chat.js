@@ -25,6 +25,7 @@
     "([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,})",
   ].join("|"), "g");
   var html = document.documentElement;
+  var started = false;
 
   // --- Before paint: mark that the script runs (CSS hides the no-JavaScript overview) and apply the saved theme.
   html.setAttribute("data-onrecord-js", "");
@@ -55,11 +56,24 @@
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", start);
+    // The browser can paint before DOMContentLoaded. Starting just before that first paint keeps the landing page from
+    // showing for a moment before a saved chat, most visibly while one page fades into another.
+    window.addEventListener("pagereveal", function () {
+      var app = document.querySelector("[data-chat]");
+      // Something after the chat means all of it has arrived; otherwise leave it to DOMContentLoaded.
+      if (app && app.nextSibling) {
+        start();
+      }
+    });
   } else {
     start();
   }
 
   function start() {
+    if (started) {
+      return;
+    }
+    started = true;
     setUpThemeToggles();
     var app = document.querySelector("[data-chat]");
     if (app) {
