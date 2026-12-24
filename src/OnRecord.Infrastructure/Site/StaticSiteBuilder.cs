@@ -44,6 +44,9 @@ public sealed class StaticSiteBuilder
     /// </summary>
     public const string PagesFolder = "pages";
 
+    /// <summary>The landing page's name in <c>data-nav</c>. An extra page can't be called this.</summary>
+    private const string LandingPage = "index";
+
     /// <summary>Paths the builder writes itself, so an extra page can't take them.</summary>
     private static readonly HashSet<string> ReservedPageNames = new(StringComparer.OrdinalIgnoreCase) { "resume", "assets", "overview" };
 
@@ -133,7 +136,7 @@ public sealed class StaticSiteBuilder
                 ["name"] = Encode(profile.Name),
                 ["headline"] = Encode(profile.Headline),
                 ["siteStylesheet"] = SiteStylesheetLink(siteStylesheet, "./"),
-                ["header"] = Header("chat", "./"),
+                ["header"] = Header(LandingPage, "./"),
                 ["location"] = Encode(profile.Location),
                 ["workSetup"] = Encode(profile.WorkPreferences.WorkSetup),
                 ["availability"] = Encode(profile.WorkPreferences.Availability),
@@ -262,7 +265,7 @@ public sealed class StaticSiteBuilder
                     $"'{PagesFolder}/{fileName}': a page name is lowercase letters, digits and hyphens, such as 'about.html'.");
             }
 
-            if (ReservedPageNames.Contains(slug) || slug == "index")
+            if (ReservedPageNames.Contains(slug) || slug == LandingPage)
             {
                 throw new SiteBuildException($"'{PagesFolder}/{fileName}': '{slug}' is used by the builder; choose another name.");
             }
@@ -277,8 +280,8 @@ public sealed class StaticSiteBuilder
         slug.Length > 0 && slug[0] != '-' && slug[^1] != '-' && slug.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-');
 
     /// <summary>
-    /// Marks the bar's link to the page being written. Links name their page with <c>data-nav</c>: <c>chat</c>,
-    /// <c>resume</c> or an extra page's slug.
+    /// Marks the bar's link to the page being written. Links name their page with <c>data-nav</c>: <c>index</c> for the
+    /// landing page, <c>resume</c> or an extra page's slug.
     /// </summary>
     private static string MarkCurrentPage(string header, string page) =>
         header.Replace($"data-nav=\"{page}\"", $"data-nav=\"{page}\" aria-current=\"page\"", StringComparison.Ordinal);

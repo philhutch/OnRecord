@@ -55,7 +55,7 @@ export async function open(browser, api, options = {}) {
   const { query = "", css = "", head = "", values: extra = {}, ...contextOptions } = options;
   const context = await browser.newContext(contextOptions);
   const page = await context.newPage();
-  const html = (await fill("index.html", "chat", extra)).replace("</head>", () => head + "</head>");
+  const html = (await fill("index.html", "index", extra)).replace("</head>", () => head + "</head>");
   await context.route(ORIGIN + "/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/") {

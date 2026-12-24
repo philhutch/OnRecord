@@ -350,7 +350,7 @@ describe("moving between pages", () => {
     await ask(page, "Has Jordan led a team?");
     await page.locator("[data-from=answer]").waitFor();
     assert.equal((await follow(page, "[href='/resume/']", "/resume/")).longest, 220);
-    const back = await follow(page, "[data-nav=chat]", "/");
+    const back = await follow(page, "[data-nav=index]", "/");
     assert.equal(back.longest, 220);
     // The saved chat is already there, so the landing page doesn't flash first.
     assert.equal(back.state, "thread");
@@ -382,7 +382,7 @@ describe("moving between pages", () => {
     await page.click("[href='/resume/']");
     await page.waitForURL("**/resume/");
     hold = true;
-    await page.click("[data-nav=chat]", { noWaitAfter: true });
+    await page.click("[data-nav=index]", { noWaitAfter: true });
     await page.waitForURL("**/", { waitUntil: "commit" });
     // The chat is usable, and shows the question, while the script is still on its way.
     await page.locator("[data-starters] [data-ask]").first().click();

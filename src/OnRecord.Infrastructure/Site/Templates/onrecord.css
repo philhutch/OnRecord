@@ -161,8 +161,11 @@ body.onrecord-chat-page {
   }
 }
 
-/* Narrower than this, a name, five links and "New chat" don't fit on one row, so the links become a menu. */
-@media (max-width: 767.98px) {
+/*
+  Narrower than this, a 20-letter name, five links and "New chat" don't fit on one row in the wider system fonts, so
+  the links become a menu.
+*/
+@media (max-width: 859.98px) {
   .onrecord-bar { padding: 0 12px; }
   .onrecord-bar .onrecord-bar-name { flex: 1 1 0; min-width: 0; max-width: none; margin-inline-end: 0; }
 

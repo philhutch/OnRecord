@@ -283,10 +283,11 @@ public sealed class StaticSiteBuilderTests : IDisposable
         var pages = Directory.CreateDirectory(Path.Combine(templates, "pages")).FullName;
         await File.WriteAllTextAsync(
             Path.Combine(templates, "header.html"),
-            "<header><a href=\"{{root}}\">{{name}}</a> <a href=\"{{root}}\" data-nav=\"chat\">Chat</a> "
+            "<header><a href=\"{{root}}\">{{name}}</a> <a href=\"{{root}}\" data-nav=\"index\">Home</a> <a href=\"{{root}}chat/\" data-nav=\"chat\">Chat</a> "
             + "<a href=\"{{root}}resume/\" data-nav=\"resume\">Resume</a> <a href=\"{{root}}about-me/\" data-nav=\"about-me\">About</a> "
             + "{{profileLinks}} <a href=\"mailto:{{email}}\">Contact</a></header>\n");
         await File.WriteAllTextAsync(Path.Combine(pages, "about-me.html"), "<body>{{header}}</body>");
+        await File.WriteAllTextAsync(Path.Combine(pages, "chat.html"), "<body>{{header}}</body>");
         await File.WriteAllTextAsync(Path.Combine(pages, "plain.html"), "<body>No bar</body>");
 
         var written = await new StaticSiteBuilder(Example, Out, templates).BuildAsync();
@@ -294,9 +295,10 @@ public sealed class StaticSiteBuilderTests : IDisposable
         Assert.DoesNotContain("header.html", written);
         foreach (var (file, root, current) in new[]
         {
-            ("index.html", "./", "chat"),
+            ("index.html", "./", "index"),
             ("resume/index.html", "../", "resume"),
             ("about-me/index.html", "../", "about-me"),
+            ("chat/index.html", "../", "chat"),
         })
         {
             var page = await File.ReadAllTextAsync(Path.Combine(Out, file));

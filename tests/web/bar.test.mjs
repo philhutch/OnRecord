@@ -10,7 +10,7 @@ after(async () => { await browser.close(); });
 const long = Array(9).fill("Jordan led a team of four at Fabrikam. ".repeat(6)).join("\n\n");
 const answers = (text) => (route, request) =>
   new URL(request.url()).pathname === "/chat" ? json(route, 200, { answer: text, conversationId: "c1", outcome: "Answered" }) : undefined;
-const fiveLinks = { profileLinks: '<a href="/about/" data-nav="about">About</a>\n<a href="https://contoso.example">Profile</a>' };
+const fiveLinks = { profileLinks: '<a href="/about/" data-nav="about">About</a>\n<a href="https://contoso.example">LinkedIn</a>' };
 const menuButton = "[popovertarget]";
 
 async function ask(page, text) {
@@ -35,7 +35,7 @@ describe("the same bar on every page", () => {
     test("the name, links and buttons stay in place between the chat and the resume (" + width + " px)", async () => {
       const { context, page } = await open(browser, () => undefined, { viewport: { width, height: 800 }, values: fiveLinks });
       const layout = async () => {
-        if (width < 768) {
+        if (width < 860) {
           await page.click(menuButton);
         }
         return page.$$eval(".onrecord-bar a, .onrecord-bar button", (items) => items
@@ -73,7 +73,7 @@ describe("the same bar on every page", () => {
       });
     });
     await chat(page, 2);
-    for (const [link, path] of [["[data-nav=resume]", "/resume/"], ["[data-nav=chat]", "/"]]) {
+    for (const [link, path] of [["[data-nav=resume]", "/resume/"], ["[data-nav=index]", "/"]]) {
       await page.click(link);
       await page.waitForURL("**" + path);
       await page.waitForFunction(() => window.bar !== undefined);
@@ -93,7 +93,7 @@ test("only the current page has a line when colours are forced", async () => {
   const line = (nav) => page.$eval(`[data-nav=${nav}]`, (link) => getComputedStyle(link).borderBlockEndColor);
   const background = await page.$eval(".onrecord-bar", (bar) => getComputedStyle(bar).backgroundColor);
   assert.equal(await line("resume"), background);
-  assert.notEqual(await line("chat"), background);
+  assert.notEqual(await line("index"), background);
   await context.close();
 });
 
@@ -108,7 +108,7 @@ describe("in reach during a long chat", () => {
         await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), y);
         assert.equal((await box(page, ".onrecord-bar")).top, 0);
         // On top of the chat, not only at that place.
-        for (const selector of ["[data-new-chat]", viewport.width < 768 ? menuButton : "[data-nav=resume]"]) {
+        for (const selector of ["[data-new-chat]", viewport.width < 860 ? menuButton : "[data-nav=resume]"]) {
           assert.ok(await page.$eval(selector, (item) => {
             const { left, top, width, height } = item.getBoundingClientRect();
             return item.contains(document.elementFromPoint(left + width / 2, top + height / 2));
@@ -138,7 +138,7 @@ describe("in reach during a long chat", () => {
 });
 
 describe("room for the name", () => {
-  for (const width of [360, 390, 601, 767, 768]) {
+  for (const width of [360, 390, 601, 768, 859, 860]) {
     test("one row with New chat and five links at " + width + " px", async () => {
       const { context, page } = await open(browser, answers("Yes."), {
         viewport: { width, height: 700 }, values: { ...fiveLinks, name: "Jordan Lee-Sampleson" },
@@ -147,6 +147,10 @@ describe("room for the name", () => {
       const name = await page.$eval(".onrecord-bar-name", (link) => ({ shown: link.clientWidth, needed: link.scrollWidth }));
       // Fonts differ between machines, so this checks the room, which is enough for most names, not that this one fits.
       assert.ok(name.shown >= Math.min(name.needed, 160), JSON.stringify(name));
+      if (width >= 860) {
+        const links = await page.$eval("[data-site-menu]", (nav) => ({ shown: nav.clientWidth, needed: nav.scrollWidth }));
+        assert.ok(links.shown >= links.needed, JSON.stringify(links));
+      }
       assert.equal((await box(page, ".onrecord-bar")).height, 57);
       const sizes = await page.$$eval(".onrecord-bar button", (buttons) => buttons.map((b) => b.getBoundingClientRect()).filter((r) => r.width)
         .map((r) => Math.min(r.width, r.height)));
@@ -317,6 +321,26 @@ describe("undoing New chat", () => {
     assert.equal(sent[1].conversationId, null);
     await context.close();
   });
+
+  for (const [outcome, settle] of [["finishes", "resolve"], ["fails", "reject"]]) {
+    test("is still offered when copying the chat " + outcome + " late", async () => {
+      const { context, page, release } = await held();
+      await ask(page, "First?");
+      await release(0, "One.");
+      await page.locator("[data-from=answer]").waitFor();
+      await page.evaluate(() => {
+        navigator.clipboard.writeText = () => new Promise((resolve, reject) => { window.copying = { resolve, reject }; });
+      });
+      await page.click("[data-copy-chat]");
+      await page.click("[data-new-chat]");
+      await page.evaluate((settle) => window.copying[settle](), settle);
+      await page.waitForTimeout(100);
+      assert.equal(await page.textContent("[data-status]"), "Chat cleared. Undo");
+      await page.click("[data-undo]");
+      assert.deepEqual(await texts(page), ["First?", "One."]);
+      await context.close();
+    });
+  }
 
   test("on touch screens it doesn't open the keyboard over the restored chat", async () => {
     const { context, page, release } = await held({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });

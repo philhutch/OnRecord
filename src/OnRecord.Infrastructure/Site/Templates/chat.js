@@ -196,7 +196,8 @@
     var defaultPlaceholder = question.getAttribute("placeholder") || "";
     var coarsePointer = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
     var busy = false;
-    // Each send gets a number; "New chat" moves it on, so an answer to a cleared chat is dropped when it arrives.
+    // Each send gets a number; "New chat" moves it on, so an answer to a cleared chat is dropped when it arrives, and
+    // so is word of a copy that finishes late.
     var generation = 0;
     var inFlight = null;
     // The waiting message, in the place the answer will take.
@@ -286,9 +287,17 @@
           setStatus("Copying isn't available in this browser.", "error");
           return;
         }
+        // Copying can take a while (the browser may ask first). By then the status line may belong to a newer
+        // question, or offer to undo New chat, so say nothing over it.
+        var mine = generation;
+        var report = function (message, kind) {
+          if (mine === generation) {
+            setStatus(message, kind);
+          }
+        };
         navigator.clipboard.writeText(text).then(
-          function () { setStatus("Chat copied."); },
-          function () { setStatus("The chat couldn't be copied.", "error"); });
+          function () { report("Chat copied."); },
+          function () { report("The chat couldn't be copied.", "error"); });
       });
     });
 
