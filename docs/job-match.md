@@ -39,7 +39,8 @@ So the result shows the posting's own line with only the matching words highligh
 | Listed, with no project to show it | Lines whose only matches are skills without a project | Highlighted words and the note |
 | No match found | Every other requirement line | "Ask about this" |
 
-   When a line matches several skills, each one keeps its own evidence. A project that shows only some of them names which: "Reporting API for internal dashboards (SQL Server)". A skill with no project says so under the line: "Kubernetes: listed, with no project to show it."
+When a line matches several skills, each one keeps its own evidence. A project that shows only some of them names which: "Reporting API for internal dashboards (SQL Server)". A skill with no project says so under the line: "Kubernetes: listed, with no project to show it."
+
 4. **Ask about this** sends that one line to the chat as a normal question, for example: `The posting asks for "Kafka or another message broker". Does Jordan Sample have that?` The chat's evidence rules and limits apply. This is where years, soft skills and different wording get a proper answer. Lines over 300 characters don't get the button.
 5. **Next steps.** Chips for the project that came up most, contacting the person, and matching another posting. "Contact" is an email link until the contact form ([#17](https://github.com/philhutch/OnRecord/issues/17)) exists.
 
