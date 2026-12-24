@@ -38,6 +38,17 @@ public class ChatInstructionsTests
     }
 
     [Fact]
+    public void Leads_with_the_closest_work_when_a_skill_is_not_on_record()
+    {
+        var text = ChatInstructions.For(RecordQueriesTests.Knowledge());
+
+        Assert.Contains("look through list_skills for the closest one", text);
+        Assert.Contains("lead with that work", text);
+        Assert.Contains("Never say or imply that Jordan", text);
+        Assert.Contains("If nothing is close, give the not-on-record reply.", text);
+    }
+
+    [Fact]
     public void Keeps_project_dates_apart_from_when_the_person_left_the_employer()
     {
         var text = ChatInstructions.For(RecordQueriesTests.Knowledge());
