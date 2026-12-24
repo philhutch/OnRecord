@@ -1,0 +1,82 @@
+/*
+  Mockup rules for job match. Everything else comes from the real onrecord.css. When the feature is built, these move
+  into onrecord.css.
+*/
+.onrecord-job { display: flex; flex-direction: column; gap: 12px; }
+.onrecord-job h2 { margin: 0; font-size: 1.35rem; }
+.onrecord-job > p { margin: 0; }
+.onrecord-job .onrecord-ask { align-items: stretch; }
+.onrecord-job .onrecord-ask textarea { min-height: 15rem; }
+.onrecord-job-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.onrecord-job-actions .onrecord-counter { margin-inline-end: auto; }
+.onrecord-job-submit {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--onrecord-accent);
+  border-radius: 8px;
+  background: var(--onrecord-accent);
+  color: var(--onrecord-on-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.onrecord-job-submit:disabled { opacity: 0.55; cursor: not-allowed; }
+.onrecord-job .onrecord-notice { text-align: start; margin: 0; }
+
+/* The posting the visitor sent: its first line, with the rest folded away. */
+.onrecord-message[data-from="visitor"] details { margin-top: 2px; font-size: 0.9rem; }
+.onrecord-message summary { min-height: 24px; color: var(--onrecord-muted); cursor: pointer; }
+
+/* The result. */
+.onrecord-match { display: flex; flex-direction: column; gap: 20px; }
+.onrecord-match h2 { margin: 0 0 4px; font-size: 1.35rem; text-wrap: balance; }
+.onrecord-match h3 { margin: 0; font-size: 1.05rem; }
+.onrecord-match p { margin: 0; }
+.onrecord-match-help { color: var(--onrecord-muted); font-size: 0.9rem; }
+.onrecord-match-rows { list-style: none; margin: 8px 0 0; padding: 0; }
+.onrecord-match-rows > li { padding: 4px 0; border-top: 1px solid var(--onrecord-border); }
+.onrecord-match-rows > li:last-child { border-bottom: 1px solid var(--onrecord-border); }
+.onrecord-match-rows .onrecord-sources { margin: 0 0 8px; }
+.onrecord-match-rows .onrecord-sources::before { content: "Shown by:"; content: "Shown by:" / ""; }
+.onrecord-match-rows .onrecord-related::before { content: "Related, picked by AI:"; content: "Related, picked by AI:" / ""; }
+.onrecord-related-skills { align-self: center; font-weight: 650; }
+/* Similar, not the same: said in words. The dashed edge only repeats it. */
+.onrecord-match-rows .onrecord-related[data-link="closest"]::before { content: "Closest on record, picked by AI:"; content: "Closest on record, picked by AI:" / ""; }
+.onrecord-related[data-link="closest"] .onrecord-source { border-style: dashed; }
+.onrecord-match mark {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--onrecord-visitor);
+  color: inherit;
+  font-weight: 650;
+}
+.onrecord-match-extra { color: var(--onrecord-muted); font-size: 0.8125rem; white-space: nowrap; }
+.onrecord-match-more { align-self: center; color: var(--onrecord-muted); }
+.onrecord-match-more .onrecord-text-button { min-height: 24px; padding: 0; font-size: inherit; }
+.onrecord-match-rows .onrecord-match-note { margin: 0 0 8px; color: var(--onrecord-muted); font-size: 0.875rem; }
+.onrecord-match-line { display: flex; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 44px; padding-block: 4px; }
+.onrecord-match-line .onrecord-text-button { flex: none; }
+.onrecord-match-skipped summary { padding: 10px 0; color: var(--onrecord-muted); font-size: 0.9rem; cursor: pointer; }
+.onrecord-match .onrecord-chips { margin: 0; }
+/* A chip that goes somewhere is a link that looks like the others. */
+.onrecord-chat-page a.onrecord-chip { box-sizing: border-box; display: inline-flex; align-items: center; color: var(--onrecord-text); text-decoration: none; }
+.onrecord-match-skipped ul { margin: 0; padding-inline-start: 1.4em; color: var(--onrecord-muted); font-size: 0.9rem; }
+
+@media (pointer: coarse) {
+  .onrecord-message summary { box-sizing: border-box; min-height: 44px; padding: 10px 0; }
+  .onrecord-match-more .onrecord-text-button { min-height: 44px; padding-inline: 6px; }
+}
+
+/* On phones the paste box takes the place of the introduction, so "Match posting" stays in reach. */
+@media (max-width: 600px) {
+  .onrecord-app[data-job] .onrecord-intro { display: none; }
+  .onrecord-app[data-job] .onrecord-main { justify-content: flex-start; padding-top: 12px; }
+  .onrecord-job-actions .onrecord-counter { flex: 1 0 100%; }
+  .onrecord-job-submit { margin-inline-start: auto; }
+}
+
+@media (forced-colors: active) {
+  .onrecord-match mark { background: none; color: inherit; text-decoration: underline; }
+  .onrecord-job-submit { border-color: ButtonBorder; }
+  .onrecord-job-submit:disabled { border-color: GrayText; color: GrayText; opacity: 1; }
+}
