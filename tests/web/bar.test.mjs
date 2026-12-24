@@ -88,28 +88,40 @@ describe("the same bar on every page", () => {
   });
 });
 
-test("the theme toggle is in the bar from the first paint, even while a page's script is slow", async () => {
-  const script = gate();
-  const { context, page } = await open(browser, async (route, request) => {
-    if (new URL(request.url()).pathname !== "/slow.js") {
-      return undefined;
-    }
-    await script.promise;
-    await route.fulfill({ contentType: "text/javascript", body: "" });
-    return true;
-  }, { reducedMotion: "no-preference", values: { resumeBody: '<script src="/slow.js" defer></script>' } });
-  await context.addInitScript(() => {
-    window.addEventListener("pagereveal", (event) => {
-      window.shown = (event.viewTransition ? event.viewTransition.ready : Promise.resolve())
-        .then(() => ({ toggle: !document.querySelector("[data-theme-toggle]").hidden, state: document.readyState }));
+describe("the theme toggle is in the bar from the first paint", () => {
+  // The browser can show a page before all of it has arrived, or while its deferred scripts are still on their way.
+  for (const [when, attribute] of [["while the page is still arriving", ""], ["while a deferred script is slow", "defer"]]) {
+    test(when, async () => {
+      const script = gate();
+      const resumeBody = `<script src="/slow.js" ${attribute}></script><button data-theme-toggle id="late" hidden>Theme</button>`;
+      const { context, page } = await open(browser, async (route, request) => {
+        if (new URL(request.url()).pathname !== "/slow.js") {
+          return undefined;
+        }
+        await script.promise;
+        await route.fulfill({ contentType: "text/javascript", body: "" });
+        return true;
+      }, { reducedMotion: "no-preference", values: { resumeBody } });
+      await context.addInitScript(() => {
+        window.addEventListener("pagereveal", (event) => {
+          window.shown = (event.viewTransition ? event.viewTransition.ready : Promise.resolve())
+            .then(() => !document.querySelector(".onrecord-header-button[data-theme-toggle]").hidden);
+        });
+      });
+      await page.click("[data-nav=resume]", { noWaitAfter: true });
+      await page.waitForURL("**/resume/", { waitUntil: "commit" });
+      await page.waitForFunction(() => window.shown);
+      assert.equal(await page.evaluate(() => window.shown), true);
+
+      // A toggle further down works too, and each one switches the theme once.
+      script.open();
+      for (const [toggle, dark] of [["#late", "true"], [".onrecord-header-button[data-theme-toggle]", "false"]]) {
+        await page.click(toggle);
+        assert.deepEqual(await page.$$eval("[data-theme-toggle]", (all) => all.map((t) => t.getAttribute("aria-pressed"))), [dark, dark, dark]);
+      }
+      await context.close();
     });
-  });
-  await page.click("[data-nav=resume]", { noWaitAfter: true });
-  await page.waitForURL("**/resume/", { waitUntil: "commit" });
-  await page.waitForFunction(() => window.shown);
-  assert.deepEqual(await page.evaluate(() => window.shown), { toggle: true, state: "interactive" });
-  script.open();
-  await context.close();
+  }
 });
 
 test("only the current page has a line when colours are forced", async () => {

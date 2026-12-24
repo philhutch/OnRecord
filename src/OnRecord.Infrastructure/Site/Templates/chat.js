@@ -26,6 +26,7 @@
   ].join("|"), "g");
   var html = document.documentElement;
   var started = false;
+  var themeToggles = []; // Those set up so far.
 
   // --- Before paint: mark that the script runs (CSS hides the no-JavaScript overview) and apply the saved theme.
   html.setAttribute("data-onrecord-js", "");
@@ -65,11 +66,11 @@
     // The browser can paint before DOMContentLoaded. Starting just before that first paint keeps the landing page from
     // showing for a moment before a saved chat, most visibly while one page fades into another.
     window.addEventListener("pagereveal", function () {
+      // In time for the picture the browser takes of the top bar. start() picks up any toggle that hasn't arrived yet.
+      setUpThemeToggles();
       var app = document.querySelector("[data-chat]");
-      // Something after the chat means all of it has arrived. A page without a chat has its theme toggles to show, in
-      // time for the picture the browser takes of the top bar, once all of it has arrived. Otherwise leave it to
-      // DOMContentLoaded, which also waits for deferred scripts.
-      if (app ? app.nextSibling : document.readyState !== "loading") {
+      // Something after the chat means all of it has arrived; otherwise leave it to DOMContentLoaded.
+      if (app && app.nextSibling) {
         start();
       }
     });
@@ -92,11 +93,16 @@
 
   // --- Light and dark ---------------------------------------------------------------------------------------------
 
+  // Sets up the toggles on the page that aren't yet, so it can run again once more of the page has arrived.
   function setUpThemeToggles() {
-    var toggles = document.querySelectorAll("[data-theme-toggle]");
-    if (!toggles.length) {
+    var added = Array.prototype.filter.call(document.querySelectorAll("[data-theme-toggle]"), function (toggle) {
+      return themeToggles.indexOf(toggle) === -1;
+    });
+    if (!added.length) {
       return;
     }
+    var first = !themeToggles.length;
+    themeToggles = themeToggles.concat(added);
 
     var media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
     var systemDark = function () {
@@ -107,12 +113,12 @@
       return chosen ? chosen === "dark" : systemDark();
     };
     var sync = function () {
-      toggles.forEach(function (toggle) {
+      themeToggles.forEach(function (toggle) {
         toggle.setAttribute("aria-pressed", String(isDark()));
       });
     };
 
-    toggles.forEach(function (toggle) {
+    added.forEach(function (toggle) {
       toggle.hidden = false;
       toggle.addEventListener("click", function () {
         var next = isDark() ? "light" : "dark";
@@ -126,6 +132,10 @@
         sync();
       });
     });
+    sync();
+    if (!first) {
+      return;
+    }
     if (media && media.addEventListener) {
       media.addEventListener("change", sync);
     }
@@ -141,7 +151,6 @@
       }
       sync();
     });
-    sync();
   }
 
   // --- Site menu --------------------------------------------------------------------------------------------------
