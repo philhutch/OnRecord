@@ -31,6 +31,8 @@ Matching words alone has the opposite fault too: it can make someone look less e
 
 **Lead with the closest work, and never make it up.** Someone who asks for Okta should not read "nothing found" when the record has OpenID Connect sign-in. They should see that work first, marked as the closest on record, which means similar and not the same. A visitor who sees a gap may leave without asking, so when it isn't clear whether something is related, the page shows it and marks it. That changes how much is shown, never what is claimed: nothing says or implies that the person used Okta, and every link goes to something on the record.
 
+Okta is only an example of what someone might ask for. It is a test, and is never written into the code, the prompt or the skills data. The same goes for every product this plan uses as an example of something that isn't on the record.
+
 ## What the visitor sees
 
 1. **Open.** The "Match Jordan Sample to my job posting" chip swaps the ask box for a paste box. "Back to chat" returns with nothing lost.
@@ -107,7 +109,7 @@ One model call, after the matching, for every requirement line. A line that alre
 - **Cost.** About 3,000 tokens in and at most 2,500 out for a record of 70 skills. With a small, low-cost model at $0.10 and $0.50 per million tokens, that is about $1.55 for 1,000 postings. These are estimates, to be checked with the first real calls. Each call reserves its tokens from the same daily budget as the chat.
 - **Settings.** The step can be turned off, and has a time limit, 8 seconds by default. Turned off, late or refused, the visitor gets the matching words only.
 - **Shared with the chat.** The chat should answer "Has Jordan Sample worked with Okta?" the same way, so both use the same list of skills, the same written rules for "related" and "closest", and the same labelled cases. Only the way the model is called differs: the chat relates one skill inside its normal lookups, and job match relates every line in one call.
-- **Never as an alias.** Okta must not be added as an alias of OpenID Connect to get this result. An alias counts as a match, so the page would highlight Okta as if it were on the record.
+- **No product is hard-coded.** Nothing maps Okta to OpenID Connect: not the code, not the prompt, and not an alias in the skills data. An alias would also count as a match, so the page would highlight Okta as if it were on the record. The prompt explains "related" and "closest" in general words and names no product. The only skill names the model gets are the ones on the record and the ones in the posting, and it uses what it already knows to connect them. So a product nobody planned for works the same way.
 - **It can be swapped.** The step sits behind a port, so another finder can take its place. [#134](https://github.com/philhutch/OnRecord/issues/134) looks at a local embedding search. Both can be measured on the same evaluation cases, including telling a related skill from one that is only close.
 - **Quality is tested before it goes live.** The [evaluation suite](evaluation.md) gets a new kind of live case: a requirement line, and the skills or roles that are related, closest or wrong for it. A site keeps the step off until its own cases pass.
 
@@ -115,13 +117,15 @@ One model call, after the matching, for every requirement line. A line that alre
 
 Missing real experience counts as the worse mistake. The answers are labelled before any tuning, and the limits below are starting points.
 
+The products in the cases are samples of what a visitor might ask for, so passing on Okta alone proves little. The cases cover many products across sign-in, databases, languages, cloud and tools. A third of them are held back: they aren't looked at while the prompt is being tuned, and the limits apply to them on their own as well.
+
 | Line | Passes | Fails | Limit |
 | --- | --- | --- | --- |
 | The record shows it, in other words: "Guiding other developers" | The right skill is named, as related or closest | It isn't named | 9 in 10 must pass |
 | The record shows something similar: "Experience with Okta", "PostgreSQL or MySQL" | The skill is named as closest | It isn't named, or it is called related | 8 in 10 must pass, and at most 1 in 10 called related |
 | Nothing sensible is on the record: "Fluent in French" | Nothing is named | Anything is named | At most 2 in 10 get a pick, always as closest |
 
-These have no allowance, and are checked by ordinary tests as well: something on the page that isn't on the record, a pick without its label, wording that says a requirement is met or that the person used the product asked for, or a skipped line sent to the model.
+These have no allowance, and are checked by ordinary tests as well: something on the page that isn't on the record, a pick without its label, wording that says a requirement is met or that the person used the product asked for, or a skipped line sent to the model. Another ordinary test fails if the prompt contains the name of a product from the cases.
 
 ## How it works
 
@@ -214,6 +218,7 @@ A knowledge folder may need a small fix first: an alias that is also an ordinary
 - Tests with a unique phrase in the posting show that it never appears in a chat model call after a match. After "Ask about this", only the chosen line does.
 - The related work call holds only the requirement lines and the closed list. A skipped line never appears in it.
 - "Experience with Okta" shows OAuth 2.0 / OpenID Connect and its project under "Closest on record", with Okta not highlighted.
+- No product used as a test case appears in the code, the prompt or the example person's aliases, and the held-back cases pass too.
 - "C# and identity and access management" shows the sign-in project as related, although C# already fills the row.
 - Every pick has its label, in words, on the page, in a copied chat and in the saved turn. One that is only close is never shown as related.
 - With a fake model that returns names not on the record, repeats a matched skill or returns broken data, none of it reaches the page.
