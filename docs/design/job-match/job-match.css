@@ -34,9 +34,9 @@
 .onrecord-match p { margin: 0; }
 .onrecord-match-help { color: var(--onrecord-muted); font-size: 0.9rem; }
 .onrecord-match-rows { list-style: none; margin: 8px 0 0; padding: 0; }
-.onrecord-match-rows > li { padding: 12px 0; border-top: 1px solid var(--onrecord-border); }
+.onrecord-match-rows > li { padding: 4px 0; border-top: 1px solid var(--onrecord-border); }
 .onrecord-match-rows > li:last-child { border-bottom: 1px solid var(--onrecord-border); }
-.onrecord-match-rows .onrecord-sources { margin-top: 8px; }
+.onrecord-match-rows .onrecord-sources { margin: 0 0 8px; }
 .onrecord-match-rows .onrecord-sources::before { content: "Shown by:"; content: "Shown by:" / ""; }
 .onrecord-match mark {
   padding: 1px 4px;
@@ -47,9 +47,9 @@
 }
 .onrecord-match-extra { color: var(--onrecord-muted); font-size: 0.8125rem; white-space: nowrap; }
 .onrecord-match-more { align-self: center; color: var(--onrecord-muted); }
-.onrecord-match-note { margin-top: 6px !important; color: var(--onrecord-muted); font-size: 0.875rem; }
-.onrecord-match-open > li { display: flex; align-items: center; justify-content: space-between; gap: 4px 16px; padding: 4px 0; }
-.onrecord-match-open .onrecord-text-button { flex: none; }
+.onrecord-match-rows .onrecord-match-note { margin: 0 0 8px; color: var(--onrecord-muted); font-size: 0.875rem; }
+.onrecord-match-line { display: flex; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 44px; padding-block: 4px; }
+.onrecord-match-line .onrecord-text-button { flex: none; }
 .onrecord-match-skipped summary { padding: 10px 0; color: var(--onrecord-muted); font-size: 0.9rem; cursor: pointer; }
 .onrecord-match .onrecord-chips { margin: 0; }
 /* A chip that goes somewhere is a link that looks like the others. */

@@ -31,13 +31,15 @@ So the result shows the posting's own line with only the matching words highligh
 
 1. **Open.** The "Match Jordan Sample to my job posting" chip swaps the ask box for a paste box. "Back to chat" returns with nothing lost.
 2. **Or paste into the chat.** Today a long paste is cut at 1,000 characters without a word. Instead, the whole text opens in the paste box, with a line that says why. The script reads the paste itself, before the ask box can cut it.
-3. **Result.** It appears in the chat, so it is saved, copied and cleared with it. The visitor's message shows the posting's first line, shortened to about 80 characters, with the rest folded away. Required lines come before nice-to-have ones.
+3. **Result.** It appears in the chat, so it is saved, copied and cleared with it. The visitor's message shows the posting's first line, shortened to about 80 characters, with the rest folded away. Required lines come before nice-to-have ones. The heading is "What's on record for this posting", with no count such as "6 of 9", because a count reads as a score.
 
 | Group | What is in it | What each line shows |
 | --- | --- | --- |
 | Found on record | Lines with at least one skill that a project shows | Highlighted words, the best projects linked to the resume, "and 3 more", and the skill's own note |
 | Listed, with no project to show it | Lines whose only matches are skills without a project | Highlighted words and the note |
-| No match found | Every other requirement line | "Ask about this" |
+| No match found | Every other requirement line | Only the line |
+
+Every line has "Ask about this", because part of a matched line can be open too, such as Kafka in "C#, Kafka and Terraform".
 
 When a line matches several skills, each one keeps its own evidence. A project that shows only some of them names which: "Reporting API for internal dashboards (SQL Server)". A skill with no project says so under the line: "Kubernetes: listed, with no project to show it."
 
@@ -122,7 +124,7 @@ English only at first. Another language needs its own word lists.
 | --- | --- | --- |
 | Highlight matching words | True for every line, even one the engine only half understands | A tick or cross for each line, or a score out of 100. Both claim more than the lookup knows |
 | No model reads the posting | Free, instant, the same every time, works when the chat is down, and a pasted posting can't carry instructions to a model | A model that splits lines into single skills. Neater rows, but it costs tokens and can drop or reword a requirement. The reader sits in its own class, so this can be added later if real postings need it |
-| Gaps are shown, each with "Ask about this" | A visitor who finds a hidden gap stops trusting the rest, and many "gaps" are only wording | Leaving them out, or folding them behind a count |
+| Gaps are shown, with "Ask about this" on every line | A visitor who finds a hidden gap stops trusting the rest, and many "gaps" are only wording | Leaving them out, or folding them behind a count |
 | The result is part of the chat | Follow-up questions, saving, copying and "New chat" already work there | A page of its own. Easier to link to, but a second place to build and style |
 | Matching runs on the server | One matcher, shared with the MCP server and tested once. The owner can see which roles bring visitors | In the browser. The posting would never leave the device, but the matcher would exist twice and could drift |
 | Years aren't compared | Dates of projects aren't years with a skill | Adding up project dates, which overlap and have gaps |
