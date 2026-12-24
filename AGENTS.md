@@ -11,6 +11,7 @@ OnRecord is a generic engine. It must never contain a real person's data.
 - **Run the privacy check** before committing: `scripts/privacy-check.sh`. Enable the hook once per clone with `git config core.hooksPath .githooks`.
 - **Clean Architecture dependency rule:** `OnRecord.Domain` depends on nothing. `OnRecord.Application` depends only on Domain and defines ports (interfaces) such as `IKnowledgeStore`. `OnRecord.Infrastructure` implements those ports. Hosts (MCP server, chat API, Azure Functions) only wire things together.
 - **No language model in the lookups.** `RecordQueries` is deterministic; the chatbot and MCP server call it as tools.
+- **Follow the design guide.** Read `docs/design.md` before changing a page, a template or `onrecord.css`, and check front-end pull requests against it. A change to the style updates the guide in the same pull request.
 - **Tests:** xUnit, one test project per layer. Run `dotnet test OnRecord.slnx`. Every change to the knowledge format updates `docs/knowledge-format.md` and the example person.
 
 ## Review style

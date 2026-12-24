@@ -31,6 +31,7 @@ See the [README](README.md) for running the MCP server, the chat API and the sit
 - **Keep the layers clean.** `OnRecord.Domain` depends on nothing. `OnRecord.Application` depends only on Domain and defines the ports. `OnRecord.Infrastructure` implements them. Hosts only wire things together.
 - **No language model in the lookups.** `RecordQueries` stays deterministic; the chat API and MCP server call it as tools.
 - **Tests:** xUnit, one test project per layer. Add or update tests with each change, and run `dotnet test OnRecord.slnx`. Changes to the chat front end (`chat.js`, `onrecord.css`, the landing template) also run the browser tests in `tests/web`: `npm ci`, `npx playwright install chromium` once, then `npm test`. They load the default template in Chromium against a fake chat API.
+- **Front-end changes** follow the [design and style guide](docs/design.md). A change to the style updates the guide too.
 - **Knowledge format changes** also update [`docs/knowledge-format.md`](docs/knowledge-format.md) and the Jordan example.
 - **Privacy check:** `scripts/privacy-check.sh --all` must pass. It blocks keys and any term in your own git-ignored `.privacy/denylist.txt`, so you can list your own private names there.
 
