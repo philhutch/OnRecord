@@ -54,7 +54,7 @@ public sealed class RecordTools(RecordQueries queries, KnowledgeBase knowledge, 
     [Description(RecordToolText.FindEvidenceDescription)]
     public SkillEvidence FindEvidence(
         [Description(RecordToolText.FindEvidenceSkill)] string skill) =>
-        Trace(RecordToolText.FindEvidence, () => RecordToolbox.WithHint(queries.FindEvidence(skill), knowledge.Profile.Name));
+        Trace(RecordToolText.FindEvidence, () => queries.FindEvidence(skill));
 
     [McpServerTool(Name = RecordToolText.MatchRequirements, Title = "Match job requirements", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(RecordToolText.MatchRequirementsDescription)]

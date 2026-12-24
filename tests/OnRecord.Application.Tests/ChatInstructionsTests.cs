@@ -44,7 +44,7 @@ public class ChatInstructionsTests
         var text = ChatInstructions.For(RecordQueriesTests.Knowledge());
 
         Assert.Contains("look through list_skills for the closest one", text);
-        Assert.Contains("The first words are about the work Jordan", text);
+        Assert.Contains("rather than [what was asked about]", text);
         Assert.Contains("Never say or imply that Jordan", text);
         Assert.Contains("If nothing is close, give the not-on-record reply instead.", text);
     }
@@ -57,7 +57,7 @@ public class ChatInstructionsTests
     [InlineData("Kafka")]
     [InlineData("French")]
     public void The_closest_work_rules_do_not_give_away_the_eval_cases(string term) =>
-        Assert.DoesNotContain(term, RelatedWorkText.AnswerInstructions("Jordan") + RelatedWorkText.MissHint("Jordan"), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(term, RelatedWorkText.AnswerInstructions("Jordan"), StringComparison.OrdinalIgnoreCase);
 
     [Fact]
     public void Keeps_project_dates_apart_from_when_the_person_left_the_employer()

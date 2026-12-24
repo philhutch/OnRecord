@@ -120,12 +120,8 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
     {
         var evidence = await CallAsync("find_evidence", new() { ["skill"] = "ef core" });
         var listed = await CallAsync("find_evidence", new() { ["skill"] = "Kubernetes" });
-        var missing = await CallAsync("find_evidence", new() { ["skill"] = "Okta" });
 
         Assert.Equal("Evidenced", evidence.GetProperty("status").GetString());
-        Assert.False(evidence.TryGetProperty("hint", out _));
-        Assert.Equal("NotOnRecord", missing.GetProperty("status").GetString());
-        Assert.Contains("list_skills", missing.GetProperty("hint").GetString());
         Assert.Equal("Entity Framework Core", evidence.GetProperty("skill").GetProperty("name").GetString());
         Assert.False(evidence.GetProperty("skill").TryGetProperty("names", out _));
         Assert.False(evidence.GetProperty("skill").TryGetProperty("aliases", out _));

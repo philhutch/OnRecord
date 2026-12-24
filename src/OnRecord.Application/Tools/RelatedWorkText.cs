@@ -21,15 +21,8 @@ public static class RelatedWorkText
     /// <summary>How to answer a question about a skill that isn't on record.</summary>
     public static string AnswerInstructions(string name) =>
         $"When a skill, tool or kind of work isn't on record, don't stop there: look through list_skills for the closest one. {Rules} "
-        + $"If there is one, call find_evidence on it, and get_project on the best project when the summary is thin. Then answer as if the visitor had asked about the close skill. "
-        + $"Use this shape, with your own wording: \"{name} [what {name} did] with [the close skill] at [employer]. [What that work was and how it was done.] That was with [the close skill] rather than [what was asked about].\" The first words are about the work {name} did, even for a yes-or-no question; what was asked about comes up only in that last sentence. "
-        + $"Never say or imply that {name} used what was asked about. This kind of answer doesn't mention the record or what it lists, and leaves out the not-on-record reply. "
+        + $"If there is one, call find_evidence on it, and get_project on the best project when the summary is thin. Then answer with that work. "
+        + $"The first sentence is \"{name} has worked with [the close skill] rather than [what was asked about].\", or the same in your own words: it answers the question honestly and leads with what {name} did do. Go straight on to what that work was, where, and how it was done. "
+        + $"Never say or imply that {name} used what was asked about, and don't mention the record or say what it lacks. "
         + "If nothing is close, give the not-on-record reply instead.";
-
-    /// <summary>
-    /// Goes back with a find_evidence miss, so the model reads it right when it decides what to say. Instructions alone
-    /// weren't enough: a small model found the close work but still opened with what was missing.
-    /// </summary>
-    public static string MissHint(string name) =>
-        $"Before you answer, look for a close skill in list_skills and look it up. If there is one, the visitor wants to hear about that work: begin your answer with \"{name}\" and what {name} did with it, and don't begin by saying that this one is missing. Say in the last sentence that it was with the close skill rather than this one. If nothing is close, give the not-on-record reply.";
 }

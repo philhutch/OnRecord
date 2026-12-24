@@ -84,7 +84,7 @@ public sealed class RecordToolbox
                 RecordToolText.ListSkills => _queries.ListSkills(),
                 RecordToolText.ListEducation => _queries.ListEducation(),
                 RecordToolText.GetProject => GetProject(RequiredString(call.Arguments, "idOrTitle")),
-                RecordToolText.FindEvidence => WithHint(_queries.FindEvidence(RequiredString(call.Arguments, "skill")), _knowledge.Profile.Name),
+                RecordToolText.FindEvidence => _queries.FindEvidence(RequiredString(call.Arguments, "skill")),
                 RecordToolText.MatchRequirements => MatchRequirements(call.Arguments),
                 RecordToolText.CheckQuestion => _queries.CheckQuestion(RequiredString(call.Arguments, "question")),
                 _ => throw new ToolInputException($"There is no tool named '{call.Name}'."),
@@ -104,10 +104,6 @@ public sealed class RecordToolbox
             throw;
         }
     }
-
-    /// <summary>Adds the next step to a find_evidence miss. The status and the lookup's own result stay as they are.</summary>
-    public static SkillEvidence WithHint(SkillEvidence evidence, string name) =>
-        evidence.Status == EvidenceStatus.NotOnRecord ? evidence with { Hint = RelatedWorkText.MissHint(name) } : evidence;
 
     private object GetProject(string idOrTitle) =>
         (object?)_queries.GetProjectDetail(idOrTitle)
