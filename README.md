@@ -195,7 +195,7 @@ The suite format, every check and how to write your own are in [docs/evaluation.
 
 ## Web front end
 
-The visitor-facing site (chat-first landing, overview card, resume page, contact form) is designed in [docs/web-front-end.md](docs/web-front-end.md), with mockups and the reasons behind each choice. The reference chat front end that the build step writes, its settings and its hooks are in [docs/chat-front-end.md](docs/chat-front-end.md). Work is tracked in [#31](https://github.com/philhutch/OnRecord/issues/31).
+The visitor-facing site (chat-first landing, overview card, resume page, contact form) is designed in [docs/web-front-end.md](docs/web-front-end.md), with mockups and the reasons behind each choice. Its look (colours, spacing, shared pieces, motion and accessibility) is in the [design and style guide](docs/design.md). The reference chat front end that the build step writes, its settings and its hooks are in [docs/chat-front-end.md](docs/chat-front-end.md). Work is tracked in [#31](https://github.com/philhutch/OnRecord/issues/31).
 
 ## Development
 

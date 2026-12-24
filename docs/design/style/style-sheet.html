@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>OnRecord style sheet</title>
+<!--
+  The pieces described in docs/design.md, with the made-up example person. It links the real stylesheet, so it always
+  shows the current style. Open it from a clone of the repository; it follows the device's light or dark setting.
+  Make the window at least 860 px wide, or the bar hides its links as on a phone.
+-->
+<link rel="stylesheet" href="../../../src/OnRecord.Infrastructure/Site/Templates/onrecord.css">
+<style>
+/* Layout of this sheet only. Everything shown is styled by onrecord.css. */
+.s-sheet { max-width: 760px; margin: 0 auto; padding: 8px 28px 28px; }
+.s-sheet section { padding: 20px 0 8px; }
+.s-sheet h2 { margin: 0 0 14px; font-size: 1.35rem; }
+.s-sheet h3 { margin: 0; font-size: 1.05rem; }
+.s-sheet small { display: block; color: var(--onrecord-muted); font-size: 0.8125rem; font-weight: 400; line-height: 1.35; }
+.s-colours { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px 24px; }
+.s-colours li { display: flex; gap: 12px; align-items: center; }
+.s-chip { flex: none; width: 56px; height: 44px; border-radius: 8px; border: 1px solid var(--onrecord-input-border); }
+.s-colours code { font: 600 0.95rem ui-monospace, Menlo, Consolas, monospace; }
+.s-row { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 20px; align-items: center; padding: 12px 0; border-top: 1px solid var(--onrecord-border); }
+.s-name { margin: 0; font-weight: 600; }
+.s-show { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.s-show > .onrecord-bar, .s-show > .onrecord-ask, .s-show > .resume-project, .s-show > .onrecord-message { flex: 1; }
+.s-show > .onrecord-message[data-from="visitor"] { flex: 0 1 auto; margin-inline-start: auto; }
+.s-sheet .onrecord-bar { position: static; }
+.s-sheet .onrecord-sources { margin: 0; }
+.s-corners { display: flex; flex-wrap: wrap; gap: 16px; }
+.s-corners div { width: 120px; text-align: center; font-size: 0.8125rem; color: var(--onrecord-muted); }
+.s-corners span { display: block; height: 56px; margin-bottom: 6px; border: 1px solid var(--onrecord-input-border); background: var(--onrecord-surface); }
+.s-pair { padding: 12px 0; border-top: 1px solid var(--onrecord-border); }
+.s-why { margin: 2px 0 10px; color: var(--onrecord-muted); }
+.s-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.s-tag { margin: 0 0 6px; font-weight: 600; font-size: 0.9rem; }
+.s-bad { color: var(--onrecord-error); }
+.s-box { box-sizing: border-box; min-height: 84px; padding: 14px; border: 1px solid var(--onrecord-border); border-radius: var(--onrecord-radius); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.s-box .onrecord-bar { flex: 1; padding: 0; border: 0; }
+/* The mistakes, made on purpose. */
+.s-faint { border-color: var(--onrecord-border) !important; }
+.s-colour-only a { border-color: transparent !important; font-weight: 400 !important; }
+.s-colour-only a[aria-current="page"] { color: var(--onrecord-accent) !important; }
+@media (max-width: 600px) { .s-row { grid-template-columns: 1fr; gap: 8px; } .s-sheet { padding: 8px 16px 24px; } }
+</style>
+</head>
+<body class="onrecord-chat-page">
+<main class="s-sheet">
+<section id="colours">
+<h2>Colours</h2>
+<ul class="s-colours">
+<li><span class="s-chip" style="background: var(--onrecord-text)"></span><span><code>text</code><small>Main text</small></span></li>
+<li><span class="s-chip" style="background: var(--onrecord-muted)"></span><span><code>muted</code><small>Dates, places, notes</small></span></li>
+<li><span class="s-chip" style="background: var(--onrecord-background)"></span><span><code>background</code><small>The page, the bar, the ask box</small></span></li>
+<li><span class="s-chip" style="background: var(--onrecord-surface)"></span><span><code>surface</code><small>A quiet block, such as a project</small></span></li>
+<li><span class="s-chip" style="background: var(--onrecord-border)"></span><span><code>border</code><small>Dividers and card edges</small></span></li>
+<li><span class="s-chip" style="background: var(--onrecord-input-border)"></span><span><code>input-border</code><small>Edges of controls</small></span></li>
+<li><span class="s-chip" style="background: var(--onrecord-accent)"></span><span><code>accent</code><small>Links, focus, the one main action</small></span></li>
+<li><span class="s-chip" style="background: var(--onrecord-on-accent)"></span><span><code>on-accent</code><small>Text on an accent fill</small></span></li>
+<li><span class="s-chip" style="background: var(--onrecord-visitor)"></span><span><code>visitor</code><small>The visitor's own messages</small></span></li>
+<li><span class="s-chip" style="background: var(--onrecord-error)"></span><span><code>error</code><small>Error text, always with words</small></span></li>
+</ul>
+</section>
+<section id="type">
+<h2>Type and corners</h2>
+<div class="s-row"><p class="s-name">Name<small>Landing page only</small></p><div class="s-show"><div class="onrecord-intro" style="padding: 0"><h1>Jordan Sample</h1></div></div></div>
+<div class="s-row"><p class="s-name">Section heading<small>A little larger than text</small></p><div class="s-show"><div class="resume" style="padding: 0; margin: 0; flex: 1"><h2 style="margin: 0">Experience</h2></div></div></div>
+<div class="s-row"><p class="s-name">Text<small>The device&#39;s own font</small></p><div class="s-show"><span>Moved the order domain to Azure SQL over six months.</span></div></div>
+<div class="s-row"><p class="s-name">Supporting text<small>Muted</small></p><div class="s-show"><span class="onrecord-provenance" style="margin: 0; font-size: 0.9rem">Feb 2023 to Aug 2023 · Seattle, WA</span></div></div>
+<div class="s-row"><p class="s-name">Corners</p><div class="s-corners">
+<div><span style="border-radius: 8px"></span>8 px<br>buttons</div>
+<div><span style="border-radius: var(--onrecord-radius)"></span>12 px<br>blocks, menu</div>
+<div><span style="border-radius: 16px"></span>16 px<br>card, bubbles</div>
+<div><span style="border-radius: 999px"></span>round<br>chips, sources</div>
+</div></div>
+</section>
+<section id="pieces">
+<h2>Shared pieces</h2>
+<div class="s-row" style="grid-template-columns: 1fr; gap: 8px"><p class="s-name">Top bar<small>The same on every page</small></p><div class="s-show"><div class="onrecord-bar"><a class="onrecord-bar-name" href="#pieces">Jordan Sample</a><div class="onrecord-bar-links"><a href="#pieces" aria-current="page">Chat</a><a href="#pieces">Resume</a><a href="#pieces">Contact</a></div><button type="button" class="onrecord-header-button">New chat</button><button type="button" class="onrecord-header-button" data-theme-toggle aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg><span class="onrecord-visually-hidden">Dark theme</span></button></div></div></div>
+<div class="s-row"><p class="s-name">Ask box<small>The main thing on the page</small></p><div class="s-show"><div class="onrecord-ask"><textarea rows="2" aria-label="Example ask box" placeholder="Ask about Jordan&#39;s experience, or paste a job requirement"></textarea><button type="button" class="onrecord-send"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"></path><path d="M5 12l7-7 7 7"></path></svg><span class="onrecord-visually-hidden">Ask</span></button></div></div></div>
+<div class="s-row"><p class="s-name">Filled chip<small>The one suggested first step</small></p><div class="s-show"><button type="button" class="onrecord-chip" data-action="overview">Give me the quick overview</button></div></div>
+<div class="s-row"><p class="s-name">Chips<small>Questions to tap</small></p><div class="s-show"><button type="button" class="onrecord-chip">What has Jordan built on Azure?</button><button type="button" class="onrecord-chip">Has Jordan led a team?</button></div></div>
+<div class="s-row"><p class="s-name">Visitor&#39;s message<small>On the right</small></p><div class="s-show"><div class="onrecord-message" data-from="visitor"><p>Has Jordan worked with Azure SQL?</p></div></div></div>
+<div class="s-row"><p class="s-name">Answer<small>Plain text, no bubble</small></p><div class="s-show"><div class="onrecord-message" data-from="answer"><p>Yes. At Contoso, Jordan led the move of the order domain to Azure SQL.</p></div></div></div>
+<div class="s-row"><p class="s-name">Source link<small>Small, under an answer</small></p><div class="s-show"><ul class="onrecord-sources"><li><a class="onrecord-source" href="#pieces">Live migration of the order platform to Azure SQL</a></li></ul></div></div>
+<div class="s-row"><p class="s-name">Print button<small>A reading page&#39;s main action</small></p><div class="s-show"><button type="button" class="resume-print">Print / Save as PDF</button></div></div>
+<div class="s-row"><p class="s-name">Text button<small>A minor action</small></p><div class="s-show"><button type="button" class="onrecord-text-button">Copy chat</button></div></div>
+<div class="s-row"><p class="s-name">Quiet block<small>One item in a list of work</small></p><div class="s-show"><div class="resume-project"><strong>Reporting API for internal dashboards</strong><br>Built a REST API that replaced hand-run SQL reports.</div></div></div>
+<div class="s-row"><p class="s-name">Status and error<small>Always in words</small></p><div class="s-show"><p class="onrecord-status" style="margin: 0; flex: 1">Chat cleared. <button type="button" class="onrecord-text-button">Undo</button></p><p class="onrecord-status" data-kind="error" style="margin: 0; flex: 1 1 100%">The chat couldn&#39;t be copied.</p></div></div>
+</section>
+<section id="do">
+<h2>Do and don't</h2>
+<div class="s-pair"><h3>One main action</h3><p class="s-why">One filled button shows where to start. Two compete.</p>
+<div class="s-two"><div><p class="s-tag">✓ Do</p><div class="s-box"><button type="button" class="onrecord-chip" data-action="overview">Quick overview</button><button type="button" class="onrecord-chip">Azure work</button></div></div><div><p class="s-tag s-bad">✗ Don't</p><div class="s-box"><button type="button" class="onrecord-chip" data-action="overview">Quick overview</button><button type="button" class="onrecord-chip" data-action="overview">Azure work</button></div></div></div></div>
+<div class="s-pair"><h3>Edges you can see</h3><p class="s-why">A chip or a field needs an edge with enough contrast. The divider colour is too faint.</p>
+<div class="s-two"><div><p class="s-tag">✓ Do</p><div class="s-box"><button type="button" class="onrecord-chip">Has Jordan led a team?</button></div></div><div><p class="s-tag s-bad">✗ Don't</p><div class="s-box"><button type="button" class="onrecord-chip s-faint">Has Jordan led a team?</button></div></div></div></div>
+<div class="s-pair"><h3>More than colour</h3><p class="s-why">The current page has a line and bold text, so it shows without colour too.</p>
+<div class="s-two"><div><p class="s-tag">✓ Do</p><div class="s-box"><div class="onrecord-bar"><a class="onrecord-bar-name" href="#pieces">Jordan Sample</a><div class="onrecord-bar-links"><a href="#pieces">Chat</a><a href="#pieces" aria-current="page">Resume</a></div></div></div></div><div><p class="s-tag s-bad">✗ Don't</p><div class="s-box"><div class="onrecord-bar"><a class="onrecord-bar-name" href="#pieces">Jordan Sample</a><div class="onrecord-bar-links s-colour-only"><a href="#pieces">Chat</a><a href="#pieces" aria-current="page">Resume</a></div></div></div></div></div></div>
+<div class="s-pair"><h3>Short, plain labels</h3><p class="s-why">A word or two, in sentence case.</p>
+<div class="s-two"><div><p class="s-tag">✓ Do</p><div class="s-box"><button type="button" class="onrecord-header-button">New chat</button></div></div><div><p class="s-tag s-bad">✗ Don't</p><div class="s-box"><button type="button" class="onrecord-header-button">Start A New Conversation</button></div></div></div></div>
+</section>
+</main>
+<script>
+// The toggle is pressed in the dark theme, as on a real page.
+document.querySelector("[data-theme-toggle]").setAttribute("aria-pressed", matchMedia("(prefers-color-scheme: dark)").matches);
+</script>
+</body>
+</html>
