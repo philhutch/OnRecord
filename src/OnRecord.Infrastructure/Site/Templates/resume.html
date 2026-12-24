@@ -14,16 +14,14 @@
 </head>
 <body class="resume-page">
 <!-- OnRecord's default resume page. Placeholders are listed in docs/static-site.md. -->
-<nav class="resume-actions" aria-label="Page">
-  <a href="{{root}}">Back to chat</a>
-  <button type="button" class="onrecord-header-button" data-theme-toggle aria-pressed="false" hidden>
-    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg>
-    <span class="onrecord-visually-hidden">Dark theme</span>
-  </button>
-  <button type="button" data-print hidden>Print / Save as PDF</button>
-</nav>
+{{header}}
 <main class="resume">
-{{content}}
+<div class="resume-top">
+{{resumeHeader}}
+<button type="button" class="resume-print" data-print hidden>Print / Save as PDF</button>
+</div>
+
+{{resumeBody}}
 </main>
 </body>
 </html>

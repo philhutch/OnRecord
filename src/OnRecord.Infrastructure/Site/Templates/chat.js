@@ -26,6 +26,7 @@
   ].join("|"), "g");
   var html = document.documentElement;
   var started = false;
+  var themeToggles = []; // Those set up so far.
 
   // --- Before paint: mark that the script runs (CSS hides the no-JavaScript overview) and apply the saved theme.
   html.setAttribute("data-onrecord-js", "");
@@ -65,6 +66,8 @@
     // The browser can paint before DOMContentLoaded. Starting just before that first paint keeps the landing page from
     // showing for a moment before a saved chat, most visibly while one page fades into another.
     window.addEventListener("pagereveal", function () {
+      // In time for the picture the browser takes of the top bar. start() picks up any toggle that hasn't arrived yet.
+      setUpThemeToggles();
       var app = document.querySelector("[data-chat]");
       // Something after the chat means all of it has arrived; otherwise leave it to DOMContentLoaded.
       if (app && app.nextSibling) {
@@ -81,6 +84,7 @@
     }
     started = true;
     setUpThemeToggles();
+    setUpSiteMenu();
     var app = document.querySelector("[data-chat]");
     if (app) {
       setUpChat(app);
@@ -89,11 +93,16 @@
 
   // --- Light and dark ---------------------------------------------------------------------------------------------
 
+  // Sets up the toggles on the page that aren't yet, so it can run again once more of the page has arrived.
   function setUpThemeToggles() {
-    var toggles = document.querySelectorAll("[data-theme-toggle]");
-    if (!toggles.length) {
+    var added = Array.prototype.filter.call(document.querySelectorAll("[data-theme-toggle]"), function (toggle) {
+      return themeToggles.indexOf(toggle) === -1;
+    });
+    if (!added.length) {
       return;
     }
+    var first = !themeToggles.length;
+    themeToggles = themeToggles.concat(added);
 
     var media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
     var systemDark = function () {
@@ -104,12 +113,12 @@
       return chosen ? chosen === "dark" : systemDark();
     };
     var sync = function () {
-      toggles.forEach(function (toggle) {
+      themeToggles.forEach(function (toggle) {
         toggle.setAttribute("aria-pressed", String(isDark()));
       });
     };
 
-    toggles.forEach(function (toggle) {
+    added.forEach(function (toggle) {
       toggle.hidden = false;
       toggle.addEventListener("click", function () {
         var next = isDark() ? "light" : "dark";
@@ -123,6 +132,10 @@
         sync();
       });
     });
+    sync();
+    if (!first) {
+      return;
+    }
     if (media && media.addEventListener) {
       media.addEventListener("change", sync);
     }
@@ -138,7 +151,29 @@
       }
       sync();
     });
-    sync();
+  }
+
+  // --- Site menu --------------------------------------------------------------------------------------------------
+
+  // The browser opens and closes the menu (a popover). This only closes it when a link in it is followed, so it isn't
+  // still open on coming back, and when the window grows wide enough to show the links as a row.
+  function setUpSiteMenu() {
+    document.querySelectorAll("[data-site-menu]").forEach(function (menu) {
+      if (!menu.hidePopover) {
+        return;
+      }
+      menu.addEventListener("click", function (event) {
+        if (event.target instanceof Element && event.target.closest("a")) {
+          menu.hidePopover();
+        }
+      });
+      window.addEventListener("resize", function () {
+        var button = document.querySelector("[popovertarget='" + menu.id + "']");
+        if (button && !button.getClientRects().length) {
+          menu.hidePopover();
+        }
+      });
+    });
   }
 
   // --- Chat -------------------------------------------------------------------------------------------------------
@@ -172,7 +207,8 @@
     var defaultPlaceholder = question.getAttribute("placeholder") || "";
     var coarsePointer = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
     var busy = false;
-    // Each send gets a number; "New chat" moves it on, so an answer to a cleared chat is dropped when it arrives.
+    // Each send gets a number; "New chat" moves it on, so an answer to a cleared chat is dropped when it arrives, and
+    // so is word of a copy that finishes late.
     var generation = 0;
     var inFlight = null;
     // The waiting message, in the place the answer will take.
@@ -232,6 +268,7 @@
 
     newChatButtons.forEach(function (button) {
       button.addEventListener("click", function () {
+        var cleared = clearedChat();
         generation++;
         pending = null;
         if (inFlight) {
@@ -248,8 +285,11 @@
           question.setAttribute("placeholder", defaultPlaceholder);
           updateCounter();
           updateMode();
-          question.focus();
+          if (!coarsePointer) {
+            question.focus();
+          }
         });
+        offerUndo(cleared);
       });
     });
 
@@ -260,11 +300,73 @@
           setStatus("Copying isn't available in this browser.", "error");
           return;
         }
+        // Copying can take a while (the browser may ask first). By then the status line may belong to a newer
+        // question, or offer to undo New chat, so say nothing over it.
+        var mine = generation;
+        var report = function (message, kind) {
+          if (mine === generation) {
+            setStatus(message, kind);
+          }
+        };
         navigator.clipboard.writeText(text).then(
-          function () { setStatus("Chat copied."); },
-          function () { setStatus("The chat couldn't be copied.", "error"); });
+          function () { report("Chat copied."); },
+          function () { report("The chat couldn't be copied.", "error"); });
       });
     });
+
+    // What "Undo" brings back after "New chat": the turns that were complete, and what was in the ask box. A question
+    // still waiting for its answer goes back in the box instead, as it does when sending fails.
+    function clearedChat() {
+      var messages = state.messages.slice();
+      var unanswered = busy ? messages.pop() : null;
+      return {
+        state: { version: state.version, savedAt: state.savedAt, conversationId: state.conversationId, messages: messages },
+        question: question.value || (unanswered ? unanswered.text : ""),
+      };
+    }
+
+    // Says the chat was cleared, with a button to bring it back. The next status text, such as a new question's,
+    // takes its place, and the cleared chat goes with it.
+    function offerUndo(cleared) {
+      if (!status) {
+        return;
+      }
+      setStatus("Chat cleared. ");
+      var undo = document.createElement("button");
+      undo.type = "button";
+      undo.className = "onrecord-text-button";
+      undo.setAttribute("data-undo", "");
+      undo.textContent = "Undo";
+      undo.addEventListener("click", function () {
+        state = cleared.state;
+        var last = null;
+        moveComposer(function () {
+          state.messages.forEach(function (message) { last = render(message); });
+          if (!question.value) {
+            question.value = cleared.question;
+          }
+          updateCounter();
+          updateMode();
+          setStatus("Chat restored.");
+        });
+        if (last) {
+          // Not save(): that would start the days the chat is kept again.
+          write(store, CHAT_KEY, JSON.stringify(state));
+          scrollTo(last, false);
+        }
+        if (coarsePointer && last) {
+          focusThread();
+        } else {
+          question.focus({ preventScroll: true });
+        }
+      });
+      status.append(undo);
+      if (coarsePointer) {
+        // The button that was pressed is hidden now, and focusing the ask box would open the on-screen keyboard over
+        // this one.
+        undo.focus({ preventScroll: true });
+      }
+    }
 
     // Sends a question to POST /chat. On any failure the question goes back in the box, so nothing typed is lost.
     async function ask(raw) {
@@ -441,11 +543,13 @@
     }
 
     // Shows a new question and what follows it (the waiting message or the overview card): the question goes to the
-    // top of the window, or the reply does when the question leaves no room for it above the ask box, which covers the
+    // top of the window, under the top bar, or the reply does when the question leaves no room for it above the ask box, which covers the
     // bottom of the window.
     function showTurn(visitorElement, reply) {
       markLatest(reply);
-      var room = window.innerHeight - (composer ? composer.getBoundingClientRect().height : 0);
+      // The stylesheet's scroll padding is the height of a top bar that stays in view, when there is one.
+      var bar = parseFloat(window.getComputedStyle(html).scrollPaddingTop) || 0;
+      var room = window.innerHeight - bar - (composer ? composer.getBoundingClientRect().height : 0);
       // How far the reply's first lines reach below the question's top, with the gap kept above the question.
       var needed = reply.getBoundingClientRect().top - visitorElement.getBoundingClientRect().top + 64;
       scrollTo(needed > room ? reply : visitorElement, motionTime(app) > 0);

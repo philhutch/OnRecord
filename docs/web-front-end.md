@@ -10,13 +10,13 @@ Mostly recruiters and hiring managers. They arrive from a link on a resume or a 
 
 ## Visitor journey
 
-1. **Land.** A chat-first page, like opening a new chat: the person's name, one line (headline, location, availability), a large ask box and four starter chips, one of them "Match [name] to my job posting". The ask box is a two-row text area that grows, so the placeholder wraps on phones and a pasted job posting stays readable before sending. Top links: Full resume, profile link, Contact, and "New chat" once a chat has started.
+1. **Land.** A chat-first page, like opening a new chat: the person's name, one line (headline, location, availability), a large ask box and four starter chips, one of them "Match [name] to my job posting". The ask box is a two-row text area that grows, so the placeholder wraps on phones and a pasted job posting stays readable before sending. The top bar links to the resume, the profile and Contact, with "New chat" once a chat has started.
 2. **Get the overview.** The first chip, "Give me the quick overview", shows a cued-up overview card (below). Follow-up chips sit under it.
 3. **Ask or tap.** A typed question or a pasted job requirement gets a short answer (two or three sentences, one concrete example), one follow-up offer and two or three tap-to-ask suggestions from `POST /chat`. Under the answer, small source links point to the resume sections it came from ([#35](https://github.com/philhutch/OnRecord/issues/35)): "Has Jordan worked with Azure SQL?" links to "Live migration of the order platform to Azure SQL" on `/resume`.
 4. **Small talk.** "Hi", "thanks", "bye" and similar get approved replies, matched exactly and never sent to the model ([#27](https://github.com/philhutch/OnRecord/issues/27)). They are still added to the conversation log, so "Include this chat" sends the whole thread. `POST /chat` marks them with the outcome `SmallTalk`, and the page shows its starter chips under each one, including after "Bye", so a visitor who is only testing the chat always has a next step. The replies live in `policy.yaml` (`smallTalk`); the starter chips stay in the site's own copy, so they are written in one place.
 5. **Edges.** When the record is silent, the "not on record" reply points to Contact. When the rate limit is hit (429) or the model is down (503), the chat says so plainly and keeps what the visitor typed; the overview card, resume page and contact form still work.
 6. **Contact.** A short form (name, email, message, "Include this chat" ticked by default) sends to the site owner only ([#17](https://github.com/philhutch/OnRecord/issues/17)).
-7. **Come back.** The chat stays in the visitor's browser for a set number of days (default 7), so closing the tab by mistake doesn't lose their place. "New chat", in the header once a chat has started, clears it.
+7. **Come back.** The chat stays in the visitor's browser for a set number of days (default 7), so closing the tab by mistake doesn't lose their place. "New chat", in the top bar once a chat has started, clears it, and "Undo" brings it back.
 
 ## Mockups
 
@@ -26,6 +26,16 @@ Standalone HTML and screenshots are in [`design/web-front-end/`](design/web-fron
 | --- | --- |
 | ![Chat-first landing, desktop](design/web-front-end/chat-first-landing-desktop.png) | ![Overview card, desktop](design/web-front-end/chat-first-overview-desktop.png) |
 | ![Chat-first landing, phone](design/web-front-end/chat-first-landing-phone.png) | ![Overview card, phone](design/web-front-end/chat-first-overview-phone.png) |
+
+### Shared top bar
+
+One bar on every page that stays in view while the page scrolls ([#126](https://github.com/philhutch/OnRecord/issues/126)). On phones the built version puts the print button under the resume's header, not above it. [`design/top-bar/top-bar.html`](design/top-bar/top-bar.html) is the long chat as a page to scroll and resize.
+
+![Before, each page had a different bar; the new design uses the same one on the chat, the resume and an About page](design/top-bar/pages.png)
+
+![Partway down a long chat, the bar with the page links and "New chat" stays in view, on a wide window and a phone](design/top-bar/long-chat.png)
+
+![On a phone: the menu open, "Chat cleared. Undo" after New chat, the resume, and the dark theme](design/top-bar/phone.png)
 
 ## Choices and reasons
 
@@ -56,7 +66,7 @@ Under the ask box: an AI assistant that answers only from the person's public re
 - Text contrast at least 4.5:1, in light and dark themes.
 - No third-party scripts, trackers or fonts.
 - A loading state while waiting; errors never lose what the visitor typed.
-- In-page actions (chips, "New chat", "Copy chat") are `<button type="button">`; only navigation (Full resume, profile link) is `<a>`.
+- In-page actions (chips, "New chat", "Copy chat") are `<button type="button">`; only navigation (the top bar's links, sources) is `<a>`.
 - Colours come from CSS custom properties, so the dark theme swaps the accent for a lighter one that keeps 4.5:1.
 
 ## Behaviour separate from look
@@ -80,9 +90,11 @@ An optional photo of the person sits next to their name on the landing page, the
 - **Waiting:** answers are not streamed and can take several seconds, so show the question at the top of the window at once, with "Checking [name]'s record…" where the answer will appear, and disable sending until the answer arrives, which also prevents double sends. The answer replaces the waiting message without scrolling the page.
 - **Motion:** short fades and movements that show what changed, never ones that make a visitor wait (no letter-by-letter typing). Off when the device asks for reduced motion. CSS and the browser's own `element.animate()` cover it, so there is no animation library: it would be the page's first third-party script. Page changes use the browser's own cross-page view transitions, from the stylesheet, rather than a script that loads pages in place: every page keeps its own address and works without JavaScript.
 - **Contact form** opens as an in-page dialog over the chat, so the visitor keeps their place and can review the thread. "Include this chat" only appears once there has been at least one real chat turn (the overview card alone creates no conversation on the server).
-- **Resume page** has "Back to chat" (which restores the saved chat) and "Print / Save as PDF" (hidden when printing).
-- **Light and dark:** on first visit the page follows the device setting (`prefers-color-scheme`). A toggle in the header switches it; the choice is stored in the browser and applied before the page paints, so there is no flash of the wrong theme. The toggle sets a `data-theme` attribute that the CSS custom properties key off.
-- **Phone header:** name and "New chat" on the first row, site links on the second, each at least 44 px tall.
+- **Resume page** has the top bar, whose "Chat" link restores the saved chat, and "Print / Save as PDF" beside the resume's header (under it on phones). Neither prints.
+- **Light and dark:** on first visit the page follows the device setting (`prefers-color-scheme`). A toggle in the top bar switches it; the choice is stored in the browser and applied before the page paints, so there is no flash of the wrong theme. The toggle sets a `data-theme` attribute that the CSS custom properties key off.
+- **Top bar:** one template (`header.html`) for every page, so the name, links and theme toggle never move and the copies can't drift apart. It is one row, 57 px high, and stays in view, so "New chat" and the links are in reach anywhere in a long chat. A bar that hides on scrolling down would flicker, because sending a question scrolls the page by script. In windows under 480 px high it scrolls away, because the ask box already takes much of the room.
+- **Phone header:** the name, "New chat" and a menu button on one row, each at least 44 px tall. The links and the theme toggle are in the menu, because with all of them showing there is too little room for a name. The menu is the browser's own popover, so it needs no script, closes with Escape or a tap outside, and can use the same list of links as the wide row.
+- **New chat** clears the chat at once and offers "Undo" in the status line, rather than asking first: the button is always in reach, so it will be pressed by mistake, and a confirmation would slow down everyone who meant it.
 
 ## Engine and site split
 

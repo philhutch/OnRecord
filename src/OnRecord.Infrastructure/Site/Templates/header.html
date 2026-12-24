@@ -1,0 +1,28 @@
+<!--
+  OnRecord's default top bar, the same on every page: the site's links, "New chat" and the theme toggle.
+  A site with its own pages or link names puts its own header.html in its templates folder. Placeholders and the
+  data-nav names are in docs/static-site.md.
+-->
+<header class="onrecord-bar">
+  <a class="onrecord-bar-name" href="{{root}}">{{name}}</a>
+  <!-- One list of links: a row on wide windows, a menu on narrow ones. The menu works without JavaScript. -->
+  <nav class="onrecord-bar-links" id="onrecord-site-links" aria-label="Site" popover data-site-menu>
+    <a href="{{root}}" data-nav="index">Chat</a>
+    <a href="{{root}}resume/" data-nav="resume">Resume</a>
+    {{profileLinks}}
+    <a href="mailto:{{email}}" data-contact>Contact</a>
+    <button type="button" class="onrecord-bar-theme" data-theme-toggle aria-pressed="false" hidden>
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg>
+      Dark theme
+    </button>
+  </nav>
+  <button type="button" class="onrecord-header-button" data-new-chat hidden>New chat</button>
+  <button type="button" class="onrecord-header-button" data-theme-toggle aria-pressed="false" hidden>
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg>
+    <span class="onrecord-visually-hidden">Dark theme</span>
+  </button>
+  <button type="button" class="onrecord-header-button onrecord-bar-menu" popovertarget="onrecord-site-links">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+    <span class="onrecord-visually-hidden">Menu</span>
+  </button>
+</header>

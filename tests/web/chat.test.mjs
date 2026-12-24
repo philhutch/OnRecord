@@ -1,17 +1,10 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { gate, json, launch, open, watchStatus } from "./harness.mjs";
+import { gate, json, launch, open, watchStatus, within } from "./harness.mjs";
 
 let browser;
 before(async () => { browser = await launch(); });
 after(async () => { await browser?.close(); });
-
-// Fails the test, rather than hanging it, when an expected call never comes.
-function within(promise, ms, what) {
-  let timer;
-  const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("No " + what + " within " + ms + " ms")), ms); });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
-}
 
 const answer = (text, extra = {}) => ({ answer: text, conversationId: "c1", outcome: "Answered", ...extra });
 
@@ -103,7 +96,7 @@ describe("waiting and status", () => {
 
     assert.equal(posts, 1);
     assert.equal(await page.evaluate(() => window.hookCalls), 1);
-    assert.equal(await page.textContent("[data-status]"), "");
+    assert.equal(await page.textContent("[data-status]"), "Chat cleared. Undo");
     assert.equal(await page.locator("[data-thread] [data-message]").count(), 0);
     assert.equal(await page.getAttribute("[data-chat]", "data-state"), "landing");
     assert.equal(await page.isDisabled("[data-send]"), false);
@@ -166,6 +159,7 @@ describe("showing the question and the answer", () => {
           question: Math.round(box([...document.querySelectorAll("[data-from=visitor]")].at(-1)).top),
           pending: pending && Math.round(box(pending).top),
           composer: Math.round(box(document.querySelector("[data-composer]")).top),
+          bar: Math.round(box(document.querySelector(".onrecord-bar")).bottom),
         };
       });
       if (JSON.stringify(now) === JSON.stringify(previous)) {
@@ -183,7 +177,7 @@ describe("showing the question and the answer", () => {
       for (const text of [long, "Yes.", long]) {
         await ask(page, "Has Jordan led a team?");
         const waiting = await settled(page);
-        assert.ok(waiting.question >= 0 && waiting.question < 150, "question at " + waiting.question);
+        assert.ok(waiting.question >= waiting.bar && waiting.question < 150, "question at " + waiting.question);
         assert.ok(waiting.pending > waiting.question && waiting.pending < waiting.composer, "waiting message at " + waiting.pending);
 
         const answers = await page.locator("[data-from=answer]").count();
@@ -191,30 +185,35 @@ describe("showing the question and the answer", () => {
         await page.locator("[data-from=answer]").nth(answers).waitFor();
         const { pending, ...answered } = await settled(page);
         assert.equal(pending, null);
-        assert.deepEqual(answered, { scroll: waiting.scroll, question: waiting.question, composer: waiting.composer });
+        assert.deepEqual(answered, { scroll: waiting.scroll, question: waiting.question, composer: waiting.composer, bar: waiting.bar });
       }
       await context.close();
     });
   }
 
-  test("a long question on a short screen leaves the wait and the answer's first line above the ask box", async () => {
-    const { context, page, release } = await held({ viewport: { width: 667, height: 375 } });
-    // The first line of the element, against the top of the window and of the ask box.
-    const visible = (selector) => page.evaluate((selector) => {
-      const top = [...document.querySelectorAll(selector)].at(-1).getBoundingClientRect().top;
-      return top >= 0 && top + 24 <= document.querySelector("[data-composer]").getBoundingClientRect().top;
-    }, selector);
-    for (let turn = 0; turn < 3; turn++) {
-      await ask(page, Array(5).fill("Where?").join("\n"));
-      await settled(page);
-      assert.ok(await visible("[data-pending]"), "waiting message, turn " + turn);
-      await release(answer(turn === 1 ? "Yes." : long));
-      await page.locator("[data-from=answer]").nth(turn).waitFor();
-      await settled(page);
-      assert.ok(await visible("[data-from=answer]"), "answer, turn " + turn);
-    }
-    await context.close();
-  });
+  // A phone on its side, where the bar scrolls away, and a small phone, where it stays.
+  for (const [name, viewport, stays] of [["on its side", { width: 667, height: 375 }, false], ["upright", { width: 360, height: 560 }, true]]) {
+    test("a long question on a small phone " + name + " leaves the wait and the answer's first line in view", async () => {
+      const { context, page, release } = await held({ viewport });
+      assert.equal(await page.$eval(".onrecord-bar", (bar) => getComputedStyle(bar).position), stays ? "sticky" : "static");
+      // The first line of the element, against the bar (or the top of the window) and the ask box.
+      const visible = (selector) => page.evaluate((selector) => {
+        const top = [...document.querySelectorAll(selector)].at(-1).getBoundingClientRect().top;
+        const bar = document.querySelector(".onrecord-bar").getBoundingClientRect().bottom;
+        return top >= Math.max(0, bar) && top + 24 <= document.querySelector("[data-composer]").getBoundingClientRect().top;
+      }, selector);
+      for (let turn = 0; turn < 3; turn++) {
+        await ask(page, Array(5).fill("Where?").join("\n"));
+        await settled(page);
+        assert.ok(await visible("[data-pending]"), "waiting message, turn " + turn);
+        await release(answer(turn === 1 ? "Yes." : long));
+        await page.locator("[data-from=answer]").nth(turn).waitFor();
+        await settled(page);
+        assert.ok(await visible("[data-from=answer]"), "answer, turn " + turn);
+      }
+      await context.close();
+    });
+  }
 
   test("a visitor who scrolls away while waiting isn't pulled back", async () => {
     const { context, page, release } = await held();
@@ -344,7 +343,7 @@ describe("moving between pages", () => {
     await ask(page, "Has Jordan led a team?");
     await page.locator("[data-from=answer]").waitFor();
     assert.equal((await follow(page, "[href='/resume/']", "/resume/")).longest, 220);
-    const back = await follow(page, ".resume-actions a", "/");
+    const back = await follow(page, "[data-nav=index]", "/");
     assert.equal(back.longest, 220);
     // The saved chat is already there, so the landing page doesn't flash first.
     assert.equal(back.state, "thread");
@@ -376,7 +375,7 @@ describe("moving between pages", () => {
     await page.click("[href='/resume/']");
     await page.waitForURL("**/resume/");
     hold = true;
-    await page.click(".resume-actions a", { noWaitAfter: true });
+    await page.click("[data-nav=index]", { noWaitAfter: true });
     await page.waitForURL("**/", { waitUntil: "commit" });
     // The chat is usable, and shows the question, while the script is still on its way.
     await page.locator("[data-starters] [data-ask]").first().click();
@@ -433,7 +432,7 @@ describe("theme", () => {
     const { context, page } = await open(browser, () => undefined, { colorScheme: "light" });
     const other = await context.newPage();
     await other.goto(page.url());
-    const toggle = "[data-theme-toggle]";
+    const toggle = ".onrecord-header-button[data-theme-toggle]";
 
     await page.click(toggle);
     assert.equal(await page.getAttribute("html", "data-theme"), "dark");
@@ -457,9 +456,9 @@ describe("theme", () => {
       Object.defineProperty(window, "sessionStorage", { get() { throw new Error("blocked"); } });
     });
     await page.reload();
-    await page.click("[data-theme-toggle]");
+    await page.click(".onrecord-header-button[data-theme-toggle]");
     assert.equal(await page.getAttribute("html", "data-theme"), "dark");
-    await page.click("[data-theme-toggle]");
+    await page.click(".onrecord-header-button[data-theme-toggle]");
     assert.equal(await page.getAttribute("html", "data-theme"), null);
     await context.close();
   });
