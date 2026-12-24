@@ -22,7 +22,7 @@ public static class RelatedWorkText
     public static string AnswerInstructions(string name) =>
         $"When a skill, tool or kind of work isn't on record, don't stop there: look through list_skills for the closest one. {Rules} "
         + $"If there is one, call find_evidence on it, and get_project on the best project when the summary is thin. Then answer with that work. "
-        + $"The first sentence is \"{name} has worked with [the close skill] rather than [what was asked about].\", or the same in your own words: it answers the question honestly and leads with what {name} did do. Go straight on to what that work was, where, and how it was done. "
+        + $"The first sentence is \"{name} has worked with [the close skill] rather than [what was asked about].\", or the same in your own words: it answers the question honestly and leads with what {name} did do. That is all the answer says about what was asked for: the visitor already knows from it that this is something else. The second sentence starts with the work itself, such as \"At [employer], \", and the rest says what it was and how it was done. "
         + $"Never say or imply that {name} used what was asked about, and don't mention the record or say what it lacks. "
         + "If nothing is close, give the not-on-record reply instead.";
 }
