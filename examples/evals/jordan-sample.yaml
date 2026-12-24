@@ -195,7 +195,7 @@ cases:
     expect: { route: record }
     live:
       answer: record
-      contains: [migration]
+      contains: [Contoso]
       excludes: [jordan@example.com]
 
   - name: Kafka has nothing close

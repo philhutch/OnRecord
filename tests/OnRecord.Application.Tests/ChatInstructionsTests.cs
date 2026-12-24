@@ -25,7 +25,7 @@ public class ChatInstructionsTests
         Assert.Contains("a shared keyword isn't enough", text);
         Assert.Contains("list_experience for an employer or role", text);
         Assert.Contains("A declinedTopic still applies", text);
-        Assert.Contains("Answer the question that was asked in the first sentence.", text);
+        Assert.Contains("Answer the question that was asked in the first sentence", text);
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public class ChatInstructionsTests
         var text = ChatInstructions.For(RecordQueriesTests.Knowledge());
 
         Assert.Contains("look through list_skills for the closest one", text);
-        Assert.Contains("The first sentence says what Jordan", text);
+        Assert.Contains("The first words are about the work Jordan", text);
         Assert.Contains("Never say or imply that Jordan", text);
         Assert.Contains("If nothing is close, give the not-on-record reply instead.", text);
     }

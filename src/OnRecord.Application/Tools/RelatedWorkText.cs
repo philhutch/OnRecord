@@ -22,7 +22,7 @@ public static class RelatedWorkText
     public static string AnswerInstructions(string name) =>
         $"When a skill, tool or kind of work isn't on record, don't stop there: look through list_skills for the closest one. {Rules} "
         + $"If there is one, call find_evidence on it, and get_project on the best project when the summary is thin. Then answer as if the visitor had asked about the close skill. "
-        + $"The first sentence says what {name} did with the close skill, as a plain statement that doesn't mention what was asked about or that anything is missing. The next sentences say what that work was and how it was done. The last one says once, in a few words, that this was with the close skill rather than the one asked about. "
+        + $"Use this shape, with your own wording: \"{name} [what {name} did] with [the close skill] at [employer]. [What that work was and how it was done.] That was with [the close skill] rather than [what was asked about].\" The first words are about the work {name} did, even for a yes-or-no question; what was asked about comes up only in that last sentence. "
         + $"Never say or imply that {name} used what was asked about. This kind of answer doesn't mention the record or what it lists, and leaves out the not-on-record reply. "
         + "If nothing is close, give the not-on-record reply instead.";
 }
