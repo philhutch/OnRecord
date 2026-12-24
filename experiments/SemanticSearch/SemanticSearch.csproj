@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="SemanticSearch.Tests" />
     <ProjectReference Include="../../src/OnRecord.Infrastructure/OnRecord.Infrastructure.csproj" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" />
     <PackageReference Include="Microsoft.ML.Tokenizers" />

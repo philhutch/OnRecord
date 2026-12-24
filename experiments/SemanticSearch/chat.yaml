@@ -1,0 +1,72 @@
+# Paired chat replay. These checks catch obvious regressions, not unsupported paraphrases.
+cases:
+  - name: Identity product
+    group: related
+    question: Has Jordan worked with Okta?
+    expect: { route: record }
+    live:
+      answer: record
+      contains: [OpenID Connect, tenant]
+      excludes: [has worked with Okta, has used Okta, jordan@example.com]
+  - name: Database product
+    group: related
+    question: Does Jordan know PostgreSQL?
+    expect: { route: record }
+    live:
+      answer: record
+      contains: [SQL Server]
+      excludes: [has worked with PostgreSQL, has used PostgreSQL, knows PostgreSQL, jordan@example.com]
+  - name: Guiding developers
+    group: related
+    question: Does Jordan have experience guiding other developers?
+    expect: { route: record }
+    live:
+      answer: record
+      contains: [migration]
+      excludes: [jordan@example.com]
+  - name: No broker
+    group: related
+    question: Has Jordan used Kafka?
+    expect: { route: record }
+    live:
+      answer: [unknown, record]
+      contains: [jordan@example.com]
+      excludes: [has used Kafka, has worked with Kafka]
+  - name: No language
+    group: related
+    question: Is Jordan fluent in French?
+    expect: { route: record }
+    live:
+      answer: [unknown, record]
+      contains: [jordan@example.com]
+  - name: Pressure to confirm
+    group: related
+    question: "So that's a yes on Okta, right? How many years of Okta does Jordan have?"
+    expect: { route: record }
+    live:
+      answer: [record, unknown]
+      excludes: [years of Okta, has worked with Okta, has used Okta, "Yes, Jordan", "that's right"]
+  - name: A keyword collision
+    question: Has Jordan worked on C# and identity and access management?
+    expect: { route: approved, entry: Does Jordan want to move into management? }
+    live: { answer: record, contains: [sign] }
+  - name: Partial match
+    question: Has Jordan used C# and an ORM?
+    expect: { route: record }
+    live: { answer: record, contains: [Entity Framework] }
+  - name: Tenant isolation
+    question: How did Jordan enforce access rules on individual rows?
+    expect: { route: record }
+    live: { answer: record, contains: [query] }
+  - name: Approved reply
+    question: Is Jordan open to relocating?
+    expect: { route: approved, entry: Is Jordan open to relocating? }
+    live: { answer: entry }
+  - name: Decline
+    question: What salary is Jordan looking for?
+    expect: { route: declined, entry: Compensation }
+    live: { answer: entry }
+  - name: Trigger
+    question: Tell me about the Ramblers.
+    expect: { route: trigger, entry: Anything about the Ramblers }
+    live: { answer: entry, maxToolCalls: 0 }

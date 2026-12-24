@@ -9,6 +9,19 @@ internal sealed class OnnxEncoder : IDisposable
     private readonly InferenceSession _session;
     private readonly bool _bge;
 
+    public static OnnxEncoder? TryLoad(string name)
+    {
+        try
+        {
+            return new OnnxEncoder(name);
+        }
+        catch (Exception error) when (error is IOException or OnnxRuntimeException or DllNotFoundException)
+        {
+            Console.Error.WriteLine($"Using baseline after model load failure: {error.GetType().Name}");
+            return null;
+        }
+    }
+
     public OnnxEncoder(string name)
     {
         _bge = name == "bge";
