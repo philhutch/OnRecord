@@ -91,6 +91,13 @@ export function gate() {
   return { promise, open };
 }
 
+// Fails the test, rather than hanging it, when an expected call never comes.
+export function within(promise, ms, what) {
+  let timer;
+  const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("No " + what + " within " + ms + " ms")), ms); });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 // Records every text the status line shows, in order, so a test can count announcements.
 export async function watchStatus(page) {
   await page.evaluate(() => {

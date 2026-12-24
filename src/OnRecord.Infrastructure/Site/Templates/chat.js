@@ -66,8 +66,10 @@
     // showing for a moment before a saved chat, most visibly while one page fades into another.
     window.addEventListener("pagereveal", function () {
       var app = document.querySelector("[data-chat]");
-      // Something after the chat means all of it has arrived; otherwise leave it to DOMContentLoaded.
-      if (app && app.nextSibling) {
+      // Something after the chat means all of it has arrived. A page without a chat has its theme toggles to show, in
+      // time for the picture the browser takes of the top bar, once all of it has arrived. Otherwise leave it to
+      // DOMContentLoaded, which also waits for deferred scripts.
+      if (app ? app.nextSibling : document.readyState !== "loading") {
         start();
       }
     });
@@ -274,7 +276,9 @@
           question.setAttribute("placeholder", defaultPlaceholder);
           updateCounter();
           updateMode();
-          question.focus();
+          if (!coarsePointer) {
+            question.focus();
+          }
         });
         offerUndo(cleared);
       });
@@ -348,6 +352,11 @@
         }
       });
       status.append(undo);
+      if (coarsePointer) {
+        // The button that was pressed is hidden now, and focusing the ask box would open the on-screen keyboard over
+        // this one.
+        undo.focus({ preventScroll: true });
+      }
     }
 
     // Sends a question to POST /chat. On any failure the question goes back in the box, so nothing typed is lost.

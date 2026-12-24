@@ -1,7 +1,7 @@
 // The shared top bar (header.html): the same on each page, in reach during a long chat, its menu, and undoing New chat.
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { gate, json, launch, open } from "./harness.mjs";
+import { gate, json, launch, open, within } from "./harness.mjs";
 
 let browser;
 before(async () => { browser = await launch(); });
@@ -88,12 +88,37 @@ describe("the same bar on every page", () => {
   });
 });
 
+test("the theme toggle is in the bar from the first paint, even while a page's script is slow", async () => {
+  const script = gate();
+  const { context, page } = await open(browser, async (route, request) => {
+    if (new URL(request.url()).pathname !== "/slow.js") {
+      return undefined;
+    }
+    await script.promise;
+    await route.fulfill({ contentType: "text/javascript", body: "" });
+    return true;
+  }, { reducedMotion: "no-preference", values: { resumeBody: '<script src="/slow.js" defer></script>' } });
+  await context.addInitScript(() => {
+    window.addEventListener("pagereveal", (event) => {
+      window.shown = (event.viewTransition ? event.viewTransition.ready : Promise.resolve())
+        .then(() => ({ toggle: !document.querySelector("[data-theme-toggle]").hidden, state: document.readyState }));
+    });
+  });
+  await page.click("[data-nav=resume]", { noWaitAfter: true });
+  await page.waitForURL("**/resume/", { waitUntil: "commit" });
+  await page.waitForFunction(() => window.shown);
+  assert.deepEqual(await page.evaluate(() => window.shown), { toggle: true, state: "interactive" });
+  script.open();
+  await context.close();
+});
+
 test("only the current page has a line when colours are forced", async () => {
   const { context, page } = await open(browser, () => undefined, { forcedColors: "active" });
-  const line = (nav) => page.$eval(`[data-nav=${nav}]`, (link) => getComputedStyle(link).borderBlockEndColor);
+  const line = (nav, side = "borderBlockEndColor") => page.$eval(`[data-nav=${nav}]`, (link, side) => getComputedStyle(link)[side], side);
   const background = await page.$eval(".onrecord-bar", (bar) => getComputedStyle(bar).backgroundColor);
   assert.equal(await line("resume"), background);
   assert.notEqual(await line("index"), background);
+  assert.equal(await line("index", "borderBlockStartColor"), background);
   await context.close();
 });
 
@@ -232,6 +257,8 @@ describe("undoing New chat", () => {
   async function held(options) {
     const sent = [];
     const gates = [];
+    const arrivals = [];
+    const arrival = (index) => (arrivals[index] ??= gate());
     const opened = await open(browser, async (route, request) => {
       if (new URL(request.url()).pathname !== "/chat") {
         return undefined;
@@ -239,32 +266,30 @@ describe("undoing New chat", () => {
       const wait = gate();
       gates.push(wait);
       sent.push(request.postDataJSON());
+      arrival(gates.length - 1).open();
       const text = await wait.promise;
       // The page has cancelled a cleared chat's request, so there may be nothing left to answer.
       return json(route, 200, { answer: text, conversationId: "c1", outcome: "Answered" }).catch(() => true);
     }, options);
+    const asked = (index) => within(arrival(index).promise, 5000, "question " + (index + 1) + " sent to the API");
     const release = async (index, text) => {
-      while (!gates[index]) {
-        await opened.page.waitForTimeout(20);
-      }
+      await asked(index);
       gates[index].open(text);
     };
-    return { ...opened, sent, release };
+    return { ...opened, sent, asked, release };
   }
   const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("onrecord-chat")));
   const texts = (page) => page.$$eval("[data-thread] [data-from]", (messages) => messages.map((message) => message.querySelector("p").textContent));
 
   test("brings back the complete turns, not a question still waiting or its late answer", async () => {
-    const { context, page, sent, release } = await held();
+    const { context, page, sent, asked, release } = await held();
     await ask(page, "First?");
     await release(0, "One.");
     await page.locator("[data-from=answer]").waitFor();
     const before = await saved(page);
     await ask(page, "Second?");
     await page.locator("[data-pending]").waitFor();
-    while (sent.length < 2) {
-      await page.waitForTimeout(20);
-    }
+    await asked(1);
 
     await page.click("[data-new-chat]");
     assert.equal(await page.textContent("[data-status]"), "Chat cleared. Undo");
@@ -342,12 +367,13 @@ describe("undoing New chat", () => {
     });
   }
 
-  test("on touch screens it doesn't open the keyboard over the restored chat", async () => {
+  test("on touch screens neither New chat nor Undo opens the keyboard", async () => {
     const { context, page, release } = await held({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     await ask(page, "First?");
     await release(0, "One.");
     await page.locator("[data-from=answer]").waitFor();
     await page.tap("[data-new-chat]");
+    assert.equal(await page.evaluate(() => document.activeElement.hasAttribute("data-undo")), true);
     await page.tap("[data-undo]");
     assert.equal(await page.evaluate(() => document.activeElement.hasAttribute("data-thread")), true);
     await context.close();

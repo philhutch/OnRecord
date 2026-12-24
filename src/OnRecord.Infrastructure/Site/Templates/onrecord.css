@@ -743,7 +743,7 @@ body.onrecord-chat-page {
   .onrecord-header-button[aria-pressed="true"] { border: 2px solid Highlight; }
   /* Transparent borders would show on every link; only the current page keeps its line. */
   .onrecord-bar .onrecord-bar-links a { border-color: Canvas; }
-  .onrecord-bar .onrecord-bar-links a[aria-current="page"] { border-color: Highlight; }
+  .onrecord-bar .onrecord-bar-links a[aria-current="page"] { border-block-end-color: Highlight; border-inline-start-color: Highlight; }
   .onrecord-source:hover,
   .onrecord-source:focus-visible { border-color: Highlight; }
   .onrecord-message[data-from="visitor"],
