@@ -38,6 +38,7 @@
 .onrecord-match-rows > li:last-child { border-bottom: 1px solid var(--onrecord-border); }
 .onrecord-match-rows .onrecord-sources { margin: 0 0 8px; }
 .onrecord-match-rows .onrecord-sources::before { content: "Shown by:"; content: "Shown by:" / ""; }
+.onrecord-match-rows .onrecord-related::before { content: "Related, picked by AI:"; content: "Related, picked by AI:" / ""; }
 .onrecord-match mark {
   padding: 1px 4px;
   border-radius: 4px;
@@ -47,6 +48,7 @@
 }
 .onrecord-match-extra { color: var(--onrecord-muted); font-size: 0.8125rem; white-space: nowrap; }
 .onrecord-match-more { align-self: center; color: var(--onrecord-muted); }
+.onrecord-match-more .onrecord-text-button { min-height: 24px; padding: 0; font-size: inherit; }
 .onrecord-match-rows .onrecord-match-note { margin: 0 0 8px; color: var(--onrecord-muted); font-size: 0.875rem; }
 .onrecord-match-line { display: flex; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 44px; padding-block: 4px; }
 .onrecord-match-line .onrecord-text-button { flex: none; }
@@ -58,6 +60,7 @@
 
 @media (pointer: coarse) {
   .onrecord-message summary { box-sizing: border-box; min-height: 44px; padding: 10px 0; }
+  .onrecord-match-more .onrecord-text-button { min-height: 44px; padding-inline: 6px; }
 }
 
 /* On phones the paste box takes the place of the introduction, so "Match posting" stays in reach. */

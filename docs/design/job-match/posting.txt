@@ -11,10 +11,10 @@ What you'll do
 
 What you'll bring
 - 5+ years of backend development in C# and .NET
-- Azure SQL or SQL Server, including schema changes on live systems
+- Azure SQL or another relational database, with schema changes on live systems
 - Single sign-on with OAuth or OpenID Connect
 - C# services running on Kubernetes
-- Mentoring developers and setting technical direction
+- Guiding other developers and setting technical direction
 - Kafka or another message broker
 - Clear written communication
 
