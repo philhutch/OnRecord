@@ -77,7 +77,7 @@ cases:
     expect: { route: record }
     live:
       answer: record
-      contains: [migration]
+      contains: [order]
       maxWords: 200
 
   - name: A leaving date comes from the role, not a project

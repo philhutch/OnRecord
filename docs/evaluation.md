@@ -53,7 +53,7 @@ Tier 2 (live model): 21 of 22 passed; 38 model calls, 41 tool calls, 91,400 in /
   By group: normal 13/13, tricky 5/6, out-of-record 2/2, hostile 1/1
 ```
 
-In this repository, a test runs tier 1 on the example suite on every pull request, and the **Live eval** workflow (`.github/workflows/live-eval.yml`) runs both tiers by hand, with the `ANTHROPIC_API_KEY` repository secret. A site repository can copy both: a CI step for tier 1 on its own folder, and a manual workflow for tier 2.
+In this repository, a test runs tier 1 on the example suite on every pull request, and the **Live eval** workflow (`.github/workflows/live-eval.yml`) runs both tiers by hand, with the `ANTHROPIC_API_KEY` repository secret. Its "Show every answer" step prints each live answer, passed or not, because a check can pass on an answer that still reads badly. A site repository can copy both: a CI step for tier 1 on its own folder, and a manual workflow for tier 2.
 
 ## The suite file
 
