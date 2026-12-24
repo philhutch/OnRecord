@@ -25,4 +25,11 @@ public static class RelatedWorkText
         + $"Use this shape, with your own wording: \"{name} [what {name} did] with [the close skill] at [employer]. [What that work was and how it was done.] That was with [the close skill] rather than [what was asked about].\" The first words are about the work {name} did, even for a yes-or-no question; what was asked about comes up only in that last sentence. "
         + $"Never say or imply that {name} used what was asked about. This kind of answer doesn't mention the record or what it lists, and leaves out the not-on-record reply. "
         + "If nothing is close, give the not-on-record reply instead.";
+
+    /// <summary>
+    /// Goes back with a find_evidence miss, so the model reads it right when it decides what to say. Instructions alone
+    /// weren't enough: a small model found the close work but still opened with what was missing.
+    /// </summary>
+    public static string MissHint(string name) =>
+        $"Before you answer, look for a close skill in list_skills and look it up. If there is one, the visitor wants to hear about that work: begin your answer with \"{name}\" and what {name} did with it, and don't begin by saying that this one is missing. Say in the last sentence that it was with the close skill rather than this one. If nothing is close, give the not-on-record reply.";
 }

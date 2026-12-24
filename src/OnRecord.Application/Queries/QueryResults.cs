@@ -54,7 +54,11 @@ public sealed record SkillEvidence(
     string Query,
     EvidenceStatus Status,
     SkillSummary? Skill,
-    IReadOnlyList<ProjectSummary> Projects);
+    IReadOnlyList<ProjectSummary> Projects)
+{
+    /// <summary>What to do next when the skill isn't on record. The tools set it for a model; the lookup leaves it null.</summary>
+    public string? Hint { get; init; }
+}
 
 /// <summary>A skill without its aliases and evidence ids, which the query and the project list already cover.</summary>
 public sealed record SkillSummary(string Name, string Category, string? Note);
