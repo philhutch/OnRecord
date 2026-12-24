@@ -24,7 +24,7 @@ public static class ChatInstructions
         text.AppendLine(policy.Voice == NarrativeVoice.FirstPerson
             ? $"Quote {name} in the first person where the record does."
             : $"Refer to {name} in the third person.");
-        text.AppendLine($"When something isn't on record and nothing close is, say so: \"{policy.UnknownAnswer}\"");
+        text.AppendLine($"When nothing on record answers the question and nothing close is on record either, and only then, say so: \"{policy.UnknownAnswer}\"");
         text.AppendLine("Look every answer up again: earlier answers in this chat are not evidence. An answer given without a lookup is replaced by the not-on-record reply.");
         text.AppendLine("Call check_question first for every question. It returns candidates by keyword; use the first whose faqQuestion or declinedTopic really fits what was asked, and give its reply word for word. An approved answer stands even if it touches a declined topic.");
         text.AppendLine("An approved answer fits only when its faqQuestion asks the same thing as the visitor; a shared keyword isn't enough. When the visitor asks about one project, skill, employer or piece of work that an approved answer only mentions in passing, don't give that answer. Look the subject up instead: find_evidence for a skill, get_project for a project, and list_experience for an employer or role (then get_project on a project id it returns for details). Answer from what they return. A declinedTopic still applies whenever the question is about that topic.");

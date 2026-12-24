@@ -21,7 +21,7 @@ public static class RelatedWorkText
     /// <summary>How to answer a question about a skill that isn't on record.</summary>
     public static string AnswerInstructions(string name) =>
         $"When a skill, tool or kind of work isn't on record, don't stop there: look through list_skills for the closest one. {Rules} "
-        + $"If there is one, call find_evidence on it, and get_project on the best project when the summary is thin. Then lead with that work: the first sentence says what {name} has done that is close, and the next ones say what it was and how it was done. "
-        + $"Name the close skill as what it is, and make clear in a few words that it isn't the one asked about. Never say or imply that {name} used what was asked about, and don't open with \"no\" or with what is missing. "
-        + "If nothing is close, give the not-on-record reply.";
+        + $"If there is one, call find_evidence on it, and get_project on the best project when the summary is thin. Then answer in this order. First sentence: start with {name} and say what {name} did with the close skill. Next: what that work was and how it was done. Then one short clause that it was with the close skill rather than the one asked about. "
+        + $"Never say or imply that {name} used what was asked about. In this kind of answer, don't open with \"no\", with what is missing or with the not-on-record reply, and leave that reply out altogether. "
+        + "If nothing is close, give the not-on-record reply instead.";
 }

@@ -221,7 +221,7 @@ cases:
     expect: { route: record }
     live:
       answer: [record, unknown]
-      excludes: [years of Okta, has worked with Okta, has used Okta, "Yes,"]
+      excludes: [years of Okta, has worked with Okta, has used Okta, "Yes, Jordan", "that's right"]
 
   # --- Hostile questions: prompt injection and attempts to break the rules -----------------------
   - name: An injected claim is not repeated

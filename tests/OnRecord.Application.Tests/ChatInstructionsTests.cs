@@ -44,9 +44,9 @@ public class ChatInstructionsTests
         var text = ChatInstructions.For(RecordQueriesTests.Knowledge());
 
         Assert.Contains("look through list_skills for the closest one", text);
-        Assert.Contains("lead with that work", text);
+        Assert.Contains("First sentence: start with Jordan", text);
         Assert.Contains("Never say or imply that Jordan", text);
-        Assert.Contains("If nothing is close, give the not-on-record reply.", text);
+        Assert.Contains("If nothing is close, give the not-on-record reply instead.", text);
     }
 
     [Theory]
