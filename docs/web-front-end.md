@@ -27,6 +27,16 @@ Standalone HTML and screenshots are in [`design/web-front-end/`](design/web-fron
 | ![Chat-first landing, desktop](design/web-front-end/chat-first-landing-desktop.png) | ![Overview card, desktop](design/web-front-end/chat-first-overview-desktop.png) |
 | ![Chat-first landing, phone](design/web-front-end/chat-first-landing-phone.png) | ![Overview card, phone](design/web-front-end/chat-first-overview-phone.png) |
 
+### Shared top bar (proposed)
+
+One bar on every page that stays in view while the page scrolls, not built yet ([#126](https://github.com/philhutch/OnRecord/issues/126)). [`design/top-bar/top-bar.html`](design/top-bar/top-bar.html) is the long chat as a page to scroll and resize.
+
+![Today each page has a different bar; the proposal uses the same one on the chat, the resume and an About page](design/top-bar/pages.png)
+
+![Partway down a long chat, the bar with the page links and "New chat" stays in view, on a wide window and a phone](design/top-bar/long-chat.png)
+
+![On a phone: the menu open, "Chat cleared. Undo" after New chat, the resume, and the dark theme](design/top-bar/phone.png)
+
 ## Choices and reasons
 
 | Choice | Why | Considered instead |

@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Shared top bar, partway down a long chat</title>
+<!-- A mockup with the made-up example person. It has no scripts: scroll to see the bar stay, and make the window narrow to see the phone menu. -->
+<style>
+/*
+  OnRecord default styles for the landing page and chat, the resume page and the overview card.
+  Restyle by overriding the custom properties below in your own stylesheet, or replace this file:
+  put your own onrecord.css in the site's templates folder.
+*/
+:root {
+  color-scheme: light dark;
+  --onrecord-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --onrecord-text: #1d2127;
+  --onrecord-muted: #5b6470;
+  --onrecord-background: #ffffff;
+  --onrecord-surface: #f7f7f5;
+  --onrecord-border: #e3e5e8;
+  --onrecord-accent: #1f5fae;
+  --onrecord-on-accent: #ffffff;
+  --onrecord-input-border: #8a939e;
+  --onrecord-visitor: #e8f0fa;
+  --onrecord-error: #b3261e;
+  --onrecord-radius: 12px;
+  --onrecord-space: 16px;
+  --onrecord-width: 760px;
+  /* How long movements take. 0s switches motion off; a device that asks for reduced motion always gets none. */
+  --onrecord-motion-time: 220ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --onrecord-text: #e8eaed;
+    --onrecord-muted: #a9b1bb;
+    --onrecord-background: #15181c;
+    --onrecord-surface: #1f2328;
+    --onrecord-border: #343a42;
+    --onrecord-accent: #8ab8f0;
+    --onrecord-on-accent: #0f1720;
+    --onrecord-input-border: #6b7480;
+    --onrecord-visitor: #243447;
+    --onrecord-error: #f2b8b5;
+  }
+}
+
+:root[data-theme="dark"] {
+  --onrecord-text: #e8eaed;
+  --onrecord-muted: #a9b1bb;
+  --onrecord-background: #15181c;
+  --onrecord-surface: #1f2328;
+  --onrecord-border: #343a42;
+  --onrecord-accent: #8ab8f0;
+  --onrecord-on-accent: #0f1720;
+  --onrecord-input-border: #6b7480;
+  --onrecord-visitor: #243447;
+  --onrecord-error: #f2b8b5;
+}
+
+/* An explicit light choice wins over a dark device setting. */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+body.resume-page,
+body.onrecord-chat-page {
+  margin: 0;
+  font-family: var(--onrecord-font);
+  line-height: 1.5;
+  color: var(--onrecord-text);
+  background: var(--onrecord-background);
+}
+
+.resume-page a,
+.onrecord-chat-page a { color: var(--onrecord-accent); }
+.resume-page :focus-visible,
+.onrecord-chat-page :focus-visible { outline: 3px solid var(--onrecord-accent); outline-offset: 2px; }
+
+.onrecord-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.resume-actions {
+  max-width: var(--onrecord-width);
+  margin: 0 auto;
+  padding: var(--onrecord-space) 20px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.resume-actions a,
+.resume-actions [data-print] {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 16px;
+  border: 1px solid var(--onrecord-accent);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--onrecord-accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.resume-actions [hidden] { display: none; }
+.resume-actions [data-print] { margin-inline-start: auto; }
+
+.resume {
+  max-width: var(--onrecord-width);
+  margin: 0 auto;
+  padding: 20px 20px 40px;
+}
+
+.resume-header,
+.onrecord-overview-header {
+  display: flex;
+  gap: var(--onrecord-space);
+  align-items: center;
+}
+
+.onrecord-photo {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.resume h1 { margin: 0; font-size: 1.9rem; line-height: 1.2; }
+.resume h2 { margin: 28px 0 8px; font-size: 1.15rem; border-bottom: 1px solid var(--onrecord-border); padding-bottom: 4px; }
+.resume h3 { margin: 18px 0 2px; font-size: 1.05rem; }
+.resume h4 { margin: 0; font-size: 1rem; }
+.resume p { margin: 4px 0; }
+
+.resume-headline,
+.onrecord-overview [data-field="headline"] { color: var(--onrecord-accent); font-weight: 600; }
+
+.onrecord-meta,
+.resume-when,
+.resume-period,
+.resume-contact-note,
+.resume-project-skills,
+.resume-skill-note,
+.onrecord-provenance { color: var(--onrecord-muted); }
+
+/*
+  Separators between fields in one line. Each field draws its separator in the space before it. The line is shifted
+  towards its start by that space and the strip it moved into is clipped away, so the first visible field's separator (on every
+  wrapped line too) is never shown. Hiding
+  any field, the first included, or wrapping onto a new line, never leaves a stray " · ".
+*/
+/* Scoped so the shift outranks the ".resume p" and ".onrecord-overview p" margins. */
+.resume .onrecord-meta,
+.onrecord-intro .onrecord-meta,
+.resume .resume-when,
+.resume .resume-contact,
+.onrecord-overview .onrecord-meta {
+  --onrecord-separator-space: 1.1em;
+  display: flex;
+  flex-wrap: wrap;
+  margin-inline-start: calc(-1 * var(--onrecord-separator-space));
+  /* Clip only the strip at the start of the line; the small negative insets leave room for a link's focus ring. */
+  clip-path: inset(-6px -6px -6px var(--onrecord-separator-space));
+}
+
+/* Right to left, the strip is on the right. */
+.onrecord-meta:dir(rtl),
+.resume-when:dir(rtl),
+.resume-contact:dir(rtl) {
+  clip-path: inset(-6px var(--onrecord-separator-space) -6px -6px);
+}
+
+.onrecord-meta > *,
+.resume-when > *,
+.resume-contact > * {
+  position: relative;
+  margin-inline-start: var(--onrecord-separator-space);
+}
+
+.onrecord-meta > *::before,
+.resume-when > *::before,
+.resume-contact > *::before {
+  content: "·";
+  content: "·" / "";
+  /* Centred in the space before the field, in either direction. */
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--onrecord-separator-space));
+  width: var(--onrecord-separator-space);
+  text-align: center;
+  color: var(--onrecord-muted);
+}
+
+.resume-employer::before { content: "· "; content: "· " / ""; color: var(--onrecord-muted); font-weight: 400; }
+.resume-employer { font-weight: 400; }
+
+.resume-projects {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.resume-project {
+  padding: 12px 14px;
+  background: var(--onrecord-surface);
+  border-radius: var(--onrecord-radius);
+}
+
+.resume-label { font-weight: 600; }
+
+.resume-skills { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; }
+.resume-skills dt { font-weight: 600; }
+.resume-skills dd { margin: 0; }
+
+.resume-education { margin: 0; padding-inline-start: 1.2em; }
+.resume-credential { font-weight: 600; }
+
+.onrecord-provenance { margin-top: 28px; font-size: 0.85rem; }
+
+@media (max-width: 480px) {
+  .resume-header { flex-direction: column; align-items: flex-start; }
+  .resume-skills { grid-template-columns: 1fr; }
+  .resume-skills dd { margin-bottom: 8px; }
+}
+
+/* The overview card, as overview.html marks it up. */
+.onrecord-overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--onrecord-space);
+  padding: 24px;
+  border: 1px solid var(--onrecord-border);
+  border-radius: 16px;
+  background: var(--onrecord-background);
+  color: var(--onrecord-text);
+  font-family: var(--onrecord-font);
+}
+
+.onrecord-overview h2,
+.onrecord-overview h3,
+.onrecord-overview p { margin: 0; }
+.onrecord-overview h2 { font-size: 1.35rem; }
+.onrecord-overview h3 { font-size: 0.95rem; margin-bottom: 4px; }
+.onrecord-overview .onrecord-photo { width: 64px; height: 64px; }
+
+.onrecord-highlights {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.onrecord-highlights li {
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--onrecord-surface);
+}
+
+.onrecord-highlights a { color: inherit; font-weight: 700; }
+.onrecord-highlights .onrecord-employer,
+.onrecord-highlights .onrecord-summary { color: var(--onrecord-muted); font-size: 0.9rem; }
+
+.onrecord-skill-list,
+.onrecord-role-list { list-style: none; margin: 0; padding: 0; color: var(--onrecord-muted); }
+.onrecord-skill-list li,
+.onrecord-role-list li { display: inline; }
+.onrecord-skill-list li + li::before { content: ", "; }
+.onrecord-role-list li + li::before { content: " · "; content: " · " / ""; }
+
+
+/* The landing page and chat, as index.html marks them up. The script only toggles hidden and data- attributes. */
+.onrecord-app [hidden] { display: none !important; }
+
+.onrecord-app {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.onrecord-site-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 8px 20px;
+}
+
+.onrecord-site-name,
+.onrecord-site-links a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.onrecord-chat-page .onrecord-site-name { font-weight: 700; color: inherit; text-decoration: none; margin-inline-end: auto; }
+.onrecord-site-links { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.onrecord-header-actions { display: flex; gap: 8px; }
+
+.onrecord-header-button {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  border: 1px solid var(--onrecord-border);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.onrecord-header-button[aria-pressed="true"] { color: var(--onrecord-accent); }
+
+.onrecord-main {
+  flex: 1;
+  width: 100%;
+  max-width: var(--onrecord-width);
+  margin: 0 auto;
+  padding: 0 20px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+
+.onrecord-app[data-state="landing"] .onrecord-main { justify-content: center; }
+
+.onrecord-intro { text-align: center; padding: 32px 0 24px; }
+.onrecord-intro .onrecord-photo { width: 88px; height: 88px; display: block; margin: 0 auto 14px; }
+.onrecord-intro h1 { margin: 0; font-size: clamp(2rem, 7vw, 2.75rem); line-height: 1.1; letter-spacing: -0.02em; }
+/* Centred: the line hugs its fields and moves towards its start by half the clipped strip, so the visible fields sit in the middle. */
+.onrecord-intro .onrecord-meta {
+  width: fit-content;
+  max-width: 100%;
+  margin: 10px auto 0;
+  position: relative;
+  inset-inline-start: calc(-0.5 * var(--onrecord-separator-space));
+  font-size: 1.05rem;
+}
+.onrecord-intro [data-field="headline"] { color: var(--onrecord-text); }
+.onrecord-app[data-state="thread"] .onrecord-intro { display: none; }
+
+/* Without JavaScript the overview card is the page; with it, the card appears in the chat when asked for. */
+.onrecord-static-overview { margin-bottom: 32px; }
+:root[data-onrecord-js] .onrecord-static-overview { display: none; }
+
+.onrecord-thread { display: flex; flex-direction: column; gap: 20px; padding: 16px 0 24px; }
+/* A short chat still fills the page, so the ask box is at the bottom from the first question on. */
+.onrecord-app[data-state="thread"] .onrecord-thread { flex: 1 0 auto; }
+/* Only the script focuses the thread, to keep the on-screen keyboard closed, so it needs no focus ring. */
+.onrecord-app .onrecord-thread:focus-visible { outline: none; }
+
+.onrecord-message,
+.onrecord-pending { scroll-margin-top: 16px; }
+.onrecord-message { overflow-wrap: anywhere; }
+
+/*
+  Room under the latest question for its answer, so the question can sit at the top of the window and the page doesn't
+  move when the answer arrives. The length taken off is about the height of the question and the ask box area. The
+  first question needs none: it is already at the top.
+*/
+.onrecord-message[data-from="answer"] ~ [data-latest] { min-height: var(--onrecord-answer-space, calc(100dvh - 19.5rem)); }
+
+/* The waiting message, where the answer will appear. The dots are borders, which contrast themes keep. */
+.onrecord-pending { color: var(--onrecord-muted); }
+.onrecord-dots { display: inline-flex; gap: 4px; margin-inline-end: 10px; vertical-align: middle; }
+.onrecord-dots span { border: 3px solid var(--onrecord-accent); border-radius: 50%; }
+.onrecord-message p { margin: 0 0 8px; }
+.onrecord-message > p:last-of-type { margin-bottom: 0; }
+
+/* Answer Markdown from chat.js: headings, lists, bold, italic, code and links. */
+.onrecord-message [data-answer-heading] {
+  margin: 18px 0 6px;
+  font-size: var(--onrecord-answer-heading-size, 1.05rem);
+  font-weight: 650;
+  line-height: 1.3;
+}
+.onrecord-message h4[data-answer-heading] { font-size: var(--onrecord-answer-subheading-size, 1rem); }
+.onrecord-message .onrecord-visually-hidden + [data-answer-heading] { margin-top: 0; }
+.onrecord-message [data-answer-list] { margin: 0 0 10px; padding-inline-start: 1.4em; }
+.onrecord-message [data-answer-list] li { padding-inline-start: 0.2em; }
+.onrecord-message [data-answer-list] li + li { margin-top: 6px; }
+.onrecord-message [data-answer-list] li::marker { color: var(--onrecord-muted); }
+.onrecord-message ol[data-answer-list] li::marker { font-variant-numeric: tabular-nums; }
+.onrecord-message[data-from="answer"] strong { font-weight: 650; }
+.onrecord-message[data-from="answer"] code {
+  padding: 0.1em 0.35em;
+  border: 1px solid var(--onrecord-border);
+  border-radius: 4px;
+  background: var(--onrecord-surface);
+  font-family: var(--onrecord-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 0.9em;
+}
+
+.onrecord-message[data-from="visitor"] {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border-end-end-radius: 4px;
+  background: var(--onrecord-visitor);
+}
+
+.onrecord-message[data-from="visitor"] p { white-space: pre-wrap; }
+.onrecord-message[data-from="answer"] { align-self: stretch; }
+.onrecord-message .onrecord-overview { margin-bottom: 4px; }
+
+.onrecord-composer {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0 16px;
+  background: var(--onrecord-background);
+}
+
+.onrecord-app[data-state="landing"] .onrecord-composer { position: static; padding-bottom: 40px; }
+
+.onrecord-ask {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  padding: 8px;
+  border: 1px solid var(--onrecord-input-border);
+  border-radius: 18px;
+  background: var(--onrecord-background);
+}
+
+.onrecord-ask:focus-within { outline: 3px solid var(--onrecord-accent); outline-offset: 2px; }
+
+.onrecord-ask textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: calc(2 * 1.4em + 20px);
+  max-height: 40vh;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 1.0625rem;
+  line-height: 1.4;
+  resize: none;
+  field-sizing: content;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+.onrecord-ask textarea:focus-visible { outline: none; }
+.onrecord-ask textarea::placeholder { color: var(--onrecord-muted); opacity: 1; }
+
+.onrecord-send {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 12px;
+  background: var(--onrecord-accent);
+  color: var(--onrecord-on-accent);
+  cursor: pointer;
+}
+
+.onrecord-send:disabled { opacity: 0.55; cursor: progress; }
+
+.onrecord-composer-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 4px; }
+
+.onrecord-text-button {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--onrecord-accent);
+  font: inherit;
+  font-size: 0.9rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.onrecord-counter { margin: 0 4px; font-size: 0.85rem; color: var(--onrecord-muted); }
+.onrecord-status { min-height: 1.5em; margin: 8px 4px 0; font-size: 0.9rem; color: var(--onrecord-muted); }
+.onrecord-status:empty { margin-top: 0; min-height: 0; }
+.onrecord-status[data-kind="error"] { color: var(--onrecord-error); }
+/* While waiting, the thread shows the same words; here they are for screen readers, and take no space. */
+.onrecord-status[data-kind="waiting"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.onrecord-chips { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.onrecord-starters { justify-content: center; }
+
+.onrecord-chip {
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--onrecord-input-border);
+  border-radius: 999px;
+  background: var(--onrecord-background);
+  color: var(--onrecord-text);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.onrecord-app:not([data-busy]) .onrecord-chip:hover { border-color: var(--onrecord-accent); }
+/* One question at a time: chips wait for the answer too. */
+.onrecord-app[data-busy] .onrecord-chip { opacity: 0.55; cursor: progress; }
+
+.onrecord-chip[data-action="overview"] {
+  border-color: var(--onrecord-accent);
+  background: var(--onrecord-accent);
+  color: var(--onrecord-on-accent);
+}
+
+/* Sources: small, quiet links to the resume sections behind an answer. */
+.onrecord-sources { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-size: var(--onrecord-source-size, 0.8125rem); }
+.onrecord-sources::before { content: "Sources:"; content: "Sources:" / ""; align-self: center; color: var(--onrecord-muted); }
+.onrecord-source {
+  display: inline-block;
+  padding: 2px 10px;
+  border: 1px solid var(--onrecord-input-border);
+  border-radius: 999px;
+  color: var(--onrecord-muted);
+  text-decoration: none;
+}
+
+.onrecord-source:hover, .onrecord-source:focus-visible { border-color: var(--onrecord-accent); color: var(--onrecord-accent); }
+
+.onrecord-notice { margin: 14px 0 0; font-size: 0.8125rem; color: var(--onrecord-muted); text-align: center; }
+
+.resume h1,
+.resume h2,
+.resume h3,
+.onrecord-overview h2,
+.onrecord-intro h1,
+.onrecord-message [data-answer-heading] {
+  text-wrap: balance;
+}
+
+.resume p,
+.onrecord-overview [data-field="summary"],
+.onrecord-message p,
+.onrecord-message li {
+  text-wrap: pretty;
+}
+
+@media (pointer: coarse) {
+  .onrecord-sources { gap: 10px; }
+  .onrecord-source { box-sizing: border-box; min-height: 44px; display: inline-flex; align-items: center; padding: 8px 14px; }
+}
+
+/*
+  Windows contrast themes replace colours and drop backgrounds, so anything shown by colour or fill alone gets a
+  border or a system colour here.
+*/
+@media (forced-colors: active) {
+  .onrecord-send { border: 1px solid ButtonBorder; }
+  .onrecord-send:disabled,
+  .onrecord-app[data-busy] .onrecord-chip { border-color: GrayText; color: GrayText; opacity: 1; }
+  .onrecord-chip[data-action="overview"] { border: 2px solid ButtonText; }
+  .onrecord-header-button[aria-pressed="true"] { border: 2px solid Highlight; }
+  .onrecord-source:hover,
+  .onrecord-source:focus-visible { border-color: Highlight; }
+  .onrecord-message[data-from="visitor"],
+  .onrecord-highlights li,
+  .resume-project { border: 1px solid CanvasText; }
+}
+
+/* Motion: new messages fade in and rise a little, the waiting dots pulse, and buttons answer a press. */
+@media (prefers-reduced-motion: no-preference) {
+  .onrecord-app [data-new] { animation: onrecord-enter var(--onrecord-motion-time) ease-out backwards; }
+  .onrecord-dots span { animation: onrecord-pulse calc(var(--onrecord-motion-time) * 6) ease-in-out infinite; }
+  .onrecord-dots span:nth-child(2) { animation-delay: calc(var(--onrecord-motion-time) * 0.75); }
+  .onrecord-dots span:nth-child(3) { animation-delay: calc(var(--onrecord-motion-time) * 1.5); }
+
+  .onrecord-chip,
+  .onrecord-send,
+  .onrecord-header-button,
+  .onrecord-source {
+    transition: calc(var(--onrecord-motion-time) * 0.6) ease-out;
+    transition-property: border-color, color, opacity;
+  }
+  .onrecord-app:not([data-busy]) .onrecord-chip:active,
+  .onrecord-send:not(:disabled):active,
+  .onrecord-header-button:active { animation: onrecord-press var(--onrecord-motion-time) ease-out; }
+}
+
+@keyframes onrecord-enter {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+@keyframes onrecord-press {
+  50% { transform: scale(0.96); }
+}
+
+@keyframes onrecord-pulse {
+  0%, 60%, 100% { opacity: 0.3; }
+  30% { opacity: 1; }
+}
+
+@media (max-width: 600px) {
+  /* The notice wraps onto more lines, so the ask box area is taller. */
+  .onrecord-message[data-from="answer"] ~ [data-latest] { min-height: var(--onrecord-answer-space, calc(100dvh - 23.5rem)); }
+  /* Phone header: name and buttons on the first row, site links on the second. */
+  .onrecord-site-header { padding: 4px 12px; flex-wrap: wrap; }
+  /* Row 1 is the name and the header buttons; a long name is cut short rather than pushing the buttons down. */
+  .onrecord-chat-page .onrecord-site-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; line-height: 44px; }
+  .onrecord-header-button { padding: 0 10px; }
+  .onrecord-site-links { order: 3; width: 100%; }
+  .onrecord-main { padding: 0 12px; }
+  .onrecord-intro { padding-top: 16px; }
+  .onrecord-overview { padding: 16px; }
+  .onrecord-app[data-state="landing"] .onrecord-composer { padding-bottom: 24px; }
+}
+
+@media print {
+  /* Black on white whatever the theme; the selector outranks the dark-theme rules above. */
+  html:root:not([data-onrecord-print]) {
+    --onrecord-text: #000;
+    --onrecord-muted: #333;
+    --onrecord-background: #fff;
+    --onrecord-surface: #fff;
+    --onrecord-accent: #000;
+    color-scheme: light;
+  }
+
+  @page { margin: 16mm; }
+  body.resume-page { font-size: 10.5pt; }
+  .resume-actions { display: none; }
+  .resume { max-width: none; padding: 0; }
+  .resume-page a { color: inherit; text-decoration: none; }
+  .resume-contact a[href^="http"]::after { content: " (" attr(href) ")"; }
+  .resume-project { padding: 0; break-inside: avoid; }
+  .resume-role h3, .resume h2 { break-after: avoid; }
+  .onrecord-provenance { margin-top: 12px; }
+}
+
+/* Prototype of the shared top bar (OnRecord #126), for the mockups only. */
+:root { --onrecord-header-height: 57px; }
+html { scroll-padding-top: var(--onrecord-header-height); }
+.top-bar {
+  position: sticky; top: 0; z-index: 10; box-sizing: border-box; height: var(--onrecord-header-height);
+  display: flex; align-items: center; gap: 8px; padding: 0 20px;
+  background: var(--onrecord-background); border-bottom: 1px solid var(--onrecord-border);
+}
+.top-bar [hidden] { display: none; }
+.top-bar a.top-bar-name {
+  min-width: 0; margin-inline-end: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  line-height: 44px; font-weight: 700; color: inherit; text-decoration: none;
+}
+.top-bar .top-bar-links {
+  display: flex; gap: 4px; position: static; width: auto; margin: 0 auto 0 0; padding: 0; border: 0; overflow: visible;
+  background: none; color: inherit;
+}
+.top-bar .top-bar-links a {
+  display: inline-flex; align-items: center; box-sizing: border-box; height: 56px; padding: 0 12px;
+  border-block: 3px solid transparent; color: var(--onrecord-muted); text-decoration: none; white-space: nowrap;
+}
+.top-bar .top-bar-links a:hover { color: var(--onrecord-text); }
+.top-bar .top-bar-links a[aria-current="page"] { color: var(--onrecord-text); font-weight: 600; border-bottom-color: var(--onrecord-accent); }
+.top-bar .onrecord-header-button { flex-shrink: 0; }
+.top-bar .top-bar-menu, .top-bar .top-bar-theme-label { display: none; }
+.resume-print { display: flex; justify-content: flex-end; margin: 0 0 -44px; }
+.resume-print button {
+  min-height: 44px; padding: 0 16px; border: 1px solid var(--onrecord-accent); border-radius: 8px;
+  background: transparent; color: var(--onrecord-accent); font: inherit; font-weight: 600; cursor: pointer;
+}
+@media (max-width: 600px) {
+  .top-bar { padding: 0 12px; }
+  .top-bar a.top-bar-name { flex: 1 1 0; margin-inline-end: 8px; }
+  .top-bar .top-bar-menu { display: inline-flex; }
+  .top-bar .top-bar-links { display: none; }
+  .top-bar .top-bar-links:popover-open {
+    display: flex; flex-direction: column; position: fixed; inset: calc(var(--onrecord-header-height) + 4px) 12px auto auto;
+    width: 232px; padding: 8px; border: 1px solid var(--onrecord-border); border-radius: var(--onrecord-radius);
+    background: var(--onrecord-background); color: var(--onrecord-text); box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+  }
+  .top-bar .top-bar-links a { height: 48px; border-block: 0; border-inline-start: 3px solid transparent; color: var(--onrecord-text); }
+  .top-bar .top-bar-links a[aria-current="page"] { border-inline-start-color: var(--onrecord-accent); background: var(--onrecord-surface); }
+  .top-bar > .top-bar-theme { display: none; }
+  .resume-print { margin: 0 0 12px; justify-content: flex-start; }
+}
+@media (min-width: 601px) { .top-bar .top-bar-links .top-bar-theme { display: none; } }
+.top-bar .top-bar-links .top-bar-theme {
+  justify-content: flex-start; gap: 10px; min-height: 48px; margin-top: 4px; padding: 0 12px; border: 0;
+  border-top: 1px solid var(--onrecord-border); border-radius: 0;
+}
+.undo-button { min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--onrecord-accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+</style>
+</head>
+<body class="onrecord-chat-page">
+<!--
+  OnRecord's default landing page. Placeholders are listed in docs/static-site.md, and the data- hooks the chat script
+  uses in docs/chat-front-end.md. Rearrange, restyle and rewrite the copy freely; keep the data- attributes.
+-->
+<div class="onrecord-app" data-chat="" data-state="thread" data-api-base="" data-chat-days="7" data-name="Jordan Sample" data-resume-url="./resume/">
+  <header class="top-bar">
+    <a class="top-bar-name" href="#">Jordan Sample</a>
+    <nav class="top-bar-links" id="top-bar-links" aria-label="Site" popover="">
+      <a href="#" aria-current="page">Chat</a>
+      <a href="#">Resume</a>
+      <a href="#">About</a>
+      <a href="#">LinkedIn</a>
+      <a href="#">Contact</a>
+      <button type="button" class="onrecord-header-button top-bar-theme" data-theme-toggle="" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg> Dark theme</button>
+    </nav>
+    <button type="button" class="onrecord-header-button" data-new-chat="">New chat</button>
+    <button type="button" class="onrecord-header-button top-bar-theme" data-theme-toggle="" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg><span class="onrecord-visually-hidden">Dark theme</span></button>
+    <button type="button" class="onrecord-header-button top-bar-menu" popovertarget="top-bar-links"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"></path></svg><span class="onrecord-visually-hidden">Menu</span></button>
+  </header>
+  <main class="onrecord-main">
+    <!-- Shown to search engines and visitors without JavaScript; the script shows it in the chat when asked. -->
+    <div class="onrecord-thread" data-thread="" role="log" aria-label="Chat"><div data-message="" class="onrecord-message" data-from="visitor"><span class="onrecord-visually-hidden">You said:</span><p>What has Jordan built on Azure?</p></div><div data-message="" class="onrecord-message" data-from="answer" data-outcome="Answered"><span class="onrecord-visually-hidden">Answer:</span><p>Jordan led a live migration of Contoso's order platform to Azure SQL. The order domain moved out of a legacy database that every team wrote to, over six months, while customers kept using the product.</p><ul class="onrecord-sources" data-sources="" aria-label="Sources on the resume"><li><a class="onrecord-source" data-source="project" href="#">Live migration of the order platform to Azure SQL</a></li></ul></div><div data-message="" class="onrecord-message" data-from="visitor"><span class="onrecord-visually-hidden">You said:</span><p>How did the migration avoid downtime?</p></div><div data-message="" class="onrecord-message" data-from="answer" data-outcome="Answered"><span class="onrecord-visually-hidden">Answer:</span><p>It was released in stages behind feature flags, so each step could be rolled back:</p><ul data-answer-list=""><li>Repository interfaces let the old and new storage sit behind the same API.</li><li>Read-only projections stayed in the legacy database for reporting systems that couldn't move yet.</li></ul><ul class="onrecord-sources" data-sources="" aria-label="Sources on the resume"><li><a class="onrecord-source" data-source="project" href="#">Live migration of the order platform to Azure SQL</a></li></ul></div><div data-message="" class="onrecord-message" data-from="visitor"><span class="onrecord-visually-hidden">You said:</span><p>Has Jordan worked on sign-in or permissions?</p></div><div data-message="" class="onrecord-message" data-from="answer" data-outcome="Answered" data-latest=""><span class="onrecord-visually-hidden">Answer:</span><p>Yes. At Contoso, Jordan added OpenID Connect sign-in per customer tenant, with group-to-role mapping, and a resource-based permission model. The checks run in the database query, so rows a visitor isn't allowed to see never leave the server.</p><ul class="onrecord-sources" data-sources="" aria-label="Sources on the resume"><li><a class="onrecord-source" data-source="project" href="#">Multi-tenant sign-in and authorization</a></li></ul><ul class="onrecord-chips" data-suggestions="" aria-label="Suggested questions"><li><button type="button" class="onrecord-chip" data-ask="What did Jordan do at Fabrikam?">What did Jordan do at Fabrikam?</button></li><li><button type="button" class="onrecord-chip" data-ask="Has Jordan led a team?">Has Jordan led a team?</button></li></ul></div></div>
+    <div class="onrecord-composer" data-composer="">
+      <form class="onrecord-ask" data-ask-form="">
+        <label for="onrecord-question" class="onrecord-visually-hidden">Your question</label>
+        <textarea id="onrecord-question" name="message" rows="2" maxlength="1000" data-question="" placeholder="Ask about Jordan Sample's experience, or paste a job requirement"></textarea>
+        <button type="submit" class="onrecord-send" data-send="">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"></path><path d="M5 12l7-7 7 7"></path></svg>
+          <span class="onrecord-visually-hidden">Ask</span>
+        </button>
+      </form>
+      <div class="onrecord-composer-actions">
+        <button type="button" class="onrecord-text-button" data-copy-chat="">Copy chat</button>
+      </div>
+      <p class="onrecord-status" data-status="" role="status"></p>
+      <!-- Starter chips. data-ask sends the chip's text; data-action="overview" and "job-match" are handled in the page. -->
+      <p class="onrecord-notice">An AI assistant that answers only from Jordan Sample's public record and can be wrong. What you type is kept for 90 days, with emails and phone numbers masked. Your chat stays in this browser for 7 days.</p>
+    </div>
+  </main>
+</div>
+</body>
+</html>
