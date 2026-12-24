@@ -2,7 +2,7 @@
 
 How a visitor uses an OnRecord site, and why it is built this way. Written with the made-up example person in `examples/jordan-sample/`. Each site restyles it and writes its own copy in its private site repository.
 
-Tracking issue: [#31](https://github.com/philhutch/OnRecord/issues/31). The built reference front end, its settings and hooks: [chat-front-end.md](chat-front-end.md). The look and style rules: [design.md](design.md).
+Tracking issue: [#31](https://github.com/philhutch/OnRecord/issues/31). The built reference front end, its settings and hooks: [chat-front-end.md](chat-front-end.md). The plan for matching a job posting: [job-match.md](job-match.md). The look and style rules: [design.md](design.md).
 
 ## Who it's for
 
@@ -85,7 +85,7 @@ An optional photo of the person sits next to their name on the landing page, the
 
 ## Interaction details
 
-- **Job-posting chip** is handled in the page, like the overview chip, with no call to `POST /chat`. It opens a paste box for the job-match flow ([#33](https://github.com/philhutch/OnRecord/issues/33)), which takes a whole posting and shows one row per requirement: on record with evidence, listed without a project, or not on record. Until that exists, it focuses the ask box with the placeholder "Paste the key requirements from the job posting".
+- **Job-posting chip** is handled in the page, like the overview chip, with no call to `POST /chat`. It opens a paste box for the job-match flow ([#33](https://github.com/philhutch/OnRecord/issues/33)), which takes a whole posting and shows one row per requirement: found on record with the projects that show it, listed without a project, or no match found ([job-match.md](job-match.md)). Until that exists, it focuses the ask box with the placeholder "Paste the key requirements from the job posting".
 - **Ask box:** grows up to a maximum height, then scrolls. Enter sends and Shift+Enter adds a line on desktop. The send button sits at the bottom right. A character counter appears near the question length limit (`Chat:MaxQuestionLength`, 1,000 by default). Chat questions stay short on purpose: long postings go to job match instead.
 - **Waiting:** answers are not streamed and can take several seconds, so show the question at the top of the window at once, with "Checking [name]'s record…" where the answer will appear, and disable sending until the answer arrives, which also prevents double sends. The answer replaces the waiting message without scrolling the page.
 - **Motion:** short fades and movements that show what changed, never ones that make a visitor wait (no letter-by-letter typing). Off when the device asks for reduced motion. CSS and the browser's own `element.animate()` cover it, so there is no animation library: it would be the page's first third-party script. Page changes use the browser's own cross-page view transitions, from the stylesheet, rather than a script that loads pages in place: every page keeps its own address and works without JavaScript.

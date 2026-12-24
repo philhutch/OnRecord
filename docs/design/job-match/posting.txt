@@ -1,0 +1,30 @@
+Senior Backend Developer
+Northwind Traders · Seattle, WA · Hybrid
+
+About us
+Northwind helps food importers run their orders, from the first quote to the last delivery. We're a friendly team of forty, and our customers have been with us for years.
+
+What you'll do
+- Design and build the services behind our order platform
+- Work with product and support to plan each release
+- Look after what you ship, including the odd late alert
+
+What you'll bring
+- 5+ years of backend development in C# and .NET
+- Azure SQL or SQL Server, including schema changes on live systems
+- Single sign-on with OAuth or OpenID Connect
+- Mentoring developers and setting technical direction
+- Kafka or another message broker
+- Clear written communication
+
+Nice to have
+- Clean Architecture or domain-driven design
+- Kubernetes
+- Terraform
+
+What we offer
+- Competitive salary, health benefits and a pension
+- Four weeks of vacation
+- Flexible hours, and a quiet office two minutes from the train
+
+Northwind is an equal opportunity employer.
