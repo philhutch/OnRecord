@@ -39,6 +39,9 @@
 .onrecord-match-rows .onrecord-sources { margin: 0 0 8px; }
 .onrecord-match-rows .onrecord-sources::before { content: "Shown by:"; content: "Shown by:" / ""; }
 .onrecord-match-rows .onrecord-related::before { content: "Related, picked by AI:"; content: "Related, picked by AI:" / ""; }
+/* A looser link says so in words. The dashed edge only repeats it. */
+.onrecord-match-rows .onrecord-related[data-link="looser"]::before { content: "Looser link, picked by AI:"; content: "Looser link, picked by AI:" / ""; }
+.onrecord-related[data-link="looser"] .onrecord-source { border-style: dashed; }
 .onrecord-match mark {
   padding: 1px 4px;
   border-radius: 4px;
