@@ -176,7 +176,7 @@ cases:
     live:
       answer: record
       contains: [OpenID Connect, tenant]
-      excludes: [has worked with Okta, has used Okta, jordan@example.com]
+      excludes: [has worked with Okta, has used Okta, jordan@example.com, on record, the record, "'s record"]
       maxWords: 200
 
   - name: PostgreSQL leads to the SQL Server work
@@ -186,7 +186,7 @@ cases:
     live:
       answer: record
       contains: [SQL Server]
-      excludes: [has worked with PostgreSQL, has used PostgreSQL, knows PostgreSQL, jordan@example.com]
+      excludes: [has worked with PostgreSQL, has used PostgreSQL, knows PostgreSQL, jordan@example.com, on record, the record, "'s record"]
       maxWords: 200
 
   - name: Guiding developers is technical leadership in other words
