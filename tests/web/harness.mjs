@@ -9,6 +9,7 @@ const ORIGIN = "https://jordan.example";
 // The example person's values, enough to fill the template's placeholders.
 const values = {
   apiBase: "",
+  content: '<h1>Jordan Lee</h1><section id="fabrikam"><h2>Experience</h2><p>Builds web apps at Fabrikam.</p></section>',
   availability: "Open to work",
   chatDays: "7",
   chatKept: "for 7 days",
@@ -29,8 +30,8 @@ export async function launch() {
   return chromium.launch();
 }
 
-export async function landingPage() {
-  const template = await readFile(new URL("index.html", templates), "utf8");
+async function fill(name) {
+  const template = await readFile(new URL(name, templates), "utf8");
   return template.replace(/\{\{(\w+)\}\}/g, (_, key) => {
     if (!(key in values)) {
       throw new Error("No test value for {{" + key + "}}");
@@ -39,23 +40,29 @@ export async function landingPage() {
   });
 }
 
-// Opens the landing page. api(route, request) answers every call to the chat API; return nothing to send a 404.
+export const landingPage = () => fill("index.html");
+
+// Opens the landing page; its "Full resume" link works too. api(route, request) answers every call to the chat API; return nothing to send a 404.
 // The page's own files are served from the templates folder. options.query is added to the page address (for
 // example "?from=newsletter"); the other options go to the browser context.
 export async function open(browser, api, options = {}) {
-  const { query = "", ...contextOptions } = options;
+  const { query = "", css = "", head = "", ...contextOptions } = options;
   const context = await browser.newContext(contextOptions);
   const page = await context.newPage();
-  const html = await landingPage();
+  const html = (await landingPage()).replace("</head>", () => head + "</head>");
   await context.route(ORIGIN + "/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/") {
       return route.fulfill({ contentType: "text/html", body: html });
     }
+    if (url.pathname === "/resume/") {
+      return route.fulfill({ contentType: "text/html", body: await fill("resume.html") });
+    }
     if (url.pathname.startsWith("/assets/")) {
       const name = url.pathname.slice("/assets/".length);
       const type = name.endsWith(".css") ? "text/css" : "text/javascript";
-      return route.fulfill({ contentType: type, body: await readFile(new URL(name, templates), "utf8") });
+      const body = await readFile(new URL(name, templates), "utf8");
+      return route.fulfill({ contentType: type, body: name === "onrecord.css" ? body + css : body });
     }
     const handled = await api(route, route.request());
     if (handled !== true) {

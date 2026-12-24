@@ -314,6 +314,92 @@ describe("showing the question and the answer", () => {
   });
 });
 
+describe("moving between pages", () => {
+  // Records, on each page, whether it was revealed with a transition, how long that ran and the chat's state then.
+  async function visit(options) {
+    const opened = await open(browser, (route, request) =>
+      new URL(request.url()).pathname === "/chat" ? json(route, 200, answer("Yes.")) : undefined, options);
+    await opened.context.addInitScript(() => {
+      window.addEventListener("pagereveal", (event) => {
+        window.revealed = event.viewTransition ? event.viewTransition.ready.then(() => ({
+          longest: Math.max(0, ...document.getAnimations()
+            .filter((a) => (a.effect.pseudoElement || "").startsWith("::view-transition"))
+            .map((a) => a.effect.getComputedTiming().duration)),
+          state: document.querySelector("[data-chat]")?.dataset.state,
+        })) : null;
+      });
+    });
+    return opened;
+  }
+
+  async function follow(page, link, path) {
+    await page.click(link);
+    await page.waitForURL("**" + path);
+    await page.waitForFunction(() => window.revealed !== undefined);
+    return page.evaluate(() => window.revealed);
+  }
+
+  test("the resume opens and the chat comes back with a short transition", async () => {
+    const { context, page } = await visit({ reducedMotion: "no-preference" });
+    await ask(page, "Has Jordan led a team?");
+    await page.locator("[data-from=answer]").waitFor();
+    assert.equal((await follow(page, "[href='/resume/']", "/resume/")).longest, 220);
+    const back = await follow(page, ".resume-actions a", "/");
+    assert.equal(back.longest, 220);
+    // The saved chat is already there, so the landing page doesn't flash first.
+    assert.equal(back.state, "thread");
+    await context.close();
+  });
+
+  test("a question asked before a site's deferred script has loaded waits for its beforeSend hook", async () => {
+    const script = gate();
+    let hold = false;
+    let posts = 0;
+    const { context, page } = await open(browser, async (route, request) => {
+      const path = new URL(request.url()).pathname;
+      if (path === "/site.js") {
+        if (hold) {
+          await script.promise;
+        }
+        await route.fulfill({
+          contentType: "text/javascript",
+          body: 'OnRecordChat.on("beforeSend", () => { throw new Error("Sending is off."); });',
+        });
+        return true;
+      }
+      if (path === "/chat") {
+        posts++;
+        return json(route, 200, answer("Yes."));
+      }
+      return undefined;
+    }, { reducedMotion: "no-preference", head: '<script src="/site.js" defer></script>' });
+    await page.click("[href='/resume/']");
+    await page.waitForURL("**/resume/");
+    hold = true;
+    await page.click(".resume-actions a", { noWaitAfter: true });
+    await page.waitForURL("**/", { waitUntil: "commit" });
+    // The chat is usable, and shows the question, while the script is still on its way.
+    await page.locator("[data-starters] [data-ask]").first().click();
+    await page.locator("[data-pending]").waitFor();
+    assert.equal(await page.evaluate(() => document.readyState), "interactive");
+    await page.waitForTimeout(200);
+    assert.equal(posts, 0);
+    script.open();
+    await page.waitForFunction(() => document.querySelector("[data-status]").textContent.includes("Sending is off."));
+    assert.equal(posts, 0);
+    await context.close();
+  });
+
+  test("there is none when the device asks for reduced motion, or the site sets the speed to 0s", async () => {
+    const reduced = await visit({ reducedMotion: "reduce" });
+    assert.equal(await follow(reduced.page, "[href='/resume/']", "/resume/"), null);
+    await reduced.context.close();
+    const off = await visit({ reducedMotion: "no-preference", css: ":root { --onrecord-motion-time: 0s; }" });
+    assert.equal((await follow(off.page, "[href='/resume/']", "/resume/")).longest, 0);
+    await off.context.close();
+  });
+});
+
 describe("typing", () => {
   test("Enter while an input method is composing doesn't send", async () => {
     let posts = 0;

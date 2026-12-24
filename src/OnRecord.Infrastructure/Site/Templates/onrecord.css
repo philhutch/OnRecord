@@ -602,6 +602,25 @@ body.onrecord-chat-page {
   .onrecord-header-button:active { animation: onrecord-press var(--onrecord-motion-time) ease-out; }
 }
 
+/*
+  Moving between the site's pages (chat, resume and any extra page that links this stylesheet): the old page fades out
+  while the new one fades in and rises a little, like a new message. Browsers without cross-page view transitions just
+  open the page.
+*/
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+
+  /* Fills the strip above the rising page, in either theme. */
+  ::view-transition { background: var(--onrecord-background); }
+  ::view-transition-group(root) { animation-duration: var(--onrecord-motion-time); }
+  ::view-transition-old(root) { animation: onrecord-leave calc(var(--onrecord-motion-time) * 0.5) ease-in both; }
+  ::view-transition-new(root) { animation: onrecord-enter var(--onrecord-motion-time) ease-out both; }
+}
+
+@keyframes onrecord-leave {
+  to { opacity: 0; }
+}
+
 @keyframes onrecord-enter {
   from { opacity: 0; transform: translateY(8px); }
 }
