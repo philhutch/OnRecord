@@ -4,7 +4,7 @@ A visitor pastes a whole job posting and sees what is on record for each require
 
 Tracking issue: [#33](https://github.com/philhutch/OnRecord/issues/33). Where it fits in the visitor's journey: [web-front-end.md](web-front-end.md). Written with the made-up example person.
 
-![The paste box, then the result: requirements with the matching words highlighted and the projects that show them, related projects picked by AI under two of the lines, one listed skill with no project, and three lines with no match](design/job-match/wide.png)
+![The paste box, then the result: requirements with the matching words highlighted and the projects that show them, related projects picked by AI under three of the lines, one listed skill with no project, and three lines with no match](design/job-match/wide.png)
 
 ![On a phone: a posting pasted into the chat by mistake opens in the paste box, then the result in the light and dark themes](design/job-match/phone.png)
 
@@ -79,15 +79,16 @@ English only at first. Another language needs its own word lists.
 
 ## Related work
 
-One model call, after the matching, for the lines that show fewer than three projects. A line with three or more already has plenty to open.
+One model call, after the matching, for every requirement line. A line that already shows three projects is included, because they can all be for one word: in "C# and identity and access management", C# alone fills the row and hides the sign-in project.
 
-1. **What the model gets.** Those requirement lines, numbered, and a closed list from the record: every skill with a project (name, aliases and note), and every role (title, employer and dates). It gets nothing else from the posting: not the company, the pay or the skipped lines.
-2. **What it returns.** For each line, up to two skills and one role from the list that are clearly related, or nothing. "Nothing" is the expected answer for most lines with no match. It answers through one tool, `relate_lines`, so the call goes through `IChatModel` like the chat's do.
-3. **What the code does with it.** A name that isn't on the list is dropped, and so is a skill the line already matched. The projects then come from the record, as they do for a matched skill, up to three and "more". Projects already shown on the line aren't repeated.
+1. **What the model gets.** The requirement lines, numbered, each with the skills it already matched, and a closed list from the record: every skill with a project (name, aliases and note), and every role (title, employer and dates). It gets nothing else from the posting: not the company, the pay or the skipped lines.
+2. **What it returns.** For the part of each line that didn't match, up to two skills and one role from the list that are clearly related, or nothing. A line that is fully matched, or about something the record doesn't cover, gets nothing. It answers through one tool, `relate_lines`, so the call goes through `IChatModel` like the chat's do.
+3. **What the code does with it.** A name that isn't on the list is dropped, and so is a skill the line already matched. The projects then come from the record, as they do for a matched skill, up to three and "more". A project already shown on the line is repeated only when the related skill has no other.
 
 | Line | Matching words show | The model names | The record then adds |
 | --- | --- | --- | --- |
 | Azure SQL or another relational database | Azure SQL, one project | SQL Server | "Reporting API for internal dashboards (SQL Server)" |
+| C# and identity and access management | C#, three projects | OAuth 2.0 / OpenID Connect | "Multi-tenant sign-in and authorization (OAuth 2.0 / OpenID Connect)" |
 | Guiding other developers and setting technical direction | Nothing | Technical leadership | "Live migration of the order platform to Azure SQL (Technical leadership)" |
 | 10 years in enterprise software | Nothing | The Contoso role | "Senior Software Developer and Technical Lead, Contoso Ltd., 2018 to now" |
 | Kafka or another message broker | Nothing | Nothing | The line stays under "No match found" |
@@ -97,6 +98,7 @@ One model call, after the matching, for the lines that show fewer than three pro
 - **Years.** A line that asks for years can link to a role, whose dates come from the record. The page never adds them up.
 - **Cost.** About 3,000 tokens in and at most 2,000 out for a record of 70 skills. With a small, low-cost model at $0.10 and $0.50 per million tokens, that is about $1.30 for 1,000 postings. These are estimates, to be checked with the first real calls. Each call reserves its tokens from the same daily budget as the chat.
 - **Settings.** The step can be turned off, and has a time limit, 8 seconds by default. Turned off, late or refused, the visitor gets the matching words only.
+- **It can be swapped.** The step sits behind a port, so another finder can take its place. [#134](https://github.com/philhutch/OnRecord/issues/134) looks at a local embedding search. Both can be measured on the same evaluation cases.
 - **Quality is tested before it goes live.** The [evaluation suite](evaluation.md) gets a new kind of live case: a requirement line, the skills or roles that must be named, and the ones that must not. It includes lines where the right answer is nothing. A site keeps the step off until its own cases pass.
 
 ## How it works
@@ -156,7 +158,7 @@ One model call, after the matching, for the lines that show fewer than three pro
 | --- | --- | --- |
 | Highlight matching words | True for every line, even one the engine only half understands | A tick or cross for each line, or a score out of 100. Both claim more than the lookup knows |
 | Matching words first, without a model | Free, the same every time, works when the model is down, and shows the visitor exactly which words matched | A model that reads the whole posting and writes the comparison. It reads more naturally, but it words the claims itself, so it can overstate or understate the fit, and it can drop or reword a requirement |
-| Then a model names related skills, on every thin line | Different wording hides real experience on matched lines as well as missed ones. One project out of three makes the person look less experienced | Matching words only, or the model only for lines with no match. Both leave the thin lines thin. More aliases in the knowledge folder help, but nobody can list every wording |
+| Then a model names related skills, on every line | Different wording hides real experience on matched lines as well as missed ones. One project out of three makes the person look less experienced | Matching words only, or the model only for lines with no match or few projects. Each leaves some experience hidden. More aliases in the knowledge folder help, but nobody can list every wording |
 | The model names skills, and the record supplies the projects | Every link is backed by the record, says which skill it shows, and brings the skill's own caveat | The model picks projects directly. The page couldn't say why a project is there |
 | Gaps are shown, with "Ask about this" on every line | A visitor who finds a hidden gap stops trusting the rest, and many "gaps" are only wording | Leaving them out, or folding them behind a count |
 | The result is part of the chat | Follow-up questions, saving, copying and "New chat" already work there | A page of its own. Easier to link to, but a second place to build and style |
@@ -182,7 +184,8 @@ A knowledge folder may need a small fix first: an alias that is also an ordinary
 - A posting over 8,000 characters stays whole in the paste box.
 - A bare list works with bullets, without them, and on one line, and keeps the skills that aren't on record.
 - Tests with a unique phrase in the posting show that it never appears in a chat model call after a match. After "Ask about this", only the chosen line does.
-- The related work call holds only the thin requirement lines and the closed list. A skipped line never appears in it.
+- The related work call holds only the requirement lines and the closed list. A skipped line never appears in it.
+- "C# and identity and access management" shows the sign-in project as related, although C# already fills the row.
 - With a fake model that returns names not on the record, repeats a matched skill or returns broken data, none of it reaches the page.
 - With the model off, late or refused, the result is the same as matching words only.
 - The result works at 390 px, by keyboard, in both themes and in contrast themes. With a screen reader, a listener can tell which words of "C#, Kafka and Terraform" matched.
