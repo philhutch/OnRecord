@@ -50,8 +50,32 @@ One Release run, Debian 13 x64, AMD EPYC 9V74, two CPUs by quota, 8 GiB limit, o
 
 Loading the record added 209–337 ms. A framework-dependent Linux x64 publish compared with OnRecord.Evals added 53.8 MiB of dependency files. Including one model and vocabulary gives about 140 MiB extra for MiniLM or 181 MiB for BGE before compression. The current production image includes neither. Container cold starts and image growth in a deployed host remain unmeasured.
 
-## What remains
+## Live chat comparison
 
-[Run instructions and paired chat replay](../experiments/SemanticSearch/README.md). The offline replay skips hints whenever a policy or FAQ candidate exists. This protects approved routes but also skips “identity and access management” because “management” is an FAQ keyword. The normal chatbot can still use its tools.
+[GitHub Actions run 51655326830](https://github.com/philhutch/OnRecord/actions/runs/51655326830) ran `claude-haiku-5-5` against the chat use case at `6b7133b` with the fictional sample and default chat settings. This tests the prompt on that branch, which predates the related-work prompt in #136. The [12 questions](../experiments/SemanticSearch/chat.yaml) ran twice per arm with reversed order on the second repetition. Each answer started a fresh conversation. The provider could reuse cached prompts.
 
-Compare the same chat build with and without leads. Review the actual answers and measure model rounds, cache use, tokens, cost and latency. Include the inexpensive word control. Additional context can increase token costs and affect caching. No live savings are established. Separately, test #133's closed-list cloud selection on the same job lines and report which data leaves the host. Its input covers skills and roles, so agree on equivalent project-to-skill labels before comparing systems. Keep the issue open until those comparisons are in.
+**The clearest gain was finding a specific project.** MiniLM supplied leads for four questions in each repetition. The other eight questions got the ordinary prompt in both arms. Across the eight pairs with leads, the automated checks improved three times and tied five times. All three wins came from two distinct questions.
+
+| Sample | Checks passed | Model calls | Tool calls | Input tokens | Cache reads / writes | Output tokens | p50 / p95 seconds | Estimated API cost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| All, baseline | 17/24 | 72 | 73 | 259,809 | 206,472 / 53,149 | 8,919 | 2.77 / 5.30 | $0.01319 |
+| All, MiniLM | 20/24 | 70 | 69 | 255,519 | 225,775 / 29,560 | 9,721 | 3.05 / 5.80 | $0.01083 |
+| Pairs with leads, baseline | 3/8 | 31 | 34 | 117,555 | 94,297 / 23,180 | 4,122 | 4.46 / 5.30 | $0.00591 |
+| Pairs with leads, MiniLM | 6/8 | 29 | 31 | 111,397 | 89,203 / 22,120 | 4,517 | 3.81 / 5.80 | $0.00592 |
+
+The last two rows are subsets of the first two. Input includes cache reads and writes. The replay used 533,968 tokens of a shared one-million-token budget. Estimated cost for all 48 answers was $0.0240 using [Haiku 5.5](https://platform.claude.com/docs/en/models/haiku-5-5/overview) rates of $0.10 per million ordinary input tokens, $0.01 for cache reads, $0.125 for five-minute cache writes and $0.50 for output. These estimates exclude hosting costs.
+
+**No demonstrated savings or speedup.** The entire apparent saving came from the pairs without leads, where the baseline made more cache writes. It went first when the cache was cold. The pairs with leads cost about the same, with MiniLM faster on only three of eight despite its lower median. Total elapsed time for those eight answers rose from 33.07 to 34.40 seconds.
+
+### What the answer checks missed
+
+- **Tenant isolation.** In the first pair the baseline missed the answer. The lead prompted a project lookup that explained the database query checks. The second MiniLM answer also passed but added unsupported detail about sharing the work with teammates.
+- **Guiding developers.** Both MiniLM answers cited the migration. One assigned the start of technical leadership to April 2018, a mistake also seen in the baseline. The [role](../examples/jordan-sample/experience.yaml) gives the employment start and says the person became a lead later. One baseline answer described the migration but failed because it also gave a contact address.
+- **PostgreSQL.** Both MiniLM answers mentioned SQL Server without claiming PostgreSQL experience. Both failed because the checks exclude a contact address. For Okta neither arm gave the requested project detail. MiniLM returned no qualifying hint there.
+- **Policy.** Both arms preserved the approved reply, decline and trigger. The experiment skips hints on any policy or FAQ candidate. “Identity and access management” hit the management FAQ keyword, so the ordinary model handled it in both arms and found the sign-in work.
+
+### What remains
+
+Keep this experimental. Check factual support separately from contact wording and test more questions with independent cache conditions. Compare word overlap on the same questions before attributing any benefit specifically to embeddings. [Replay instructions](../experiments/SemanticSearch/README.md) include the shared budget and artifact format.
+
+Separately, test #133's closed-list cloud selection on the same job lines and report which data leaves the host. Its input covers skills and roles, so agree on equivalent project-to-skill labels before comparing systems. Deployed container measurements are still outstanding.
