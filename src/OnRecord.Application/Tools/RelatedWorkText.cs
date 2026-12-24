@@ -7,12 +7,14 @@ namespace OnRecord.Application.Tools;
 /// <remarks>
 /// The model only chooses which skill on the list is close; <c>find_evidence</c> supplies the facts. A near miss must
 /// not be added as an alias instead: an alias counts as a match, so it would put the product on record.
+/// The text names no products on purpose. The model has to work out what is close to anything a visitor may name, and
+/// the products in the eval suite only test that if the prompt doesn't give them away.
 /// </remarks>
 public static class RelatedWorkText
 {
     /// <summary>What counts as related or close, and what doesn't.</summary>
     public const string Rules =
-        "A skill on record is related when it shows what was asked for in other words (SQL Server for \"a relational database\"), and close when it is a similar tool or the same kind of work (OpenID Connect sign-in for Okta, SQL Server for PostgreSQL). "
+        "A skill on record is related when it shows what was asked for in other words, and close when it is a similar tool, does the same job, or implements the same standard. "
         + "It is neither when it only shares a broad field, such as both being software, cloud or data. "
         + "Choose only from the skills on record. General knowledge may help you judge what is close, but never adds a fact about the person.";
 
@@ -20,6 +22,6 @@ public static class RelatedWorkText
     public static string AnswerInstructions(string name) =>
         $"When a skill, tool or kind of work isn't on record, don't stop there: look through list_skills for the closest one. {Rules} "
         + $"If there is one, call find_evidence on it, and get_project on the best project when the summary is thin. Then lead with that work: the first sentence says what {name} has done that is close, and the next ones say what it was and how it was done. "
-        + $"Name the close skill as what it is, and make clear in a few words that it isn't the one asked about (\"{name} has built sign-in with OpenID Connect, rather than Okta itself\"). Never say or imply that {name} used what was asked about, and don't open with \"no\" or with what is missing. "
+        + $"Name the close skill as what it is, and make clear in a few words that it isn't the one asked about. Never say or imply that {name} used what was asked about, and don't open with \"no\" or with what is missing. "
         + "If nothing is close, give the not-on-record reply.";
 }

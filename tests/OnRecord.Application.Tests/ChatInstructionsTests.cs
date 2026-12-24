@@ -1,4 +1,5 @@
 using OnRecord.Application.Chat;
+using OnRecord.Application.Tools;
 
 namespace OnRecord.Application.Tests;
 
@@ -47,6 +48,16 @@ public class ChatInstructionsTests
         Assert.Contains("Never say or imply that Jordan", text);
         Assert.Contains("If nothing is close, give the not-on-record reply.", text);
     }
+
+    [Theory]
+    [InlineData("Okta")]
+    [InlineData("OpenID")]
+    [InlineData("Postgre")]
+    [InlineData("SQL Server")]
+    [InlineData("Kafka")]
+    [InlineData("French")]
+    public void The_closest_work_rules_do_not_give_away_the_eval_cases(string term) =>
+        Assert.DoesNotContain(term, RelatedWorkText.AnswerInstructions("Jordan"), StringComparison.OrdinalIgnoreCase);
 
     [Fact]
     public void Keeps_project_dates_apart_from_when_the_person_left_the_employer()
