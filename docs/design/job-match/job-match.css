@@ -20,6 +20,7 @@
   font-weight: 600;
   cursor: pointer;
 }
+.onrecord-job-submit:disabled { opacity: 0.55; cursor: not-allowed; }
 .onrecord-job .onrecord-notice { text-align: start; margin: 0; }
 
 /* The posting the visitor sent: its first line, with the rest folded away. */
@@ -51,7 +52,13 @@
 .onrecord-match-open .onrecord-text-button { flex: none; }
 .onrecord-match-skipped summary { padding: 10px 0; color: var(--onrecord-muted); font-size: 0.9rem; cursor: pointer; }
 .onrecord-match .onrecord-chips { margin: 0; }
+/* A chip that goes somewhere is a link that looks like the others. */
+.onrecord-chat-page a.onrecord-chip { box-sizing: border-box; display: inline-flex; align-items: center; color: var(--onrecord-text); text-decoration: none; }
 .onrecord-match-skipped ul { margin: 0; padding-inline-start: 1.4em; color: var(--onrecord-muted); font-size: 0.9rem; }
+
+@media (pointer: coarse) {
+  .onrecord-message summary { box-sizing: border-box; min-height: 44px; padding: 10px 0; }
+}
 
 /* On phones the paste box takes the place of the introduction, so "Match posting" stays in reach. */
 @media (max-width: 600px) {
@@ -64,4 +71,5 @@
 @media (forced-colors: active) {
   .onrecord-match mark { background: none; color: inherit; text-decoration: underline; }
   .onrecord-job-submit { border-color: ButtonBorder; }
+  .onrecord-job-submit:disabled { border-color: GrayText; color: GrayText; opacity: 1; }
 }

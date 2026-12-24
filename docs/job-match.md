@@ -30,8 +30,8 @@ So the result shows the posting's own line with only the matching words highligh
 ## What the visitor sees
 
 1. **Open.** The "Match Jordan Sample to my job posting" chip swaps the ask box for a paste box. "Back to chat" returns with nothing lost.
-2. **Or paste into the chat.** Today a long paste is cut at 1,000 characters without a word. Instead, the whole text opens in the paste box, with a line that says why.
-3. **Result.** It appears in the chat, so it is saved, copied and cleared with it. Required lines come before nice-to-have ones.
+2. **Or paste into the chat.** Today a long paste is cut at 1,000 characters without a word. Instead, the whole text opens in the paste box, with a line that says why. The script reads the paste itself, before the ask box can cut it.
+3. **Result.** It appears in the chat, so it is saved, copied and cleared with it. The visitor's message shows the posting's first line, shortened to about 80 characters, with the rest folded away. Required lines come before nice-to-have ones.
 
 | Group | What is in it | What each line shows |
 | --- | --- | --- |
@@ -48,10 +48,10 @@ Other cases:
 
 | Case | What happens |
 | --- | --- |
-| No requirements recognised | "I couldn't find any requirements in that. Try pasting just the list of what they're looking for." The text stays in the box |
-| Only a link | "Please paste the posting's text. I can't open links." |
+| No requirements recognised (`NoRequirements`) | "I couldn't find any requirements in that. Try pasting just the list of what they're looking for." The text stays in the box |
+| Only a link (caught in the page) | "Please paste the posting's text. I can't open links." |
 | Over 8,000 characters | The counter says how far over it is, and "Match posting" waits. Nothing is cut |
-| Limit reached, or the server is down | The usual message. The text stays in the box |
+| Limit reached (`LimitReached`), or the server is down | The usual message. The text stays in the box |
 | The model is down or its budget is spent | Job match still works, because it uses no model |
 
 ## Reading a posting
@@ -62,9 +62,11 @@ No model. A reader in Application sorts lines with short fixed lists. Paragraphs
 2. **With a requirements heading,** the lines under it and under nice-to-have headings are the requirements. Everything else is skipped: company, duties, benefits, pay, how to apply. A short line the reader doesn't know, sitting right above a list, ends the section.
 3. **Without one,** every bullet counts, except under a duties, benefits or company heading. So does a sentence with a requirement word, such as "experience", "must have", "years" or "an asset".
 4. **Just a list.** With no known heading and no bullets, when every line is short, every line counts. This covers a visitor who pastes only the skills: "C#", "Kafka" and "Terraform" give three rows, and the two that aren't on record appear under "No match found".
-5. **Skipped lines** are counted at the end and can be opened, so nothing disappears silently.
+5. **After the list.** Once a requirements section has had bullets, a paragraph below them needs a requirement word to count. "Experience with Terraform is a plus" stays.
+6. **Closing lines.** Equal opportunity statements, pay ranges and "To apply" lines are skipped wherever they are, known by a short list of phrases, unless they are bullets under a requirements heading.
+7. **Skipped lines** are counted at the end and can be opened, so nothing disappears silently.
 
-A rough version of these rules, tried on nine made-up postings, picked out all 56 requirement lines and no others. Four are laid out like full real postings, and five are short lists with and without bullets or headings. They were written by the same author as the rules, so the build adds more, including awkward ones and an unknown heading.
+A rough version of these rules, tried on ten made-up postings, picked out all 59 requirement lines and no others. Five are laid out like real postings, one of them with closing lines and no heading above them, and five are short lists with and without bullets or headings. They were written by the same author as the rules, so the build adds more, including awkward ones and an unknown heading.
 
 English only at first. Another language needs its own word lists.
 
@@ -73,7 +75,7 @@ English only at first. Another language needs its own word lists.
 `POST /match`, in the chat API:
 
 ```json
-{ "posting": "...", "conversationId": "..." }
+{ "posting": "...", "conversationId": "...", "source": "newsletter" }
 ```
 
 ```json
@@ -99,14 +101,19 @@ English only at first. Another language needs its own word lists.
 }
 ```
 
-- **`MatchJobPosting`** in Application reads the posting, then uses the same matching as `match_requirements`, which also gains where each match starts and ends. The MCP tool keeps its answers.
+- **`MatchJobPosting`** in Application reads the posting, then uses the same matching as `match_requirements`, with two additions: where each match is in the line, and a status for each skill ([#5](https://github.com/philhutch/OnRecord/issues/5), done in the same step).
+- **Highlights.** Every matching word is kept, even when two belong to one skill, such as "OAuth" and "OpenID Connect". Today's lookup keeps one term per skill. When matches overlap, the longest wins, then the first. Skills are still counted once for projects and notes.
 - **Evidence belongs to a skill, not a line.** Each match has its own status, and each source names the matched skills it shows. Projects are ranked as in `match_requirements`, except that one showing a skill not yet covered goes first, so every skill with evidence has a project beside it. That usually means two projects, or more when a line needs them.
-- **Limits.** 8,000 characters and 20 postings an hour for each visitor, both settings, counted apart from chat questions. The human check applies as it does to the chat.
-- **Log.** One turn in the visitor's conversation, masked and kept like any other. The answer is saved as plain text, so it can go with a contact message.
+- **Outcomes.** `Matched`, `NoRequirements`, `Rejected` (blank, too long or only a link) and `LimitReached`, with the same status codes as `POST /chat`: 200, 200, 400 and 429.
+- **Limits.** 8,000 characters and 20 postings an hour for each visitor, both settings, counted apart from chat questions. The human check applies as it does to the chat. `Matched` and `NoRequirements` count towards the hourly limit and the conversation's turn limit. `Rejected` counts towards neither.
+- **Log.** `Matched` and `NoRequirements` are saved as one turn in the visitor's conversation, masked and kept like any other. The answer is saved as plain text, so it can go with a contact message. Seeing which postings gave nothing shows where the reader needs work.
+- **Link tag.** `source` works as in `POST /chat`, so a visitor who starts with a posting is still counted under the link they came from.
 - **Matching sends nothing to the model.** The chat sends earlier turns back to the model as context, so match turns must be left out of that. In their place goes one line built from the record: which skills matched. Without this, one posting would add up to 8,000 characters of someone else's text to every later question.
+- **How a match turn is told apart.** Its `ToolsCalled` holds `match_job_posting`, which every store already saves. The skills line goes in a new optional field on `ConversationTurn`: a nullable column in SQLite, added the way `source` was, and a property in Azure Tables. A store that doesn't know the field loses only that line. The turn is then left out completely, never sent as it is.
 - **"Ask about this" is the exception, on purpose.** The visitor sends one line, of at most 300 characters, as their own question. From then on it is an ordinary turn, just as if they had typed it, and stays in the history so that "Tell me more" works. The chat's evidence rules apply to it like any other question.
 - **Telemetry** gets counts and timing, never the text.
 - **Screen readers.** Most don't announce highlighting, so each line is followed by hidden text: "Matched: C# and .NET." Each "Ask about this" button also names its line.
+- **Paste box limit.** The box has no `maxlength`, because browsers cut a long paste without saying so. The limit is in a `data-` attribute and the script checks it.
 - **Page.** The script puts posting text in with `textContent`, never as HTML. The result's wording lives in a `<template>` in `index.html`, so a site can rewrite it.
 
 ## Choices and reasons
@@ -122,7 +129,7 @@ English only at first. Another language needs its own word lists.
 
 ## Build steps
 
-1. **Engine and API.** The reader, `MatchJobPosting`, `POST /match`, limits, log and history rule. Tests with the example person and a set of made-up postings in `examples/postings/`.
+1. **Engine and API.** The reader, `MatchJobPosting`, a status for each skill (#5), `POST /match`, limits, log and history rule. Tests with the example person and a set of made-up postings in `examples/postings/`.
 2. **Page.** Paste box, long-paste handling, result, "Copy chat" and saved chats. Updates the [design guide](design.md) with the highlight and the result rows.
 3. **Release.** Each site then picks it up with its version bump and its own wording.
 
@@ -133,6 +140,9 @@ A knowledge folder may need a small fix first: an alias that is also an ordinary
 - Each made-up posting gives exactly the expected requirement lines, matches and skipped lines.
 - No text in the result says or implies that a requirement is met.
 - A line with one evidenced skill and one listed skill, such as "C# and Kubernetes", never shows a project as evidence for both.
+- A line with two names for one skill, such as "OAuth or OpenID Connect", highlights both.
+- Equal opportunity, pay and "To apply" lines after the last bullet are skipped with no heading above them.
+- A posting over 8,000 characters stays whole in the paste box.
 - A bare list works with bullets, without them, and on one line, and keeps the skills that aren't on record.
 - Tests with a unique phrase in the posting show that it never appears in a model call after a match. After "Ask about this", only the chosen line does.
 - The result works at 390 px, by keyboard, in both themes and in contrast themes. With a screen reader, a listener can tell which words of "C#, Kafka and Terraform" matched.
