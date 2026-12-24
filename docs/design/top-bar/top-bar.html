@@ -686,7 +686,8 @@ html { scroll-padding-top: var(--onrecord-header-height); }
 .top-bar .top-bar-links a[aria-current="page"] { color: var(--onrecord-text); font-weight: 600; border-bottom-color: var(--onrecord-accent); }
 .top-bar .onrecord-header-button { flex-shrink: 0; }
 .top-bar .top-bar-menu, .top-bar .top-bar-theme-label { display: none; }
-.resume-print { display: flex; justify-content: flex-end; margin: 0 0 -44px; }
+/* Beside the name, with a long headline wrapping around it instead of running underneath. */
+.resume-print { float: right; margin: 0 0 8px 16px; }
 .resume-print button {
   min-height: 44px; padding: 0 16px; border: 1px solid var(--onrecord-accent); border-radius: 8px;
   background: transparent; color: var(--onrecord-accent); font: inherit; font-weight: 600; cursor: pointer;
@@ -704,7 +705,7 @@ html { scroll-padding-top: var(--onrecord-header-height); }
   .top-bar .top-bar-links a { height: 48px; border-block: 0; border-inline-start: 3px solid transparent; color: var(--onrecord-text); }
   .top-bar .top-bar-links a[aria-current="page"] { border-inline-start-color: var(--onrecord-accent); background: var(--onrecord-surface); }
   .top-bar > .top-bar-theme { display: none; }
-  .resume-print { margin: 0 0 12px; justify-content: flex-start; }
+  .resume-print { float: none; margin: 0 0 12px; }
 }
 @media (min-width: 601px) { .top-bar .top-bar-links .top-bar-theme { display: none; } }
 .top-bar .top-bar-links .top-bar-theme {
