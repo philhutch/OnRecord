@@ -9,7 +9,9 @@ This page holds the rules and reasons. The rest lives elsewhere:
 - **How the chat behaves, and its `data-` hooks:** [chat-front-end.md](chat-front-end.md).
 - **How a site changes the look:** [static-site.md](static-site.md#make-it-your-own).
 
-![The landing page of the made-up example person: a name, one line, a large ask box and four chips](design/web-front-end/chat-first-landing-desktop.png)
+- **Every piece on one page:** [`design/style/style-sheet.html`](design/style/style-sheet.html). Open it from a clone. It uses the real stylesheet, so it always shows the current style.
+
+![The landing page, a chat and the resume of the made-up example person, in the light and dark themes](design/style/pages.png)
 
 ## Principles
 
@@ -37,6 +39,10 @@ Always use a custom property, never a colour code in a rule. That is what makes 
 | `--onrecord-visitor` | The visitor's own messages | |
 | `--onrecord-error` | Error text, always with words that explain it | |
 
+![Each colour with its use, then the text sizes and corners, in both themes](design/style/colours-and-type.png)
+
+The buttons in the bar are the exception on edges: they use the faint one, because their label or icon is enough to recognise them.
+
 Colour never carries meaning alone. The current page has a line as well as a colour, and the pressed theme toggle has a filled moon.
 
 A new colour needs a light value and a dark one. Dark values are written twice in the stylesheet, once for the device setting and once for the visitor's own choice, so change both.
@@ -55,6 +61,8 @@ A new colour needs a light value and a dark one. Dark values are written twice i
 
 Use these before making something new.
 
+![The top bar, ask box, chips, messages, source link, buttons, quiet block and status text, in both themes](design/style/shared-pieces.png)
+
 | Piece | Class or file | When |
 | --- | --- | --- |
 | Top bar | `header.html`, through `{{header}}` | Every page, with no page-specific version. It stays in view, so the links and "New chat" are always in reach. |
@@ -69,6 +77,10 @@ Use these before making something new.
 - A button does something on the page (`<button type="button">`). A link goes somewhere (`<a>`).
 - Icons are simple line drawings, 20 px, inline SVG in `currentColor`. An icon with no visible label has a hidden one.
 - Prefer "Undo" to "Are you sure?" when an action can be taken back.
+
+Four mistakes to avoid:
+
+![Do and don't: one filled button, edges with enough contrast, more than colour for the current page, and short labels](design/style/do-and-dont.png)
 
 ## Motion
 
@@ -86,6 +98,8 @@ Motion shows what changed, and never makes anyone wait.
 - Main controls are at least 44 px tall. Small ones, such as source links, grow to 44 px on touch screens.
 - The bar keeps the name, "New chat" and a menu button on one row. The links and theme toggle move into the menu.
 - In short windows, such as a phone on its side, the bar scrolls away so the ask box has room.
+
+![On a phone: the landing page, a chat, the open menu, and the resume in the dark theme](design/style/phone.png)
 
 ## Light and dark
 
@@ -121,6 +135,6 @@ A site writes its own copy in its templates. Its chat tone comes from the engine
 
 ## Changing the style
 
-Change the stylesheet and this page in the same pull request, and say why. Put screenshots of both themes, wide and phone, in the pull request. For a bigger change, make a mockup first with the made-up example, in [`design/`](design/).
+Change the stylesheet and this page in the same pull request, and say why. Update the pictures in [`design/style/`](design/style/) that no longer match. Put screenshots of both themes, wide and phone, in the pull request. For a bigger change, make a mockup first with the made-up example, in [`design/`](design/).
 
 A site that only wants its own look doesn't change anything here: it overrides the custom properties in its own `site.css`, and keeps its style notes in its own repository.
