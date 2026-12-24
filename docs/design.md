@@ -65,7 +65,7 @@ Use these before making something new.
 
 | Piece | Class or file | When |
 | --- | --- | --- |
-| Top bar | `header.html`, through `{{header}}` | Every page, with no page-specific version. It stays in view, so the links and "New chat" are always in reach. |
+| Top bar | `header.html`, through `{{header}}` | Every page uses the same bar. It stays in view except in windows shorter than 480 px. |
 | Header button | `.onrecord-header-button` | A small action in the bar. Outlined, so it stays quieter than the page. |
 | Chip | `.onrecord-chip` | A question or action the visitor can tap instead of typing. Written the way a visitor would say it: "What has Jordan built on Azure?" |
 | Filled chip | `.onrecord-chip[data-action="overview"]` | The one suggested first step. Never two in a row. |
