@@ -9,7 +9,8 @@ const ORIGIN = "https://jordan.example";
 // The example person's values, enough to fill the template's placeholders.
 const values = {
   apiBase: "",
-  content: '<h1>Jordan Lee</h1><section id="fabrikam"><h2>Experience</h2><p>Builds web apps at Fabrikam.</p></section>',
+  resumeHeader: '<header class="resume-header"><div><h1>Jordan Lee</h1><p>jordan@example.com</p></div></header>',
+  resumeBody: '<section id="fabrikam"><h2>Experience</h2><p>Builds web apps at Fabrikam.</p></section>',
   availability: "Open to work",
   chatDays: "7",
   chatKept: "for 7 days",
@@ -30,8 +31,7 @@ export async function launch() {
   return chromium.launch();
 }
 
-async function fill(name) {
-  const template = await readFile(new URL(name, templates), "utf8");
+function replace(template, values) {
   return template.replace(/\{\{(\w+)\}\}/g, (_, key) => {
     if (!(key in values)) {
       throw new Error("No test value for {{" + key + "}}");
@@ -40,23 +40,29 @@ async function fill(name) {
   });
 }
 
-export const landingPage = () => fill("index.html");
+// Fills a page's template with the shared bar in it, marked for that page as the site builder does.
+async function fill(name, page, extra) {
+  const read = (file) => readFile(new URL(file, templates), "utf8");
+  const all = { ...values, ...extra };
+  const header = replace(await read("header.html"), all).replace(`data-nav="${page}"`, '$& aria-current="page"');
+  return replace(await read(name), { ...all, header });
+}
 
-// Opens the landing page; its "Full resume" link works too. api(route, request) answers every call to the chat API; return nothing to send a 404.
+// Opens the landing page; its "Resume" link works too. api(route, request) answers every call to the chat API; return nothing to send a 404.
 // The page's own files are served from the templates folder. options.query is added to the page address (for
-// example "?from=newsletter"); the other options go to the browser context.
+// example "?from=newsletter"), and options.values replaces the example person's values; the other options go to the browser context.
 export async function open(browser, api, options = {}) {
-  const { query = "", css = "", head = "", ...contextOptions } = options;
+  const { query = "", css = "", head = "", values: extra = {}, ...contextOptions } = options;
   const context = await browser.newContext(contextOptions);
   const page = await context.newPage();
-  const html = (await landingPage()).replace("</head>", () => head + "</head>");
+  const html = (await fill("index.html", "chat", extra)).replace("</head>", () => head + "</head>");
   await context.route(ORIGIN + "/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/") {
       return route.fulfill({ contentType: "text/html", body: html });
     }
     if (url.pathname === "/resume/") {
-      return route.fulfill({ contentType: "text/html", body: await fill("resume.html") });
+      return route.fulfill({ contentType: "text/html", body: await fill("resume.html", "resume", extra) });
     }
     if (url.pathname.startsWith("/assets/")) {
       const name = url.pathname.slice("/assets/".length);

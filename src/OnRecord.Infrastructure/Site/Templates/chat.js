@@ -81,6 +81,7 @@
     }
     started = true;
     setUpThemeToggles();
+    setUpSiteMenu();
     var app = document.querySelector("[data-chat]");
     if (app) {
       setUpChat(app);
@@ -139,6 +140,29 @@
       sync();
     });
     sync();
+  }
+
+  // --- Site menu --------------------------------------------------------------------------------------------------
+
+  // The browser opens and closes the menu (a popover). This only closes it when a link in it is followed, so it isn't
+  // still open on coming back, and when the window grows wide enough to show the links as a row.
+  function setUpSiteMenu() {
+    document.querySelectorAll("[data-site-menu]").forEach(function (menu) {
+      if (!menu.hidePopover) {
+        return;
+      }
+      menu.addEventListener("click", function (event) {
+        if (event.target instanceof Element && event.target.closest("a")) {
+          menu.hidePopover();
+        }
+      });
+      window.addEventListener("resize", function () {
+        var button = document.querySelector("[popovertarget='" + menu.id + "']");
+        if (button && !button.getClientRects().length) {
+          menu.hidePopover();
+        }
+      });
+    });
   }
 
   // --- Chat -------------------------------------------------------------------------------------------------------
@@ -232,6 +256,7 @@
 
     newChatButtons.forEach(function (button) {
       button.addEventListener("click", function () {
+        var cleared = clearedChat();
         generation++;
         pending = null;
         if (inFlight) {
@@ -250,6 +275,7 @@
           updateMode();
           question.focus();
         });
+        offerUndo(cleared);
       });
     });
 
@@ -265,6 +291,55 @@
           function () { setStatus("The chat couldn't be copied.", "error"); });
       });
     });
+
+    // What "Undo" brings back after "New chat": the turns that were complete, and what was in the ask box. A question
+    // still waiting for its answer goes back in the box instead, as it does when sending fails.
+    function clearedChat() {
+      var messages = state.messages.slice();
+      var unanswered = busy ? messages.pop() : null;
+      return {
+        state: { version: state.version, savedAt: state.savedAt, conversationId: state.conversationId, messages: messages },
+        question: question.value || (unanswered ? unanswered.text : ""),
+      };
+    }
+
+    // Says the chat was cleared, with a button to bring it back. The next status text, such as a new question's,
+    // takes its place, and the cleared chat goes with it.
+    function offerUndo(cleared) {
+      if (!status) {
+        return;
+      }
+      setStatus("Chat cleared. ");
+      var undo = document.createElement("button");
+      undo.type = "button";
+      undo.className = "onrecord-text-button";
+      undo.setAttribute("data-undo", "");
+      undo.textContent = "Undo";
+      undo.addEventListener("click", function () {
+        state = cleared.state;
+        var last = null;
+        moveComposer(function () {
+          state.messages.forEach(function (message) { last = render(message); });
+          if (!question.value) {
+            question.value = cleared.question;
+          }
+          updateCounter();
+          updateMode();
+          setStatus("Chat restored.");
+        });
+        if (last) {
+          // Not save(): that would start the days the chat is kept again.
+          write(store, CHAT_KEY, JSON.stringify(state));
+          scrollTo(last, false);
+        }
+        if (coarsePointer && last) {
+          focusThread();
+        } else {
+          question.focus({ preventScroll: true });
+        }
+      });
+      status.append(undo);
+    }
 
     // Sends a question to POST /chat. On any failure the question goes back in the box, so nothing typed is lost.
     async function ask(raw) {
@@ -441,11 +516,13 @@
     }
 
     // Shows a new question and what follows it (the waiting message or the overview card): the question goes to the
-    // top of the window, or the reply does when the question leaves no room for it above the ask box, which covers the
+    // top of the window, under the top bar, or the reply does when the question leaves no room for it above the ask box, which covers the
     // bottom of the window.
     function showTurn(visitorElement, reply) {
       markLatest(reply);
-      var room = window.innerHeight - (composer ? composer.getBoundingClientRect().height : 0);
+      // The stylesheet's scroll padding is the height of a top bar that stays in view, when there is one.
+      var bar = parseFloat(window.getComputedStyle(html).scrollPaddingTop) || 0;
+      var room = window.innerHeight - bar - (composer ? composer.getBoundingClientRect().height : 0);
       // How far the reply's first lines reach below the question's top, with the gap kept above the question.
       var needed = reply.getBoundingClientRect().top - visitorElement.getBoundingClientRect().top + 64;
       scrollTo(needed > room ? reply : visitorElement, motionTime(app) > 0);

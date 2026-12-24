@@ -94,7 +94,7 @@ public sealed class StaticSiteBuilderTests : IDisposable
         Assert.Contains("<h1>Jordan Sample</h1>", page);
         Assert.Contains("data-api-base=\"\" data-chat-days=\"7\" data-name=\"Jordan Sample\" data-resume-url=\"./resume/\"", page);
         Assert.Contains("maxlength=\"1000\"", page);
-        Assert.Contains("<a href=\"./resume/\">Full resume</a>", page);
+        Assert.Contains("<a href=\"./resume/\" data-nav=\"resume\">Resume</a>", page);
         Assert.Contains("<a href=\"https://www.linkedin.com/in/jordan-sample-example\" data-profile-link>LinkedIn</a>", page);
         Assert.Contains("href=\"mailto:jordan@example.com\" data-contact", page);
         Assert.Contains("<img class=\"onrecord-photo\" src=\"images/jordan-placeholder.png\"", page);
@@ -274,6 +274,56 @@ public sealed class StaticSiteBuilderTests : IDisposable
         Assert.Contains("jordan@example.com", page);
         Assert.Contains("27 November 2026", page);
         Assert.DoesNotContain("{{", page);
+    }
+
+    [Fact]
+    public async Task Every_page_has_the_shared_bar_with_its_own_link_marked()
+    {
+        var templates = Directory.CreateDirectory(Path.Combine(_scratch, "templates")).FullName;
+        var pages = Directory.CreateDirectory(Path.Combine(templates, "pages")).FullName;
+        await File.WriteAllTextAsync(
+            Path.Combine(templates, "header.html"),
+            "<header><a href=\"{{root}}\">{{name}}</a> <a href=\"{{root}}\" data-nav=\"chat\">Chat</a> "
+            + "<a href=\"{{root}}resume/\" data-nav=\"resume\">Resume</a> <a href=\"{{root}}about-me/\" data-nav=\"about-me\">About</a> "
+            + "{{profileLinks}} <a href=\"mailto:{{email}}\">Contact</a></header>\n");
+        await File.WriteAllTextAsync(Path.Combine(pages, "about-me.html"), "<body>{{header}}</body>");
+        await File.WriteAllTextAsync(Path.Combine(pages, "plain.html"), "<body>No bar</body>");
+
+        var written = await new StaticSiteBuilder(Example, Out, templates).BuildAsync();
+
+        Assert.DoesNotContain("header.html", written);
+        foreach (var (file, root, current) in new[]
+        {
+            ("index.html", "./", "chat"),
+            ("resume/index.html", "../", "resume"),
+            ("about-me/index.html", "../", "about-me"),
+        })
+        {
+            var page = await File.ReadAllTextAsync(Path.Combine(Out, file));
+            Assert.Contains($"<header><a href=\"{root}\">Jordan Sample</a> ", page);
+            Assert.Contains($"<a href=\"{root}resume/\" data-nav=\"resume\"", page);
+            Assert.Contains($"<a href=\"{root}about-me/\" data-nav=\"about-me\"", page);
+            Assert.Contains("data-profile-link>LinkedIn</a>", page);
+            Assert.Contains("<a href=\"mailto:jordan@example.com\">Contact</a></header>", page);
+            Assert.Equal(1, page.Split("aria-current").Length - 1);
+            Assert.Contains($"data-nav=\"{current}\" aria-current=\"page\"", page);
+            Assert.DoesNotContain("{{", page);
+        }
+
+        // A page without the placeholder still builds.
+        Assert.Equal("<body>No bar</body>", await File.ReadAllTextAsync(Path.Combine(Out, "plain", "index.html")));
+    }
+
+    [Fact]
+    public async Task An_unknown_placeholder_in_the_bar_names_its_template()
+    {
+        var templates = Directory.CreateDirectory(Path.Combine(_scratch, "templates")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(templates, "header.html"), "<header>{{nmae}}</header>");
+
+        var error = await Assert.ThrowsAsync<SiteBuildException>(() => new StaticSiteBuilder(Example, Out, templates).BuildAsync());
+
+        Assert.Contains("header.html", error.Message);
+        Assert.False(Directory.Exists(Out));
     }
 
     [Theory]

@@ -110,7 +110,10 @@ public sealed class SiteRenderer
     /// The main content of the resume page: header, summary, experience with each role's projects, skills and education.
     /// Roles and projects get stable anchors (<c>#role-{id}</c>, <c>#project-{id}</c>) that chat answers can link to.
     /// </summary>
-    public string RenderResumeContent(string root)
+    public string RenderResumeContent(string root) => RenderResumeHeader(root) + "\n\n" + RenderResumeBody();
+
+    /// <summary>The top of the resume: photo, name, headline, location and contact details.</summary>
+    public string RenderResumeHeader(string root)
     {
         var profile = _queries.GetProfile();
         var html = new StringBuilder();
@@ -138,7 +141,15 @@ public sealed class SiteRenderer
         }
 
         html.Append("  </div>\n");
-        html.Append("</header>\n\n");
+        html.Append("</header>");
+        return html.ToString();
+    }
+
+    /// <summary>The resume under its header: summary, experience, skills and education.</summary>
+    public string RenderResumeBody()
+    {
+        var profile = _queries.GetProfile();
+        var html = new StringBuilder();
 
         html.Append("<section class=\"resume-section\" aria-labelledby=\"summary\">\n");
         html.Append("  <h2 id=\"summary\">Summary</h2>\n");

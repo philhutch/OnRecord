@@ -19,6 +19,7 @@
   --onrecord-radius: 12px;
   --onrecord-space: 16px;
   --onrecord-width: 760px;
+  --onrecord-bar-height: 57px;
   /* How long movements take. 0s switches motion off; a device that asks for reduced motion always gets none. */
   --onrecord-motion-time: 220ms;
 }
@@ -78,6 +79,162 @@ body.onrecord-chat-page {
   white-space: nowrap;
 }
 
+/*
+  The top bar, as header.html marks it up, the same on every page. It stays in view while the page scrolls, except in
+  short windows, such as a phone on its side, where the ask box needs the room.
+*/
+.onrecord-bar {
+  box-sizing: border-box;
+  min-height: var(--onrecord-bar-height);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--onrecord-border);
+  background: var(--onrecord-background);
+}
+
+.onrecord-bar [hidden] { display: none !important; }
+
+.onrecord-bar .onrecord-bar-name {
+  flex: none;
+  max-width: 40%;
+  margin-inline-end: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 44px;
+  font-weight: 700;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* A popover, so these undo the browser's own popover styles. More links than fit scroll sideways. */
+.onrecord-bar-links {
+  position: static;
+  display: flex;
+  gap: 4px;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  margin-inline-end: auto;
+  padding: 0;
+  border: 0;
+  overflow: auto hidden;
+  background: none;
+  color: inherit;
+}
+
+.onrecord-bar .onrecord-bar-links a {
+  box-sizing: border-box;
+  flex: none;
+  height: calc(var(--onrecord-bar-height) - 1px);
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 0 solid transparent;
+  border-block-width: 3px;
+  color: var(--onrecord-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.onrecord-bar .onrecord-bar-links a:hover { color: var(--onrecord-text); }
+.onrecord-bar .onrecord-bar-links a[aria-current="page"] {
+  color: var(--onrecord-text);
+  font-weight: 600;
+  border-block-end-color: var(--onrecord-accent);
+}
+/* Inside the link, where the scrolling row doesn't cut it off. */
+.onrecord-bar .onrecord-bar-links :focus-visible { outline-offset: -3px; }
+
+.onrecord-bar .onrecord-header-button { flex: none; }
+.onrecord-bar .onrecord-bar-menu,
+.onrecord-bar .onrecord-bar-theme { display: none; }
+
+@media (min-height: 480px) {
+  .onrecord-bar { position: sticky; top: 0; z-index: 10; }
+  /* Keeps new questions, links to a part of the resume and the focused element clear of the bar. */
+  :root:has(.onrecord-bar) {
+    --onrecord-bar-offset: var(--onrecord-bar-height);
+    scroll-padding-top: var(--onrecord-bar-offset);
+  }
+}
+
+/* Narrower than this, a name, five links and "New chat" don't fit on one row, so the links become a menu. */
+@media (max-width: 767.98px) {
+  .onrecord-bar { padding: 0 12px; }
+  .onrecord-bar .onrecord-bar-name { flex: 1 1 0; min-width: 0; max-width: none; margin-inline-end: 0; }
+
+  @supports selector(:popover-open) {
+    .onrecord-bar .onrecord-bar-menu { display: inline-flex; }
+    .onrecord-bar .onrecord-header-button[data-theme-toggle] { display: none; }
+    .onrecord-bar-links:not(:popover-open) { display: none; }
+    .onrecord-bar-links:popover-open {
+      box-sizing: border-box;
+      position: fixed;
+      inset: calc(var(--onrecord-bar-height) + 4px) auto auto;
+      inset-inline-end: 12px;
+      width: 232px;
+      max-height: calc(100vh - var(--onrecord-bar-height) - 12px);
+      max-height: calc(100dvh - var(--onrecord-bar-height) - 12px);
+      margin: 0;
+      padding: 8px;
+      flex-direction: column;
+      gap: 0;
+      border: 1px solid var(--onrecord-border);
+      border-radius: var(--onrecord-radius);
+      overflow: hidden auto;
+      background: var(--onrecord-background);
+      color: var(--onrecord-text);
+      box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+    }
+    .onrecord-bar .onrecord-bar-links a,
+    .onrecord-bar .onrecord-bar-theme {
+      flex: none;
+      height: 48px;
+      border-block-width: 0;
+      border-inline-start-width: 3px;
+      color: var(--onrecord-text);
+    }
+    .onrecord-bar .onrecord-bar-links a[aria-current="page"] {
+      border-inline-start-color: var(--onrecord-accent);
+      background: var(--onrecord-surface);
+    }
+    .onrecord-bar .onrecord-bar-theme {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 4px;
+      padding: 0 12px;
+      border: 0;
+      border-top: 1px solid var(--onrecord-border);
+      background: none;
+      font: inherit;
+      cursor: pointer;
+    }
+    .onrecord-bar .onrecord-bar-theme[aria-pressed="true"]::after {
+      content: "✓";
+      content: "✓" / "";
+      margin-inline-start: auto;
+      font-weight: 700;
+    }
+  }
+
+  /* Without popovers there is no menu: the links wrap onto their own row, and the bar scrolls away with the page. */
+  @supports not selector(:popover-open) {
+    .onrecord-bar { position: static; flex-wrap: wrap; }
+    .onrecord-bar-links { order: 1; width: 100%; }
+    :root:has(.onrecord-bar) { --onrecord-bar-offset: 0px; }
+  }
+}
+
+/* The resume's header with the print button beside it, or under it on phones. */
+.resume-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 24px; }
+.resume-print { flex: none; }
+.resume-top [hidden] { display: none; }
+
+/* The row of buttons over the resume and extra pages that don't use the shared bar. */
 .resume-actions {
   max-width: var(--onrecord-width);
   margin: 0 auto;
@@ -89,7 +246,8 @@ body.onrecord-chat-page {
 }
 
 .resume-actions a,
-.resume-actions [data-print] {
+.resume-actions [data-print],
+.resume-print {
   min-height: 44px;
   display: inline-flex;
   align-items: center;
@@ -222,6 +380,7 @@ body.onrecord-chat-page {
 
 @media (max-width: 480px) {
   .resume-header { flex-direction: column; align-items: flex-start; }
+  .resume-top { flex-direction: column; }
   .resume-skills { grid-template-columns: 1fr; }
   .resume-skills dd { margin-bottom: 8px; }
 }
@@ -285,6 +444,7 @@ body.onrecord-chat-page {
   flex-direction: column;
 }
 
+/* A site's own index.html from before the shared bar may still have this header. */
 .onrecord-site-header {
   display: flex;
   flex-wrap: wrap;
@@ -320,6 +480,8 @@ body.onrecord-chat-page {
 }
 
 .onrecord-header-button[aria-pressed="true"] { color: var(--onrecord-accent); }
+/* The filled moon says it is on without relying on the colour. */
+[data-theme-toggle][aria-pressed="true"] svg { fill: currentColor; }
 
 .onrecord-main {
   flex: 1;
@@ -366,9 +528,9 @@ body.onrecord-chat-page {
 /*
   Room under the latest question for its answer, so the question can sit at the top of the window and the page doesn't
   move when the answer arrives. The length taken off is about the height of the question and the ask box area. The
-  first question needs none: it is already at the top.
+  first question needs none: it is already at the top. A bar that stays in view takes its height off too.
 */
-.onrecord-message[data-from="answer"] ~ [data-latest] { min-height: var(--onrecord-answer-space, calc(100dvh - 19.5rem)); }
+.onrecord-message[data-from="answer"] ~ [data-latest] { min-height: var(--onrecord-answer-space, calc(100dvh - 19.5rem - var(--onrecord-bar-offset, 0px))); }
 
 /* The waiting message, where the answer will appear. The dots are borders, which contrast themes keep. */
 .onrecord-pending { color: var(--onrecord-muted); }
@@ -576,6 +738,9 @@ body.onrecord-chat-page {
   .onrecord-app[data-busy] .onrecord-chip { border-color: GrayText; color: GrayText; opacity: 1; }
   .onrecord-chip[data-action="overview"] { border: 2px solid ButtonText; }
   .onrecord-header-button[aria-pressed="true"] { border: 2px solid Highlight; }
+  /* Transparent borders would show on every link; only the current page keeps its line. */
+  .onrecord-bar .onrecord-bar-links a { border-color: Canvas; }
+  .onrecord-bar .onrecord-bar-links a[aria-current="page"] { border-color: Highlight; }
   .onrecord-source:hover,
   .onrecord-source:focus-visible { border-color: Highlight; }
   .onrecord-message[data-from="visitor"],
@@ -617,6 +782,14 @@ body.onrecord-chat-page {
   ::view-transition-new(root) { animation: onrecord-enter var(--onrecord-motion-time) ease-out both; }
 }
 
+/* The bar holds still while the page under it changes; only what differs, such as "New chat", fades. */
+@media (prefers-reduced-motion: no-preference) and (min-height: 480px) {
+  .onrecord-bar { view-transition-name: onrecord-bar; }
+  ::view-transition-group(onrecord-bar),
+  ::view-transition-old(onrecord-bar),
+  ::view-transition-new(onrecord-bar) { animation-duration: var(--onrecord-motion-time); }
+}
+
 @keyframes onrecord-leave {
   to { opacity: 0; }
 }
@@ -636,7 +809,7 @@ body.onrecord-chat-page {
 
 @media (max-width: 600px) {
   /* The notice wraps onto more lines, so the ask box area is taller. */
-  .onrecord-message[data-from="answer"] ~ [data-latest] { min-height: var(--onrecord-answer-space, calc(100dvh - 23.5rem)); }
+  .onrecord-message[data-from="answer"] ~ [data-latest] { min-height: var(--onrecord-answer-space, calc(100dvh - 23.5rem - var(--onrecord-bar-offset, 0px))); }
   /* Phone header: name and buttons on the first row, site links on the second. */
   .onrecord-site-header { padding: 4px 12px; flex-wrap: wrap; }
   /* Row 1 is the name and the header buttons; a long name is cut short rather than pushing the buttons down. */
@@ -662,6 +835,8 @@ body.onrecord-chat-page {
 
   @page { margin: 16mm; }
   body.resume-page { font-size: 10.5pt; }
+  .onrecord-bar,
+  .resume-print,
   .resume-actions { display: none; }
   .resume { max-width: none; padding: 0; }
   .resume-page a { color: inherit; text-decoration: none; }

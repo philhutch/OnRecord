@@ -24,6 +24,8 @@ namespace OnRecord.Infrastructure.Site;
 /// </summary>
 public sealed class StaticSiteBuilder
 {
+    /// <summary>The top bar, shared by every page through <c>{{header}}</c>.</summary>
+    public const string HeaderTemplate = "header.html";
     public const string LandingTemplate = "index.html";
     public const string ResumeTemplate = "resume.html";
     public const string Stylesheet = "onrecord.css";
@@ -46,7 +48,7 @@ public sealed class StaticSiteBuilder
     private static readonly HashSet<string> ReservedPageNames = new(StringComparer.OrdinalIgnoreCase) { "resume", "assets", "overview" };
 
     /// <summary>The files a site can override, by name.</summary>
-    public static IReadOnlyList<string> TemplateFiles { get; } = [LandingTemplate, ResumeTemplate, Stylesheet, ChatScript, ResumeScript];
+    public static IReadOnlyList<string> TemplateFiles { get; } = [HeaderTemplate, LandingTemplate, ResumeTemplate, Stylesheet, ChatScript, ResumeScript];
 
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -87,6 +89,24 @@ public sealed class StaticSiteBuilder
         var renderer = new SiteRenderer(knowledge);
         var profile = knowledge.Profile;
         var siteStylesheet = await ReadSiteStylesheetAsync(cancellationToken);
+        var headerTemplate = await ReadTemplateAsync(HeaderTemplate, cancellationToken);
+
+        // Filled for each page, because {{root}} and the current page differ. The page's own template takes the result
+        // as a value, which isn't expanded again.
+        string Header(string page, string root) => MarkCurrentPage(
+            SiteTemplate.Fill(
+                headerTemplate,
+                HeaderTemplate,
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["root"] = root,
+                    ["name"] = Encode(profile.Name),
+                    ["headline"] = Encode(profile.Headline),
+                    ["location"] = Encode(profile.Location),
+                    ["email"] = Encode(profile.Contact.Email),
+                    ["profileLinks"] = renderer.RenderProfileLinks(),
+                }).TrimEnd(),
+            page);
 
         // Render everything first, so a bad template stops the build before any file is written.
         var resumePage = SiteTemplate.Fill(
@@ -98,7 +118,10 @@ public sealed class StaticSiteBuilder
                 ["name"] = Encode(profile.Name),
                 ["headline"] = Encode(profile.Headline),
                 ["siteStylesheet"] = SiteStylesheetLink(siteStylesheet, "../"),
+                ["header"] = Header("resume", "../"),
                 ["content"] = renderer.RenderResumeContent("../"),
+                ["resumeHeader"] = renderer.RenderResumeHeader("../"),
+                ["resumeBody"] = renderer.RenderResumeBody(),
             });
 
         var landingPage = SiteTemplate.Fill(
@@ -110,6 +133,7 @@ public sealed class StaticSiteBuilder
                 ["name"] = Encode(profile.Name),
                 ["headline"] = Encode(profile.Headline),
                 ["siteStylesheet"] = SiteStylesheetLink(siteStylesheet, "./"),
+                ["header"] = Header("chat", "./"),
                 ["location"] = Encode(profile.Location),
                 ["workSetup"] = Encode(profile.WorkPreferences.WorkSetup),
                 ["availability"] = Encode(profile.WorkPreferences.Availability),
@@ -147,6 +171,7 @@ public sealed class StaticSiteBuilder
                     ["name"] = Encode(profile.Name),
                     ["headline"] = Encode(profile.Headline),
                     ["siteStylesheet"] = SiteStylesheetLink(siteStylesheet, "../"),
+                    ["header"] = Header(slug, "../"),
                     ["location"] = Encode(profile.Location),
                     ["email"] = Encode(profile.Contact.Email),
                     ["profileLinks"] = renderer.RenderProfileLinks(),
@@ -250,6 +275,13 @@ public sealed class StaticSiteBuilder
 
     private static bool IsSlug(string slug) =>
         slug.Length > 0 && slug[0] != '-' && slug[^1] != '-' && slug.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-');
+
+    /// <summary>
+    /// Marks the bar's link to the page being written. Links name their page with <c>data-nav</c>: <c>chat</c>,
+    /// <c>resume</c> or an extra page's slug.
+    /// </summary>
+    private static string MarkCurrentPage(string header, string page) =>
+        header.Replace($"data-nav=\"{page}\"", $"data-nav=\"{page}\" aria-current=\"page\"", StringComparison.Ordinal);
 
     private static string SiteStylesheetLink(string? siteStylesheet, string root) =>
         siteStylesheet is null ? "" : $"<link rel=\"stylesheet\" href=\"{root}assets/{SiteStylesheet}\">";

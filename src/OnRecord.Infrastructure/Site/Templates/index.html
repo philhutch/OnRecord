@@ -17,21 +17,7 @@
   uses in docs/chat-front-end.md. Rearrange, restyle and rewrite the copy freely; keep the data- attributes.
 -->
 <div class="onrecord-app" data-chat data-state="landing" data-api-base="{{apiBase}}" data-chat-days="{{chatDays}}" data-name="{{name}}" data-resume-url="{{root}}resume/">
-  <header class="onrecord-site-header">
-    <a class="onrecord-site-name" href="{{root}}">{{name}}</a>
-    <nav class="onrecord-site-links" aria-label="Site">
-      <a href="{{root}}resume/">Full resume</a>
-      {{profileLinks}}
-      <a href="mailto:{{email}}" data-contact>Contact</a>
-    </nav>
-    <div class="onrecord-header-actions">
-      <button type="button" class="onrecord-header-button" data-new-chat hidden>New chat</button>
-      <button type="button" class="onrecord-header-button" data-theme-toggle aria-pressed="false" hidden>
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg>
-        <span class="onrecord-visually-hidden">Dark theme</span>
-      </button>
-    </div>
-  </header>
+{{header}}
 
   <main class="onrecord-main">
     <section class="onrecord-intro" data-intro>
