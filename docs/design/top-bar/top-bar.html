@@ -692,22 +692,24 @@ html { scroll-padding-top: var(--onrecord-header-height); }
   min-height: 44px; padding: 0 16px; border: 1px solid var(--onrecord-accent); border-radius: 8px;
   background: transparent; color: var(--onrecord-accent); font: inherit; font-weight: 600; cursor: pointer;
 }
-@media (max-width: 600px) {
+/* Below this width, the name, five links and "New chat" don't fit on one row. */
+@media (max-width: 767.98px) {
   .top-bar { padding: 0 12px; }
   .top-bar a.top-bar-name { flex: 1 1 0; margin-inline-end: 8px; }
   .top-bar .top-bar-menu { display: inline-flex; }
   .top-bar .top-bar-links { display: none; }
   .top-bar .top-bar-links:popover-open {
     display: flex; flex-direction: column; position: fixed; inset: calc(var(--onrecord-header-height) + 4px) 12px auto auto;
-    width: 232px; padding: 8px; border: 1px solid var(--onrecord-border); border-radius: var(--onrecord-radius);
+    box-sizing: border-box; width: 232px; max-height: calc(100dvh - var(--onrecord-header-height) - 12px); overflow-y: auto; padding: 8px; border: 1px solid var(--onrecord-border); border-radius: var(--onrecord-radius);
     background: var(--onrecord-background); color: var(--onrecord-text); box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
   }
+  .top-bar .top-bar-links > * { flex-shrink: 0; }
   .top-bar .top-bar-links a { height: 48px; border-block: 0; border-inline-start: 3px solid transparent; color: var(--onrecord-text); }
   .top-bar .top-bar-links a[aria-current="page"] { border-inline-start-color: var(--onrecord-accent); background: var(--onrecord-surface); }
   .top-bar > .top-bar-theme { display: none; }
-  .resume-print { float: none; margin: 0 0 12px; }
 }
-@media (min-width: 601px) { .top-bar .top-bar-links .top-bar-theme { display: none; } }
+@media (max-width: 600px) { .resume-print { float: none; margin: 0 0 12px; } }
+@media (min-width: 768px) { .top-bar .top-bar-links .top-bar-theme { display: none; } }
 .top-bar .top-bar-links .top-bar-theme {
   justify-content: flex-start; gap: 10px; min-height: 48px; margin-top: 4px; padding: 0 12px; border: 0;
   border-top: 1px solid var(--onrecord-border); border-radius: 0;
