@@ -9,6 +9,15 @@ on:
       model:
         description: Claude model id, such as claude-opus-5-5
         required: true
+      comparison:
+        description: Optional paired search replay (uses all 12 fictional questions twice per arm)
+        type: choice
+        default: standard
+        options:
+          - standard
+          - mini
+          - bge
+          - words
       only:
         description: Run only cases whose name contains this text (optional)
         required: false
@@ -23,6 +32,7 @@ permissions:
 
 jobs:
   live-eval:
+    if: inputs.comparison == 'standard' || inputs.comparison == ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -53,4 +63,47 @@ jobs:
           path: |
             ${{ runner.temp }}/eval.json
             ${{ runner.temp }}/eval.txt
+          if-no-files-found: ignore
+
+  paired-search:
+    if: inputs.comparison == 'mini' || inputs.comparison == 'bge' || inputs.comparison == 'words'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: experiments/SemanticSearch
+    env:
+      MODE: ${{ inputs.comparison }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Verify inputs and prepare the experiment without provider credentials
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          if [[ -n "$ONLY" ]]; then
+            echo "Leave 'only' empty for a paired comparison."
+            exit 1
+          fi
+          dotnet test ../SemanticSearch.Tests -c Release
+          if [[ "$MODE" != words ]]; then ./fetch-models.sh; fi
+          dotnet bin/Release/net10.0/SemanticSearch.dll "$MODE" dev
+      - name: Replay the baseline and retrieval arms with one shared budget
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MODEL: ${{ inputs.model }}
+          TOKEN_BUDGET: ${{ inputs.token-budget }}
+        run: dotnet bin/Release/net10.0/SemanticSearch.dll "$MODE" chat --live "$MODEL" "$TOKEN_BUDGET"
+      - name: Compare paired results
+        run: python3 summarize.py artifacts/*-chat-*.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep only the fictional replay results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: paired-search-results
+          path: experiments/SemanticSearch/artifacts/*-chat-*.jsonl
           if-no-files-found: ignore

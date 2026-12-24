@@ -35,3 +35,9 @@ dotnet run -c Release --no-build -- mini chat --live "$MODEL_ID" "$TOKEN_BUDGET"
 The run uses [12 questions](chat.yaml), including the six related-work scenarios from #136. The baseline is this checkout's chat implementation with default options. Pin the checkout, model ID and settings when reproducing a deployed version. Each question starts a new conversation. The run alternates baseline and augmented order across two repetitions, giving 48 rows. Both arms share one run budget. Hints go through the existing extra-instructions hook so reservations include them and the model still has to use tools. Chat sees only published leads, never evaluation labels or scores.
 
 Compare complete pairs in `artifacts/*-chat-*.jsonl` by name and repetition. Check `hinted` to see whether the intervention fired. Inspect answers for unsupported claims and compare `elapsedMs`, model calls, tool calls and usage. For pricing, subtract cache reads and writes from total input before charging ordinary input rates, then add cache reads, writes and output at their respective rates. A stopped run may have incomplete pairs. The local tests use a fake provider and make no paid calls.
+
+### GitHub Actions
+
+The manual **Live eval** workflow defaults to the existing standard suite. On a branch containing this experiment, select `mini`, `bge` or `words` in **comparison**, leave **only** empty and choose the provider model and token budget. This spends Anthropic credits. The paired job builds, tests and checks the selected method before passing the repository secret to the replay step alone. It uploads only the fictional replay JSONL. A successful job means all pairs ran. Read the answer checks in the summary and review the artifact before drawing conclusions.
+
+Recreate the summary locally with `python3 summarize.py path/to/replay.jsonl`. The hints subset compares the same question and repetition across both arms, even when the baseline has no hints.
