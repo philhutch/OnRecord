@@ -78,7 +78,7 @@
 </section>
 <section id="pieces">
 <h2>Shared pieces</h2>
-<div class="s-row" style="grid-template-columns: 1fr; gap: 8px"><p class="s-name">Top bar<small>The same on every page</small></p><div class="s-show"><div class="onrecord-bar"><a class="onrecord-bar-name" href="#pieces">Jordan Sample</a><div class="onrecord-bar-links"><a href="#pieces" aria-current="page">Chat</a><a href="#pieces">Resume</a><a href="#pieces">Contact</a></div><button type="button" class="onrecord-header-button">New chat</button><button type="button" class="onrecord-header-button"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg><span class="onrecord-visually-hidden">Dark theme</span></button></div></div></div>
+<div class="s-row" style="grid-template-columns: 1fr; gap: 8px"><p class="s-name">Top bar<small>The same on every page</small></p><div class="s-show"><div class="onrecord-bar"><a class="onrecord-bar-name" href="#pieces">Jordan Sample</a><div class="onrecord-bar-links"><a href="#pieces" aria-current="page">Chat</a><a href="#pieces">Resume</a><a href="#pieces">Contact</a></div><button type="button" class="onrecord-header-button">New chat</button><button type="button" class="onrecord-header-button" data-theme-toggle aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg><span class="onrecord-visually-hidden">Dark theme</span></button></div></div></div>
 <div class="s-row"><p class="s-name">Ask box<small>The main thing on the page</small></p><div class="s-show"><div class="onrecord-ask"><textarea rows="2" aria-label="Example ask box" placeholder="Ask about Jordan&#39;s experience, or paste a job requirement"></textarea><button type="button" class="onrecord-send"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"></path><path d="M5 12l7-7 7 7"></path></svg><span class="onrecord-visually-hidden">Ask</span></button></div></div></div>
 <div class="s-row"><p class="s-name">Filled chip<small>The one suggested first step</small></p><div class="s-show"><button type="button" class="onrecord-chip" data-action="overview">Give me the quick overview</button></div></div>
 <div class="s-row"><p class="s-name">Chips<small>Questions to tap</small></p><div class="s-show"><button type="button" class="onrecord-chip">What has Jordan built on Azure?</button><button type="button" class="onrecord-chip">Has Jordan led a team?</button></div></div>
@@ -102,5 +102,9 @@
 <div class="s-two"><div><p class="s-tag">✓ Do</p><div class="s-box"><button type="button" class="onrecord-header-button">New chat</button></div></div><div><p class="s-tag s-bad">✗ Don't</p><div class="s-box"><button type="button" class="onrecord-header-button">Start A New Conversation</button></div></div></div></div>
 </section>
 </main>
+<script>
+// The toggle is pressed in the dark theme, as on a real page.
+document.querySelector("[data-theme-toggle]").setAttribute("aria-pressed", matchMedia("(prefers-color-scheme: dark)").matches);
+</script>
 </body>
 </html>
