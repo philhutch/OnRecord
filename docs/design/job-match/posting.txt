@@ -21,7 +21,7 @@ What you'll bring
 Nice to have
 - Clean Architecture or domain-driven design
 - Kubernetes operators
-- PostgreSQL or MySQL
+- Experience with Okta
 - Terraform
 
 What we offer

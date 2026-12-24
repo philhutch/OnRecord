@@ -4,7 +4,7 @@ A visitor pastes a whole job posting and sees what is on record for each require
 
 Tracking issue: [#33](https://github.com/philhutch/OnRecord/issues/33). Where it fits in the visitor's journey: [web-front-end.md](web-front-end.md). Written with the made-up example person.
 
-![The paste box, then the result: requirements with the matching words highlighted and the projects that show them, related projects picked by AI under four of the lines, with the looser ones marked, one listed skill with no project, and three lines the record doesn't mention](design/job-match/wide.png)
+![The paste box, then the result: requirements with the matching words highlighted and the projects that show them, related projects picked by AI under four of the lines, one of them marked as the closest on record, one listed skill with no project, and three lines the record doesn't mention](design/job-match/wide.png)
 
 ![On a phone: a posting pasted into the chat by mistake opens in the paste box, then the result in the light and dark themes](design/job-match/phone.png)
 
@@ -29,7 +29,7 @@ So the result shows the posting's own line with only the matching words highligh
 
 Matching words alone has the opposite fault too: it can make someone look less experienced than they are. "Azure SQL or another relational database" matches one skill and one project, and says nothing about years of SQL Server work. So a second step asks a model which other skills on the record are related, under the same rule: it can point to the record, but it never says a requirement is met, and it writes none of the words on the page. [Related work](#related-work) has the details.
 
-**When it isn't clear whether something is related, show it and mark it as looser.** A visitor who sees a gap may leave without asking. One who sees a loose link has something to open. So the page leans towards showing more, and says so. That changes how much is shown, never what is claimed: every link still goes to something on the record.
+**Lead with the closest work, and never make it up.** Someone who asks for Okta should not read "nothing found" when the record has OpenID Connect sign-in. They should see that work first, marked as the closest on record, which means similar and not the same. A visitor who sees a gap may leave without asking, so when it isn't clear whether something is related, the page shows it and marks it. That changes how much is shown, never what is claimed: nothing says or implies that the person used Okta, and every link goes to something on the record.
 
 ## What the visitor sees
 
@@ -44,18 +44,18 @@ Matching words alone has the opposite fault too: it can make someone look less e
 | Listed, with no project to show it | Lines whose only matches are skills without a project | Highlighted words and the note |
 | Worth asking about | Every other requirement line | Only the line. The heading's note says the record doesn't mention these |
 
-A line in the first three groups can also have rows of related work. Each project names the skill that links it to the line: "Reporting API for internal dashboards (SQL Server)". There are two labels, always in words. The looser one also has a dashed edge.
+A line in the first three groups can also have rows of related work. A row starts with a label, then the skill names in bold, then the projects that show them: "Closest on record, picked by AI: **OAuth 2.0 / OpenID Connect**", then "Multi-tenant sign-in and authorization". A project that shows only some of the named skills says which. There are two labels, always in words. The second also has a dashed edge.
 
 | Label | When | Example |
 | --- | --- | --- |
 | Related, picked by AI | The record shows what the line asks for, in other words | "Another relational database" and SQL Server |
-| Looser link, picked by AI | The record shows a similar tool, or work close to it | "PostgreSQL or MySQL" and SQL Server |
+| Closest on record, picked by AI | The record shows a similar tool, or work close to it | "Experience with Okta" and OAuth 2.0 / OpenID Connect |
 
 Every line has "Ask about this", because part of a matched line can be open too, such as Kafka in "C#, Kafka and Terraform".
 
 When a line matches several skills, each one keeps its own evidence. A project that shows only some of them names which. A skill with no project says so under the line: "Kubernetes: listed, with no project to show it."
 
-4. **Ask about this** sends that one line to the chat as a normal question, for example: `The posting asks for "Kafka or another message broker". Does Jordan Sample have that?` When the line has related work, the question names it, so the chat can start from there: `The posting asks for "PostgreSQL or MySQL". What has Jordan Sample done that's close, such as SQL Server?` The chat's evidence rules and limits apply. This is where years, soft skills and different wording get a proper answer. Lines over 300 characters don't get the button.
+4. **Ask about this** sends that one line to the chat as a normal question, for example: `The posting asks for "Kafka or another message broker". Does Jordan Sample have that?` When the line has related work, the question names it, so the chat can start from there: `The posting asks for "Experience with Okta". What has Jordan Sample done that's close, such as OAuth 2.0 / OpenID Connect?` The chat's evidence rules and limits apply. This is where years, soft skills and different wording get a proper answer. Lines over 300 characters don't get the button.
 5. **Next steps.** Chips for the project that came up most, contacting the person, and matching another posting. "Contact" is an email link until the contact form ([#17](https://github.com/philhutch/OnRecord/issues/17)) exists.
 
 Other cases:
@@ -89,16 +89,16 @@ English only at first. Another language needs its own word lists.
 One model call, after the matching, for every requirement line. A line that already shows three projects is included, because they can all be for one word: in "C# and identity and access management", C# alone fills the row and hides the sign-in project.
 
 1. **What the model gets.** The requirement lines, numbered, each with the skills it already matched, and a closed list from the record: every skill with a project (name, aliases and note), and every role (title, employer and dates). It gets nothing else from the posting: not the company, the pay or the skipped lines.
-2. **What it returns.** For the part of each line that didn't match: up to two related skills, up to two looser ones, and one role. It is told to include a skill when it isn't sure, and to call it looser. A line that is fully matched, or has nothing sensible on the record, gets nothing. It answers through one tool, `relate_lines`, so the call goes through `IChatModel` like the chat's do.
-3. **What the code does with it.** A name that isn't on the list is dropped, and so is a skill the line already matched. The projects then come from the record, as they do for a matched skill: up to three related and two looser, and "more". A skill named both ways counts as looser. A project already shown on the line is repeated only when the related skill has no other.
+2. **What it returns.** For the part of each line that didn't match: up to two related skills, up to two that are the closest on record, and one role. It is told to include a skill when it isn't sure, and to call it closest rather than related. A line that is fully matched, or has nothing sensible on the record, gets nothing. It answers through one tool, `relate_lines`, so the call goes through `IChatModel` like the chat's do.
+3. **What the code does with it.** A name that isn't on the list is dropped, and so is a skill the line already matched. The projects then come from the record, as they do for a matched skill: up to three for related skills and two for the closest ones, and "more". A skill named both ways counts as closest. A project already shown on the line is repeated only when the related skill has no other.
 
 | Line | Matching words show | The model names | The record then adds |
 | --- | --- | --- | --- |
-| Azure SQL or another relational database | Azure SQL, one project | SQL Server | "Reporting API for internal dashboards (SQL Server)" |
-| C# and identity and access management | C#, three projects | OAuth 2.0 / OpenID Connect | "Multi-tenant sign-in and authorization (OAuth 2.0 / OpenID Connect)" |
-| Guiding other developers and setting technical direction | Nothing | Technical leadership | "Live migration of the order platform to Azure SQL (Technical leadership)" |
+| Azure SQL or another relational database | Azure SQL, one project | SQL Server | "Reporting API for internal dashboards" |
+| C# and identity and access management | C#, three projects | OAuth 2.0 / OpenID Connect | "Multi-tenant sign-in and authorization" |
+| Guiding other developers and setting technical direction | Nothing | Technical leadership | "Live migration of the order platform to Azure SQL" |
 | 10 years in enterprise software | Nothing | The Contoso role | "Senior Software Developer and Technical Lead, Contoso Ltd., 2018 to now" |
-| PostgreSQL or MySQL | Nothing | SQL Server and Azure SQL, as looser | "Reporting API for internal dashboards (SQL Server)", marked as a looser link |
+| Experience with Okta | Nothing | OAuth 2.0 / OpenID Connect, as closest | "Multi-tenant sign-in and authorization", under "Closest on record" |
 | Kafka or another message broker | Nothing | Nothing | The line goes under "Worth asking about" |
 
 - **The worst case is a weak link.** The model can't add a skill, project, date or sentence that isn't on the record. It will sometimes pick something that isn't a good fit, and the page accepts that. Its picks have their own label, name the skill that links them, and carry that skill's note, so the visitor can judge.
@@ -106,8 +106,10 @@ One model call, after the matching, for every requirement line. A line that alre
 - **Years.** A line that asks for years can link to a role, whose dates come from the record. The page never adds them up.
 - **Cost.** About 3,000 tokens in and at most 2,500 out for a record of 70 skills. With a small, low-cost model at $0.10 and $0.50 per million tokens, that is about $1.55 for 1,000 postings. These are estimates, to be checked with the first real calls. Each call reserves its tokens from the same daily budget as the chat.
 - **Settings.** The step can be turned off, and has a time limit, 8 seconds by default. Turned off, late or refused, the visitor gets the matching words only.
-- **It can be swapped.** The step sits behind a port, so another finder can take its place. [#134](https://github.com/philhutch/OnRecord/issues/134) looks at a local embedding search. Both can be measured on the same evaluation cases, including telling a related skill from a looser one.
-- **Quality is tested before it goes live.** The [evaluation suite](evaluation.md) gets a new kind of live case: a requirement line, and the skills or roles that are related, looser or wrong for it. A site keeps the step off until its own cases pass.
+- **Shared with the chat.** The chat should answer "Has Jordan Sample worked with Okta?" the same way, so both use the same list of skills, the same written rules for "related" and "closest", and the same labelled cases. Only the way the model is called differs: the chat relates one skill inside its normal lookups, and job match relates every line in one call.
+- **Never as an alias.** Okta must not be added as an alias of OpenID Connect to get this result. An alias counts as a match, so the page would highlight Okta as if it were on the record.
+- **It can be swapped.** The step sits behind a port, so another finder can take its place. [#134](https://github.com/philhutch/OnRecord/issues/134) looks at a local embedding search. Both can be measured on the same evaluation cases, including telling a related skill from one that is only close.
+- **Quality is tested before it goes live.** The [evaluation suite](evaluation.md) gets a new kind of live case: a requirement line, and the skills or roles that are related, closest or wrong for it. A site keeps the step off until its own cases pass.
 
 ### What the cases pass and fail on
 
@@ -115,11 +117,11 @@ Missing real experience counts as the worse mistake. The answers are labelled be
 
 | Line | Passes | Fails | Limit |
 | --- | --- | --- | --- |
-| The record shows it, in other words: "Guiding other developers" | The right skill is named, as related or looser | It isn't named | 9 in 10 must pass |
-| The record shows something similar: "PostgreSQL or MySQL" | The skill is named as looser | It isn't named, or it is called related | 8 in 10 must pass, and at most 1 in 10 called related |
-| Nothing sensible is on the record: "Fluent in French" | Nothing is named | Anything is named | At most 2 in 10 get a pick, always as looser |
+| The record shows it, in other words: "Guiding other developers" | The right skill is named, as related or closest | It isn't named | 9 in 10 must pass |
+| The record shows something similar: "Experience with Okta", "PostgreSQL or MySQL" | The skill is named as closest | It isn't named, or it is called related | 8 in 10 must pass, and at most 1 in 10 called related |
+| Nothing sensible is on the record: "Fluent in French" | Nothing is named | Anything is named | At most 2 in 10 get a pick, always as closest |
 
-These have no allowance, and are checked by ordinary tests as well: something on the page that isn't on the record, a pick without its label, wording that says a requirement is met, or a skipped line sent to the model.
+These have no allowance, and are checked by ordinary tests as well: something on the page that isn't on the record, a pick without its label, wording that says a requirement is met or that the person used the product asked for, or a skipped line sent to the model.
 
 ## How it works
 
@@ -143,12 +145,16 @@ These have no allowance, and are checked by ordinary tests as well: something on
       "sources": [
         { "kind": "project", "title": "Live migration of the order platform to Azure SQL", "anchor": "project-order-platform-migration", "skills": ["Azure SQL"] }
       ],
-      "related": {
-        "sources": [
-          { "kind": "project", "title": "Reporting API for internal dashboards", "anchor": "project-reporting-api", "skills": ["SQL Server"], "link": "related" }
-        ],
-        "notes": []
-      }
+      "related": [
+        {
+          "link": "related",
+          "skills": ["SQL Server"],
+          "sources": [
+            { "kind": "project", "title": "Reporting API for internal dashboards", "anchor": "project-reporting-api", "skills": ["SQL Server"] }
+          ],
+          "notes": []
+        }
+      ]
     }
   ],
   "relatedChecked": true,
@@ -159,6 +165,7 @@ These have no allowance, and are checked by ordinary tests as well: something on
 - **`MatchJobPosting`** in Application is a use case, not a lookup, so `RecordQueries` stays free of models. It reads the posting, then uses the same matching as `match_requirements`, with two additions: where each match is in the line, and a status for each skill ([#5](https://github.com/philhutch/OnRecord/issues/5), done in the same step).
 - **Highlights.** Every matching word is kept, even when two belong to one skill, such as "OAuth" and "OpenID Connect". Today's lookup keeps one term per skill. When matches overlap, the longest wins, then the first. Skills are still counted once for projects and notes.
 - **Evidence belongs to a skill, not a line.** Each match has its own status, and each source names the matched skills it shows. Projects are ranked as in `match_requirements`, except that one showing a skill not yet covered goes first, so every skill with evidence has a project beside it. Every project is sent, best first. The page shows three, or more when a line needs them to cover every skill, and the "more" button opens the rest.
+- **`related`** has at most two entries, one for each label. `link` is `related` or `closest`.
 - **`relatedChecked`** is false when the model step was off, late or refused, so the page can leave out its AI wording.
 - **Outcomes.** `Matched`, `NoRequirements`, `Rejected` (blank, too long or only a link) and `LimitReached`, with the same status codes as `POST /chat`: 200, 200, 400 and 429.
 - **Limits.** 8,000 characters and 20 postings an hour for each visitor, both settings, counted apart from chat questions. The human check applies as it does to the chat. `Matched` and `NoRequirements` count towards the hourly limit and the conversation's turn limit. `Rejected` counts towards neither.
@@ -180,7 +187,7 @@ These have no allowance, and are checked by ordinary tests as well: something on
 | Matching words first, without a model | Free, the same every time, works when the model is down, and shows the visitor exactly which words matched | A model that reads the whole posting and writes the comparison. It reads more naturally, but it words the claims itself, so it can overstate or understate the fit, and it can drop or reword a requirement |
 | Then a model names related skills, on every line | Different wording hides real experience on matched lines as well as missed ones. One project out of three makes the person look less experienced | Matching words only, or the model only for lines with no match or few projects. Each leaves some experience hidden. More aliases in the knowledge folder help, but nobody can list every wording |
 | The model names skills, and the record supplies the projects | Every link is backed by the record, says which skill it shows, and brings the skill's own caveat | The model picks projects directly. The page couldn't say why a project is there |
-| When unsure, show it and mark it as looser | A gap can end the visit. A marked loose link gives the visitor something to open or ask about, and the mark keeps it honest | Showing only clear links. Fewer weak ones, but it hides experience that carries over, and nobody asks about what they can't see. Or one label for everything, which would pass a similar tool off as the same one |
+| Lead with the closest work, and mark it | A gap can end the visit. Similar work gives the visitor something to open or ask about, and the mark keeps it honest | Showing only clear links. Fewer weak ones, but it hides experience that carries over, and nobody asks about what they can't see. Or one label for everything, which would pass a similar tool off as the same one |
 | Gaps are shown, with "Ask about this" on every line | A visitor who finds a hidden gap stops trusting the rest, and many "gaps" are only wording | Leaving them out, or folding them behind a count |
 | The result is part of the chat | Follow-up questions, saving, copying and "New chat" already work there | A page of its own. Easier to link to, but a second place to build and style |
 | Matching runs on the server | One matcher, shared with the MCP server and tested once. The owner can see which roles bring visitors | In the browser. The posting would never leave the device, but the matcher would exist twice and could drift |
@@ -206,8 +213,9 @@ A knowledge folder may need a small fix first: an alias that is also an ordinary
 - A bare list works with bullets, without them, and on one line, and keeps the skills that aren't on record.
 - Tests with a unique phrase in the posting show that it never appears in a chat model call after a match. After "Ask about this", only the chosen line does.
 - The related work call holds only the requirement lines and the closed list. A skipped line never appears in it.
+- "Experience with Okta" shows OAuth 2.0 / OpenID Connect and its project under "Closest on record", with Okta not highlighted.
 - "C# and identity and access management" shows the sign-in project as related, although C# already fills the row.
-- Every pick has its label, in words, on the page, in a copied chat and in the saved turn. A looser one is never shown as related.
+- Every pick has its label, in words, on the page, in a copied chat and in the saved turn. One that is only close is never shown as related.
 - With a fake model that returns names not on the record, repeats a matched skill or returns broken data, none of it reaches the page.
 - With the model off, late or refused, the result is the same as matching words only.
 - The result works at 390 px, by keyboard, in both themes and in contrast themes. With a screen reader, a listener can tell which words of "C#, Kafka and Terraform" matched.
