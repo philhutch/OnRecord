@@ -99,7 +99,7 @@ The script never sets styles, apart from one animation: the ask box gliding betw
 
 ## Hooks for a site's own script
 
-A site can add its own script after `chat.js` (a `defer` script runs in time) and register hooks:
+A site can add its own script after `chat.js` (a `defer` script runs in time: a question asked before it has loaded shows at once, but is sent only after) and register hooks:
 
 ```js
 // Runs before each question is sent; may be async. Change the request in place, or throw to cancel the send

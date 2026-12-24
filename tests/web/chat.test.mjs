@@ -351,6 +351,45 @@ describe("moving between pages", () => {
     await context.close();
   });
 
+  test("a question asked before a site's deferred script has loaded waits for its beforeSend hook", async () => {
+    const script = gate();
+    let hold = false;
+    let posts = 0;
+    const { context, page } = await open(browser, async (route, request) => {
+      const path = new URL(request.url()).pathname;
+      if (path === "/site.js") {
+        if (hold) {
+          await script.promise;
+        }
+        await route.fulfill({
+          contentType: "text/javascript",
+          body: 'OnRecordChat.on("beforeSend", () => { throw new Error("Sending is off."); });',
+        });
+        return true;
+      }
+      if (path === "/chat") {
+        posts++;
+        return json(route, 200, answer("Yes."));
+      }
+      return undefined;
+    }, { reducedMotion: "no-preference", head: '<script src="/site.js" defer></script>' });
+    await page.click("[href='/resume/']");
+    await page.waitForURL("**/resume/");
+    hold = true;
+    await page.click(".resume-actions a", { noWaitAfter: true });
+    await page.waitForURL("**/", { waitUntil: "commit" });
+    // The chat is usable, and shows the question, while the script is still on its way.
+    await page.locator("[data-starters] [data-ask]").first().click();
+    await page.locator("[data-pending]").waitFor();
+    assert.equal(await page.evaluate(() => document.readyState), "interactive");
+    await page.waitForTimeout(200);
+    assert.equal(posts, 0);
+    script.open();
+    await page.waitForFunction(() => document.querySelector("[data-status]").textContent.includes("Sending is off."));
+    assert.equal(posts, 0);
+    await context.close();
+  });
+
   test("there is none when the device asks for reduced motion, or the site sets the speed to 0s", async () => {
     const reduced = await visit({ reducedMotion: "reduce" });
     assert.equal(await follow(reduced.page, "[href='/resume/']", "/resume/"), null);

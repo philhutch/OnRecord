@@ -46,10 +46,10 @@ export const landingPage = () => fill("index.html");
 // The page's own files are served from the templates folder. options.query is added to the page address (for
 // example "?from=newsletter"); the other options go to the browser context.
 export async function open(browser, api, options = {}) {
-  const { query = "", css = "", ...contextOptions } = options;
+  const { query = "", css = "", head = "", ...contextOptions } = options;
   const context = await browser.newContext(contextOptions);
   const page = await context.newPage();
-  const html = await landingPage();
+  const html = (await landingPage()).replace("</head>", () => head + "</head>");
   await context.route(ORIGIN + "/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/") {

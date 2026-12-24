@@ -54,7 +54,13 @@
     },
   };
 
+  // Settles once the page's deferred scripts have run, and any DOMContentLoaded handlers of theirs. start() can run
+  // before that, so a question waits for this before the beforeSend hooks: a site's own script may still add one.
+  var pageReady = Promise.resolve();
   if (document.readyState === "loading") {
+    pageReady = new Promise(function (resolve) {
+      document.addEventListener("DOMContentLoaded", function () { setTimeout(resolve, 0); });
+    });
     document.addEventListener("DOMContentLoaded", start);
     // The browser can paint before DOMContentLoaded. Starting just before that first paint keeps the landing page from
     // showing for a moment before a saved chat, most visibly while one page fades into another.
@@ -315,6 +321,7 @@
         try {
           // The waiting cue is set once, before the loop: a second status line would be announced again.
           var token = await check.token(attempt > 0);
+          await pageReady;
           if (mine !== generation) {
             return;
           }
