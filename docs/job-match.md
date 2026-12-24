@@ -35,11 +35,12 @@ So the result shows the posting's own line with only the matching words highligh
 
 | Group | What is in it | What each line shows |
 | --- | --- | --- |
-| Found on record | Lines with a skill that a project shows | Highlighted words, the two best projects linked to the resume, "and 3 more", and the skill's own note |
+| Found on record | Lines with at least one skill that a project shows | Highlighted words, the best projects linked to the resume, "and 3 more", and the skill's own note |
 | Listed, with no project to show it | Lines whose only matches are skills without a project | Highlighted words and the note |
 | No match found | Every other requirement line | "Ask about this" |
 
-4. **Ask about this** sends that one line to the chat as a normal question, for example: `The posting asks for "Kafka or another message broker". Does Jordan Sample have that?` The chat's evidence rules and limits apply. This is where years, soft skills and different wording get a proper answer.
+   When a line matches several skills, each one keeps its own evidence. A project that shows only some of them names which: "Reporting API for internal dashboards (SQL Server)". A skill with no project says so under the line: "Kubernetes: listed, with no project to show it."
+4. **Ask about this** sends that one line to the chat as a normal question, for example: `The posting asks for "Kafka or another message broker". Does Jordan Sample have that?` The chat's evidence rules and limits apply. This is where years, soft skills and different wording get a proper answer. Lines over 300 characters don't get the button.
 5. **Next steps.** Chips for the project that came up most, contacting the person, and matching another posting. "Contact" is an email link until the contact form ([#17](https://github.com/philhutch/OnRecord/issues/17)) exists.
 
 Other cases:
@@ -54,14 +55,15 @@ Other cases:
 
 ## Reading a posting
 
-No model. A reader in Application sorts lines with short fixed lists:
+No model. A reader in Application sorts lines with short fixed lists. Paragraphs are split into sentences first.
 
-1. **Headings.** A short line such as "What you'll bring", "Qualifications" or "Nice to have" starts a section.
-2. **With a requirements heading,** the lines under it and under nice-to-have headings are the requirements. Everything else is skipped: company, duties, benefits, pay, how to apply.
-3. **Without one,** a line counts when it has a requirement word, such as "experience", "must have", "years" or "an asset".
-4. **Skipped lines** are counted at the end and can be opened, so nothing disappears silently.
+1. **Headings.** A line is a heading only when the whole line is a known phrase, such as "What you'll bring", "Qualifications" or "Nice to have". "Strong SQL skills" is a requirement, not a heading.
+2. **With a requirements heading,** the lines under it and under nice-to-have headings are the requirements. Everything else is skipped: company, duties, benefits, pay, how to apply. A short line the reader doesn't know, sitting right above a list, ends the section.
+3. **Without one,** every bullet counts, except under a duties, benefits or company heading. So does a sentence with a requirement word, such as "experience", "must have", "years" or "an asset".
+4. **Just a list.** With no known heading and no bullets, when every line is short, every line counts. This covers a visitor who pastes only the skills: "C#", "Kafka" and "Terraform" give three rows, and the two that aren't on record appear under "No match found".
+5. **Skipped lines** are counted at the end and can be opened, so nothing disappears silently.
 
-A rough version of these rules, tried on four made-up postings laid out like real ones (three with headings, one plain paragraph), picked out all 41 requirement lines and no others. Four is a small sample written by the same author as the rules, so the build adds more, including awkward ones.
+A rough version of these rules, tried on nine made-up postings, picked out all 56 requirement lines and no others. Four are laid out like full real postings, and five are short lists with and without bullets or headings. They were written by the same author as the rules, so the build adds more, including awkward ones and an unknown heading.
 
 English only at first. Another language needs its own word lists.
 
@@ -81,12 +83,14 @@ English only at first. Another language needs its own word lists.
     {
       "text": "Azure SQL or SQL Server, including schema changes on live systems",
       "niceToHave": false,
-      "status": "Evidenced",
       "matches": [
-        { "start": 0, "length": 9, "skill": "Azure SQL", "note": null },
-        { "start": 13, "length": 10, "skill": "SQL Server", "note": null }
+        { "start": 0, "length": 9, "skill": "Azure SQL", "status": "Evidenced", "note": null },
+        { "start": 13, "length": 10, "skill": "SQL Server", "status": "Evidenced", "note": null }
       ],
-      "sources": [{ "kind": "project", "title": "Live migration of the order platform to Azure SQL", "anchor": "project-order-platform-migration" }],
+      "sources": [
+        { "kind": "project", "title": "Live migration of the order platform to Azure SQL", "anchor": "project-order-platform-migration", "skills": ["Azure SQL"] },
+        { "kind": "project", "title": "Reporting API for internal dashboards", "anchor": "project-reporting-api", "skills": ["SQL Server"] }
+      ],
       "moreProjects": null
     }
   ],
@@ -94,11 +98,14 @@ English only at first. Another language needs its own word lists.
 }
 ```
 
-- **`MatchJobPosting`** in Application reads the posting, then uses the same matching and project ranking as `match_requirements`. The only addition to the lookup is where each match starts and ends. The MCP tool keeps its answers.
+- **`MatchJobPosting`** in Application reads the posting, then uses the same matching as `match_requirements`, which also gains where each match starts and ends. The MCP tool keeps its answers.
+- **Evidence belongs to a skill, not a line.** Each match has its own status, and each source names the matched skills it shows. Projects are ranked as in `match_requirements`, except that one showing a skill not yet covered goes first, so every skill with evidence has a project beside it. That usually means two projects, or more when a line needs them.
 - **Limits.** 8,000 characters and 20 postings an hour for each visitor, both settings, counted apart from chat questions. The human check applies as it does to the chat.
 - **Log.** One turn in the visitor's conversation, masked and kept like any other. The answer is saved as plain text, so it can go with a contact message.
-- **The posting never reaches the model.** The chat sends earlier turns back to the model as context, so match turns must be left out of that. In their place goes one line built from the record: which skills matched. Without this, one posting would add up to 8,000 characters of someone else's text to every later question.
+- **Matching sends nothing to the model.** The chat sends earlier turns back to the model as context, so match turns must be left out of that. In their place goes one line built from the record: which skills matched. Without this, one posting would add up to 8,000 characters of someone else's text to every later question.
+- **"Ask about this" is the exception, on purpose.** The visitor sends one line, of at most 300 characters, as their own question. From then on it is an ordinary turn, just as if they had typed it, and stays in the history so that "Tell me more" works. The chat's evidence rules apply to it like any other question.
 - **Telemetry** gets counts and timing, never the text.
+- **Screen readers.** Most don't announce highlighting, so each line is followed by hidden text: "Matched: C# and .NET." Each "Ask about this" button also names its line.
 - **Page.** The script puts posting text in with `textContent`, never as HTML. The result's wording lives in a `<template>` in `index.html`, so a site can rewrite it.
 
 ## Choices and reasons
@@ -106,7 +113,7 @@ English only at first. Another language needs its own word lists.
 | Choice | Why | Considered instead |
 | --- | --- | --- |
 | Highlight matching words | True for every line, even one the engine only half understands | A tick or cross for each line, or a score out of 100. Both claim more than the lookup knows |
-| No model reads the posting | Free, instant, the same every time, works when the chat is down, and a posting can't carry instructions to a model | A model that splits lines into single skills. Neater rows, but it costs tokens and can drop or reword a requirement. The reader sits in its own class, so this can be added later if real postings need it |
+| No model reads the posting | Free, instant, the same every time, works when the chat is down, and a pasted posting can't carry instructions to a model | A model that splits lines into single skills. Neater rows, but it costs tokens and can drop or reword a requirement. The reader sits in its own class, so this can be added later if real postings need it |
 | Gaps are shown, each with "Ask about this" | A visitor who finds a hidden gap stops trusting the rest, and many "gaps" are only wording | Leaving them out, or folding them behind a count |
 | The result is part of the chat | Follow-up questions, saving, copying and "New chat" already work there | A page of its own. Easier to link to, but a second place to build and style |
 | Matching runs on the server | One matcher, shared with the MCP server and tested once. The owner can see which roles bring visitors | In the browser. The posting would never leave the device, but the matcher would exist twice and could drift |
@@ -124,5 +131,7 @@ A knowledge folder may need a small fix first: an alias that is also an ordinary
 
 - Each made-up posting gives exactly the expected requirement lines, matches and skipped lines.
 - No text in the result says or implies that a requirement is met.
-- A test proves that posting text never appears in a model call made for a later question.
-- The result works at 390 px, by keyboard, with a screen reader, in both themes and in contrast themes.
+- A line with one evidenced skill and one listed skill, such as "C# and Kubernetes", never shows a project as evidence for both.
+- A bare list works with bullets, without them, and on one line, and keeps the skills that aren't on record.
+- Tests with a unique phrase in the posting show that it never appears in a model call after a match. After "Ask about this", only the chosen line does.
+- The result works at 390 px, by keyboard, in both themes and in contrast themes. With a screen reader, a listener can tell which words of "C#, Kafka and Terraform" matched.
