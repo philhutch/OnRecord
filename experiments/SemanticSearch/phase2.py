@@ -1,15 +1,15 @@
 """Mask the four methods for review, then join a completed score sheet to usage."""
+import argparse
 import json
 import math
 import random
-import sys
 from pathlib import Path
 
 ARMS = ("baseline", "words", "mini", "bge")
 HERE = Path(__file__).parent
 
 
-def masked_rows(path):
+def masked_rows(path, seed=134):
     questions = (HERE / "phase2.psv").read_text().splitlines()[1:]
     expected = {f"Q{i:02}": line.split("|") for i, line in enumerate(questions, 1)}
     rows = {q: {} for q in expected}
@@ -25,7 +25,7 @@ def masked_rows(path):
     if len(models) != 1 or any(len(group) != 4 for group in rows.values()):
         raise ValueError("Expected a single model and all 240 answers")
     # Repeatable independent permutations per question, regardless of completion order.
-    rng = random.Random(134)
+    rng = random.Random(seed)
     for name, group in rows.items():
         yield name, expected[name], [group[a] for a in rng.sample(ARMS, len(ARMS))]
 
@@ -57,6 +57,7 @@ def score(trial, path):
         inputs, reads, writes, outputs = (
             sum(r["Tokens"][key] for r in rows)
             for key in ("InputTokens", "CacheReadTokens", "CacheWriteTokens", "OutputTokens"))
+        projects = [r for r in rows if r["Group"] == "project"]
         print(arm, dict(
             useful=sum(r["mark"] == "U" for r in rows),
             unsupported=sum(r["mark"] == "F" for r in rows),
@@ -67,6 +68,13 @@ def score(trial, path):
             p50=percentile("elapsedMs", .50), p95=percentile("elapsedMs", .95),
             inputs=inputs, reads=reads, writes=writes, outputs=outputs,
             checks_failed=sum(bool(r["Failures"]) for r in rows)))
+        print("  Projects", dict(
+            hints=sum(r["hinted"] for r in projects),
+            tools=sum(len(r["Usage"]["ToolCalls"]) for r in projects),
+            calls=sum(r["Usage"]["ModelCalls"] for r in projects),
+            straight_to_project=sum(r["Usage"]["ToolCalls"][:2] == ["check_question", "get_project"]
+                                    for r in projects),
+            seconds=round(sum(r["elapsedMs"] for r in projects) / 1000, 2)))
         print("  Useful by group", {
             g: sum(r["mark"] == "U" for r in rows if r["Group"] == g)
             for g in dict.fromkeys(r["Group"] for r in rows)})
@@ -74,13 +82,21 @@ def score(trial, path):
             pairs = [(b["mark"] == "U", r["mark"] == "U")
                      for b, r in zip(by_arm["baseline"], rows) if r["hinted"] == group]
             print("  With hints" if group else "  Without hints", len(pairs),
+                  "baseline", sum(b for b, _ in pairs), "arm", sum(a for _, a in pairs),
                   "gains", pairs.count((False, True)), "losses", pairs.count((True, False)))
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[1] == "blind":
-        blind(list(masked_rows(sys.argv[2])))
-    elif len(sys.argv) == 4 and sys.argv[1] == "score":
-        score(list(masked_rows(sys.argv[2])), sys.argv[3])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=["blind", "score"])
+    parser.add_argument("replay", type=Path)
+    parser.add_argument("grades", type=Path, nargs="?")
+    parser.add_argument("--seed", type=int, default=134, help="use the same shuffle for masking and scoring")
+    args = parser.parse_args()
+    if (args.mode == "score") != (args.grades is not None):
+        parser.error("Provide a grade file only in score mode.")
+    trial = list(masked_rows(args.replay, args.seed))
+    if args.mode == "blind":
+        blind(trial)
     else:
-        sys.exit("Usage: phase2.py blind FILE.jsonl | phase2.py score FILE.jsonl GRADES")
+        score(trial, args.grades)

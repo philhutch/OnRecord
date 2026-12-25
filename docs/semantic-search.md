@@ -4,6 +4,10 @@ Early results for [#134](https://github.com/philhutch/OnRecord/issues/134). This
 
 **Keep testing retrieval as a source of leads for the chatbot. Keep similarity scores out of visitor-facing claims.** MiniLM put the expected source in its first three results for 18 of 20 held-out questions with relevant or similar work. Simple word overlap found 15. Once we filtered weak suggestions and asked which relationships were safe to show, neither embedding model met the targets in [the job matching plan](https://github.com/philhutch/OnRecord/pull/133).
 
+## Four-way chat comparison
+
+The [second chat trial](../experiments/SemanticSearch/phase2-results.md) compares #136's related-work prompt with word overlap, MiniLM and BGE on 60 fresh questions. We now send source kinds and IDs as leads. Only the chatbot's tools provide evidence. On the ten project questions, MiniLM reduced tool calls from 47 to 30 and from 50 to 33 in a repeat. Across all 60 questions, the baseline was already strong. MiniLM scored 58 versus 56 useful answers, then tied at 58. The trial missed the overall quality, safety and tool-call targets. Keep this in draft and test project discovery on a larger fictional record. The original retrieval benchmark and the first paired replay below use the earlier setup.
+
 ## What happened on the 34 unseen cases
 
 | Method | Exact skills retained | Paraphrases found | Similar work found and labelled closest | Suggestions where nothing fits ↓ |

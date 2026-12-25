@@ -53,6 +53,7 @@ internal static class FourWay
             ["mini"] = SearchIndex.Semantic(sources, mini),
             ["bge"] = SearchIndex.Semantic(sources, bge)
         };
+        using var preview = args.Length == 1 ? File.CreateText("artifacts/phase2-leads.jsonl") : null;
         Dictionary<string, ChatReplay> arms = [];
         foreach (var (name, index) in indexes)
         {
@@ -67,7 +68,9 @@ internal static class FourWay
                 var direct = queries.MatchRequirements([text]).Requirements.Single();
                 if (JsonSerializer.Serialize(direct) != JsonSerializer.Serialize(retriever.Find(text).Direct))
                     throw new InvalidDataException($"Direct match changed on {item.Name}.");
-                if (replay.Hints(text) is not null) hints++;
+                var hint = replay.Hints(text);
+                if (hint is not null) hints++;
+                preview?.WriteLine(JsonSerializer.Serialize(new { arm = name, item.Name, hint }));
             }
             Console.WriteLine($"{name}: cutoff {cuts.Show}, hints for {hints}/{questions.Length}");
         }

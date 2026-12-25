@@ -30,6 +30,7 @@ class ReviewTests(unittest.TestCase):
     def test_masking_and_grade_round_trip(self):
         trial = self.read(self.rows)
         self.assertEqual(trial, self.read(reversed(self.rows)))
+        self.assertNotEqual(trial, list(phase2.masked_rows(self.output, 137)))
         review = io.StringIO()
         with contextlib.redirect_stdout(review):
             phase2.blind(trial)
