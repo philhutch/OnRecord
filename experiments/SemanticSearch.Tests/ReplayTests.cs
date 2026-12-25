@@ -35,6 +35,10 @@ public sealed class ReplayTests
         var (result, hinted) = await chat.AskAsync(question, model, new RunTokenBudget(100000), true);
         Assert.True(hinted);
         Assert.Contains("C#", model.Instructions);
+        var hints = chat.Hints(question.Question!.Text)!;
+        Assert.DoesNotContain("Excerpt", hints);
+        Assert.DoesNotContain("single sign-on", hints);
+        Assert.DoesNotContain("Score", hints);
         Assert.Equal(2, model.Instructions.Split("tenant-authorization").Length);
         Assert.DoesNotContain("unknown-id", model.Instructions);
         Assert.Equal(record.Policy.UnknownAnswer, result.Answer);

@@ -11,6 +11,12 @@ using OnRecord.Infrastructure.SemanticSearch;
 using SemanticSearch;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+if (args is ["phase2"] or ["phase2", "--live", _, _])
+{
+    await FourWay.RunAsync(args);
+    return;
+}
+
 var live = args is ["mini" or "bge" or "words", "chat", "--live", _, _];
 if (!live && args is not ["keywords" or "words" or "mini" or "bge", "dev" or "test" or "chat"])
 {

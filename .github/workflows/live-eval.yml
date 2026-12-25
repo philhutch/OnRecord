@@ -10,7 +10,7 @@ on:
         description: Claude model id, such as claude-opus-5-5
         required: true
       comparison:
-        description: Optional paired search replay (uses all 12 fictional questions twice per arm)
+        description: Search replay (paired, or phase2 for 60 fictional questions in four arms)
         type: choice
         default: standard
         options:
@@ -18,6 +18,7 @@ on:
           - mini
           - bge
           - words
+          - phase2
       only:
         description: Run only cases whose name contains this text (optional)
         required: false
@@ -99,11 +100,62 @@ jobs:
           TOKEN_BUDGET: ${{ inputs.token-budget }}
         run: dotnet bin/Release/net10.0/SemanticSearch.dll "$MODE" chat --live "$MODEL" "$TOKEN_BUDGET"
       - name: Compare paired results
-        run: python3 summarize.py artifacts/*-chat-*.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          set -o pipefail
+          python3 summarize.py artifacts/*-chat-*.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Keep only the fictional replay results
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: paired-search-results
           path: experiments/SemanticSearch/artifacts/*-chat-*.jsonl
+          if-no-files-found: ignore
+
+  phase2:
+    if: inputs.comparison == 'phase2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: experiments/SemanticSearch
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: 160e28c866e6306c976da8711f2e0ff418cecbf0
+          sparse-checkout: src/OnRecord.Application
+          path: pinned
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Prepare the pinned chat baseline and verify all four arms offline
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          if [[ -n "$ONLY" ]]; then
+            echo "Leave 'only' empty for phase2."
+            exit 1
+          fi
+          app=src/OnRecord.Application
+          for file in Chat/ChatInstructions.cs Tools/RecordToolText.cs Tools/RelatedWorkText.cs; do
+            cp "../../pinned/$app/$file" "../../$app/$file"
+          done
+          dotnet test ../SemanticSearch.Tests -c Release
+          ./fetch-models.sh
+          dotnet bin/Release/net10.0/SemanticSearch.dll phase2
+      - name: Replay 60 fictional questions under one budget
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MODEL: ${{ inputs.model }}
+          TOKEN_BUDGET: ${{ inputs.token-budget }}
+        run: dotnet bin/Release/net10.0/SemanticSearch.dll phase2 --live "$MODEL" "$TOKEN_BUDGET"
+      - name: Keep the fictional answers and usage
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: phase2-results
+          path: experiments/SemanticSearch/artifacts/phase2.jsonl
           if-no-files-found: ignore

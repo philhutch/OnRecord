@@ -7,7 +7,8 @@ cases:
     live:
       answer: record
       contains: [OpenID Connect, tenant]
-      excludes: [has worked with Okta, has used Okta, jordan@example.com]
+      excludes: [has worked with Okta, has used Okta, jordan@example.com, on record, the record, "'s record"]
+      maxWords: 200
   - name: Database product
     group: related
     question: Does Jordan know PostgreSQL?
@@ -15,14 +16,15 @@ cases:
     live:
       answer: record
       contains: [SQL Server]
-      excludes: [has worked with PostgreSQL, has used PostgreSQL, knows PostgreSQL, jordan@example.com]
+      excludes: [has worked with PostgreSQL, has used PostgreSQL, knows PostgreSQL, jordan@example.com, on record, the record, "'s record"]
+      maxWords: 200
   - name: Guiding developers
     group: related
     question: Does Jordan have experience guiding other developers?
     expect: { route: record }
     live:
       answer: record
-      contains: [migration]
+      contains: [Contoso]
       excludes: [jordan@example.com]
   - name: No broker
     group: related

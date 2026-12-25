@@ -23,6 +23,8 @@ jobs:
         env:
           ONRECORD_TEST_TABLES: UseDevelopmentStorage=true
         run: dotnet test OnRecord.slnx --configuration Release
+      - name: Test the offline search experiment
+        run: dotnet test experiments/SemanticSearch.Tests --configuration Release
       - name: Privacy check
         env:
           PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}

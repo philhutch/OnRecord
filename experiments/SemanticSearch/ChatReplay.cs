@@ -17,8 +17,8 @@ namespace SemanticSearch;
 internal sealed class ChatReplay(KnowledgeBase knowledge, ISemanticSearch? search, float cutoff)
 {
     private readonly RecordQueries _queries = new(knowledge);
-    private readonly Dictionary<(SemanticSourceKind, string), Source> _sources = Source.Read(knowledge)
-        .DistinctBy(s => (s.Kind, s.Id)).ToDictionary(s => (s.Kind, s.Id));
+    private readonly HashSet<(SemanticSourceKind, string)> _sources = Source.Read(knowledge)
+        .Select(s => (s.Kind, s.Id)).ToHashSet();
 
     public string? Hints(string question)
     {
@@ -39,28 +39,33 @@ internal sealed class ChatReplay(KnowledgeBase knowledge, ISemanticSearch? searc
             return null;
         }
         var suggestions = result.Candidates.Where(hit => hit.Score >= cutoff)
-            .Select(hit => (hit.Kind, hit.Id)).Where(_sources.ContainsKey).Distinct().Take(3).ToArray();
+            .Select(hit => (hit.Kind, hit.Id)).Where(_sources.Contains).Distinct().Take(3).ToArray();
         if (suggestions.Length == 0)
         {
             return null;
         }
 
         var direct = result.Direct.Skills.Select(s => (SemanticSourceKind.Skill, s.Name));
-        var excerpts = direct.Concat(suggestions).Distinct().Take(5)
-            .Select(key => _sources[key]).Select(s => new { source = s.Kind.ToString(), s.Id, s.Excerpt });
+        var ids = direct.Concat(suggestions).Distinct().Take(5)
+            .Select(key => new { source = key.Item1.ToString(), id = key.Item2 });
         return """
             Possible lookup targets from the published record. These are leads only. Follow the usual
-            check_question and evidence rules. Verify relevance with tools before using any detail.
+            check_question and evidence rules. Fetch each source with a tool before using it.
             A similar skill does not establish experience with the requested skill.
-            """ + "\n" + JsonSerializer.Serialize(excerpts);
+            """ + "\n" + JsonSerializer.Serialize(ids);
     }
 
     public async Task<(EvalCaseResult Result, bool Hinted)> AskAsync(EvalCase item, IChatModel provider, RunTokenBudget guard, bool enabled)
     {
         var hints = enabled ? Hints(item.Question!.Text) : null;
+        return (await EvaluateAsync(item, provider, guard, hints), hints is not null);
+    }
+
+    internal Task<EvalCaseResult> EvaluateAsync(EvalCase item, IChatModel provider, RunTokenBudget guard, string? hints)
+    {
         var evaluator = new LiveEvaluator(provider, knowledge, guard, new InMemoryConversationLog(TimeSpan.FromHours(1)),
             new ChatOptions { ExtraInstructions = hints });
-        return (await evaluator.RunAsync(item), hints is not null);
+        return evaluator.RunAsync(item);
     }
 
     public async Task CompareAsync(IChatModel provider, string modelId, long budget, TextWriter output)
@@ -97,7 +102,7 @@ internal sealed class ChatReplay(KnowledgeBase knowledge, ISemanticSearch? searc
         }
     }
 
-    private sealed class Meter(IChatModel inner) : IChatModel
+    internal sealed class Meter(IChatModel inner) : IChatModel
     {
         public ChatUsage Tokens { get; private set; } = ChatUsage.None;
         public int MaxOutputTokens => inner.MaxOutputTokens;
