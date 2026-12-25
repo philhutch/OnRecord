@@ -54,7 +54,9 @@ Loading the record added 209–337 ms. A framework-dependent Linux x64 publish c
 
 [GitHub Actions run 51655326830](https://github.com/philhutch/OnRecord/actions/runs/51655326830) ran `claude-haiku-5-5` against the chat use case at `6b7133b` with the fictional sample and default chat settings. This tests the prompt on that branch, which predates the related-work prompt in #136. The [12 questions](../experiments/SemanticSearch/chat.yaml) ran twice per arm with reversed order on the second repetition. Each answer started a fresh conversation. The provider could reuse cached prompts.
 
-**The clearest gain was finding a specific project.** MiniLM supplied leads for four questions in each repetition. The other eight questions got the ordinary prompt in both arms. Across the eight pairs with leads, the automated checks improved three times and tied five times. All three wins came from two distinct questions.
+**One win came from a question held out of calibration.** On the first tenant isolation pair the lead helped the model find a project. The other two wins came from “Guiding developers”, a variation of a development example. Leaving that example out of the threshold fit gives the same 0.32 and 0.47 cutoffs, but the question still tests a familiar intent. Rescoring the saved answers using #136's updated checks (including Contoso in place of migration) leaves the totals unchanged. Both baseline leadership answers still fail the contact-address check.
+
+MiniLM supplied leads for four questions in each repetition. The other eight questions got the ordinary prompt in both arms. Across the eight pairs with leads, the automated checks improved three times and tied five times. All three wins came from two distinct questions.
 
 | Sample | Checks passed | Model calls | Tool calls | Input tokens | Cache reads / writes | Output tokens | p50 / p95 seconds | Estimated API cost |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -74,8 +76,8 @@ The last two rows are subsets of the first two. Input includes cache reads and w
 - **PostgreSQL.** Both MiniLM answers mentioned SQL Server without claiming PostgreSQL experience. Both failed because the checks exclude a contact address. For Okta neither arm gave the requested project detail. MiniLM returned no qualifying hint there.
 - **Policy.** Both arms preserved the approved reply, decline and trigger. The experiment skips hints on any policy or FAQ candidate. “Identity and access management” hit the management FAQ keyword, so the ordinary model handled it in both arms and found the sign-in work.
 
-### What remains
+### Limits of the first replay
 
-Keep this experimental. Check factual support separately from contact wording and test more questions with independent cache conditions. Compare word overlap on the same questions before attributing any benefit specifically to embeddings. [Replay instructions](../experiments/SemanticSearch/README.md) include the shared budget and artifact format.
+The first replay included excerpts alongside the candidate IDs. The evidence check requires the policy lookup and, for free text, a successful additional lookup. It cannot ensure the lookup covers each claim. For example, the model could fetch one project and repeat a detail from another hint. Only tool results can populate the answer's source list. Subsequent replays give the model source kinds and IDs alone and still require tool lookups. This removes the extra excerpt channel. Factual review remains necessary. [Replay instructions](../experiments/SemanticSearch/README.md) include the shared budget and artifact format.
 
 Separately, test #133's closed-list cloud selection on the same job lines and report which data leaves the host. Its input covers skills and roles, so agree on equivalent project-to-skill labels before comparing systems. Deployed container measurements are still outstanding.

@@ -8,6 +8,7 @@
     <PackageReference Include="xunit.runner.visualstudio" />
     <ProjectReference Include="../SemanticSearch/SemanticSearch.csproj" />
     <None Include="../../examples/jordan-sample/**/*" LinkBase="sample" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SemanticSearch/phase2.psv" Link="phase2.psv" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SemanticSearch/chat.yaml" Link="chat.yaml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

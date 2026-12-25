@@ -1,3 +1,4 @@
+using System.Text.Json;
 using OnRecord.Application.Chat;
 using OnRecord.Application.Evaluation;
 using OnRecord.Application.Ports;
@@ -39,6 +40,12 @@ public sealed class ReplayTests
         Assert.DoesNotContain("Excerpt", hints);
         Assert.DoesNotContain("single sign-on", hints);
         Assert.DoesNotContain("Score", hints);
+        using var leads = JsonDocument.Parse(hints.Split('\n').Last());
+        Assert.Equal(2, leads.RootElement.GetArrayLength());
+        foreach (var lead in leads.RootElement.EnumerateArray())
+        {
+            Assert.Equal(["source", "id"], lead.EnumerateObject().Select(property => property.Name));
+        }
         Assert.Equal(2, model.Instructions.Split("tenant-authorization").Length);
         Assert.DoesNotContain("unknown-id", model.Instructions);
         Assert.Equal(record.Policy.UnknownAnswer, result.Answer);
@@ -81,6 +88,32 @@ public sealed class ReplayTests
         Assert.Equal(24, rows.Count(r => r.Contains("\"enabled\":true")));
         Assert.Contains(rows, r => r.Contains("\"hinted\":true"));
         Assert.DoesNotContain(rows, r => r.Contains("\"enabled\":false,\"hinted\":true"));
+    }
+
+    [Fact]
+    public async Task FourWayTrialCoversEveryPairOnceAndDoesNotExposeTheRubric()
+    {
+        var record = await Store.LoadAsync();
+        var questions = FourWay.Questions(Path.Combine(AppContext.BaseDirectory, "phase2.psv"));
+        var methods = new[] { "baseline", "words", "mini", "bge" };
+        var arms = methods.ToDictionary(m => m, m =>
+            new ChatReplay(record, m == "baseline" ? null : new FakeSearch(), 0.4f));
+        var model = new UnbackedReply();
+        using var output = new StringWriter();
+        await FourWay.CompareAsync(questions, arms, model, "offline", 1000000, output);
+        var rows = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => JsonSerializer.Deserialize<JsonElement>(line)).ToArray();
+        Assert.Equal(240, rows.Length);
+        Assert.Equal(240, rows.DistinctBy(r => (r.GetProperty("arm").GetString(), r.GetProperty("Name").GetString())).Count());
+        Assert.All(rows.Chunk(4), wave =>
+        {
+            Assert.Equal(4, wave.DistinctBy(r => r.GetProperty("Name").GetString()).Count());
+            Assert.Equal(4, wave.DistinctBy(r => r.GetProperty("arm").GetString()).Count());
+        });
+        Assert.DoesNotContain(rows, r => r.GetProperty("arm").GetString() == "baseline" && r.GetProperty("hinted").GetBoolean());
+        Assert.DoesNotContain("No supporting evidence", model.Instructions);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            FourWay.CompareAsync(questions, arms, model, "offline", 1, TextWriter.Null));
     }
 
     private sealed class FakeSearch(Exception? failure = null) : ISemanticSearch
