@@ -105,6 +105,19 @@ public sealed class RecordToolbox
         }
     }
 
+    /// <summary>
+    /// Whether a lookup's result object holds anything from the record. A lookup can succeed and still say only that
+    /// there is nothing on record, which backs no claim.
+    /// </summary>
+    internal static bool FoundSomething(object? value) => value switch
+    {
+        null or NotOnRecord => false,
+        SkillEvidence evidence => evidence.Status != EvidenceStatus.NotOnRecord,
+        RequirementsMatch match => match.Requirements.Any(r => r.Status != EvidenceStatus.NotOnRecord),
+        System.Collections.ICollection list => list.Count > 0,
+        _ => true,
+    };
+
     private object GetProject(string idOrTitle) =>
         (object?)_queries.GetProjectDetail(idOrTitle)
         ?? new NotOnRecord(idOrTitle.Trim(), EvidenceStatus.NotOnRecord, _knowledge.Policy.UnknownAnswer);

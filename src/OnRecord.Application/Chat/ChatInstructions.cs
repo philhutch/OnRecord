@@ -60,6 +60,13 @@ public static class ChatInstructions
         return text.ToString().TrimEnd();
     }
 
+    /// <summary>
+    /// What the engine sends back when a draft answer describes a project no lookup returned. It names the project and
+    /// nothing about it, so the facts still have to come from the lookup.
+    /// </summary>
+    internal static string LookUpFirst(string projectId) =>
+        $"This is an automatic check, not the visitor. That draft was not sent: it describes work that no lookup in this turn returned. Call get_project with \"{projectId}\", then answer the visitor's question again from what the lookups return. If it isn't what the visitor asked about, leave it out. Don't mention this check or the draft.";
+
     /// <summary>Splits a model's text into the answer and the follow-up suggestions marked at its end.</summary>
     public static (string Answer, IReadOnlyList<string> Suggestions) SplitSuggestions(string text, int maxSuggestions)
     {
