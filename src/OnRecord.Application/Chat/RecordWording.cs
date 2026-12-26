@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using OnRecord.Application.Queries;
 using OnRecord.Application.Text;
 using OnRecord.Application.Tools;
@@ -13,16 +14,22 @@ namespace OnRecord.Application.Chat;
 /// </summary>
 /// <remarks>
 /// It compares words, not meaning. It can tell that an answer describes a project nobody looked up, unless the answer
-/// is reworded so far that it shares almost no words with that project. It can't tell that a sentence about the right
-/// project gets a detail wrong.
+/// is reworded so far that it shares almost no words with that project, and that a sentence credits a project it names
+/// with another project's work. It can't tell that a sentence about the right project gets a detail wrong.
 /// </remarks>
-internal sealed class RecordWording
+internal sealed partial class RecordWording
 {
     /// <summary>One shared word can be a coincidence, so an answer needs at least this many to be about a project.</summary>
     private const int MinWords = 2;
 
-    /// <summary>An opened project is a source when it accounts for at least this share of what the best one does.</summary>
-    private const double SourceShare = 1.0 / 3;
+    /// <summary>An opened project is a source when its own words account for at least this share of what the best one does.</summary>
+    private const double SourceShare = 1.0 / 5;
+
+    /// <summary>
+    /// Projects about similar work share words, so a sentence counts as miscredited only when another project explains it
+    /// this many times better than the one it names.
+    /// </summary>
+    private const double MiscreditMargin = 2;
 
     /// <summary>Words that say nothing about which project a sentence is about.</summary>
     private static readonly HashSet<string> CommonWords = new(StringComparer.Ordinal)
@@ -36,6 +43,13 @@ internal sealed class RecordWording
         "without", "work", "worked", "working", "would", "you", "your",
     };
 
+    /// <summary>Words that make a sentence say what a project was not, which is no claim about it.</summary>
+    private static readonly HashSet<string> Negations = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "no", "not", "never", "none", "neither", "nor", "without", "rather", "instead", "unlike", "cannot",
+    };
+
+    private readonly Dictionary<string, string> _titles;
     private readonly Dictionary<string, HashSet<string>> _projects;
     private readonly Dictionary<string, int> _projectsUsing;
     private readonly Dictionary<string, IReadOnlyList<string>> _shortSkills;
@@ -48,6 +62,7 @@ internal sealed class RecordWording
             p => p.Id,
             p => Words(string.Join('\n', [p.Title, p.Summary, p.Story, .. p.Skills, $"{p.Start} {p.End}"])),
             StringComparer.Ordinal);
+        _titles = knowledge.Projects.ToDictionary(p => p.Id, p => p.Title, StringComparer.Ordinal);
         _projectsUsing = _projects.Values.SelectMany(w => w).GroupBy(w => w, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
 
@@ -71,29 +86,102 @@ internal sealed class RecordWording
     {
         var words = Words(answer);
         words.ExceptWith(_neutral);
-        var backed = words.Where(returned.Contains).Sum(Weight);
-        words.ExceptWith(returned);
+        return StrongerElsewhere(words, returned, _projects.Keys);
+    }
 
-        var (id, weight) = _projects
-            .Select(p => (p.Key, Shared: words.Where(p.Value.Contains).ToList()))
+    /// <summary>
+    /// A sentence that credits one opened project, by its title, with what the record says about another: the project it
+    /// names and the one its words come from. Null when there is none. Looking up both projects is not enough to say
+    /// that. A sentence that names both, or that says what a project was not, is left alone.
+    /// </summary>
+    public (string Named, string Source)? Miscredited(string answer, IReadOnlyCollection<string> opened)
+    {
+        foreach (var sentence in SentenceEnd().Split(answer))
+        {
+            var named = opened.Where(id => TermMatcher.ContainsTerm(sentence, _titles[id])).ToList();
+            if (named.Count != 1 || Negated(sentence))
+            {
+                continue;
+            }
+
+            // The title itself is the claim, so it backs nothing.
+            var words = Words(sentence);
+            words.ExceptWith(_neutral);
+            words.ExceptWith(Words(_titles[named[0]]));
+            if (StrongerElsewhere(words, _projects[named[0]], opened, MiscreditMargin) is { } source)
+            {
+                return (named[0], source);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The one of <paramref name="candidates"/> that accounts for more of the <paramref name="words"/> than
+    /// <paramref name="backing"/> does times <paramref name="margin"/>, counting only words the backing lacks, or null.
+    /// </summary>
+    private string? StrongerElsewhere(
+        IReadOnlySet<string> words, IReadOnlySet<string> backing, IEnumerable<string> candidates, double margin = 1)
+    {
+        var backed = words.Where(backing.Contains).Sum(Weight);
+        var rest = words.Where(w => !backing.Contains(w)).ToList();
+        var (id, weight) = candidates
+            .Select(p => (Key: p, Shared: rest.Where(_projects[p].Contains).ToList()))
             .Where(p => p.Shared.Count >= MinWords)
             .Select(p => (p.Key, Weight: p.Shared.Sum(Weight)))
             .OrderByDescending(p => p.Weight)
             .FirstOrDefault();
-        return id is not null && weight > backed ? id : null;
+        return id is not null && weight > backed * margin ? id : null;
     }
 
-    /// <summary>Which of the <paramref name="opened"/> projects the answer draws on.</summary>
-    public IReadOnlySet<string> ProjectsBehind(string answer, IReadOnlyCollection<string> opened)
+    /// <summary>
+    /// Which of the <paramref name="opened"/> projects the answer draws on: those it <paramref name="names"/>, then the
+    /// strongest first. Each further project needs words of its own, not only ones that an earlier project already
+    /// explains. When several explain the answer equally well, as with a bare "C#", the one the visitor
+    /// <paramref name="askedAbout"/> is taken, or all of them when that doesn't settle it.
+    /// </summary>
+    public IReadOnlyList<string> ProjectsBehind(
+        string answer, IReadOnlyCollection<string> opened, Func<string, bool> names, Func<string, bool> askedAbout)
     {
         var words = Words(answer);
         words.ExceptWith(_neutral);
-        var weights = opened.ToDictionary(
+        var left = opened.ToDictionary(
             id => id,
-            id => words.Where(_projects[id].Contains).Sum(Weight) + _shortSkills[id].Where(s => Names(answer, s)).Sum(ShortSkillWeight),
+            id => words.Where(_projects[id].Contains).Select(w => (Text: w, Weight: Weight(w)))
+                .Concat(_shortSkills[id].Where(s => Names(answer, s)).Select(s => (Text: s, Weight: ShortSkillWeight(s))))
+                .ToDictionary(w => w.Text, w => w.Weight, StringComparer.Ordinal),
             StringComparer.Ordinal);
-        var best = weights.Values.DefaultIfEmpty(0).Max();
-        return weights.Where(w => w.Value > 0 && w.Value >= best * SourceShare).Select(w => w.Key).ToHashSet(StringComparer.Ordinal);
+        var enough = left.Values.Select(w => w.Values.Sum()).DefaultIfEmpty(0).Max() * SourceShare;
+
+        var behind = new List<string>();
+        Take(opened.Where(names).ToList());
+        while (left.Count > 0)
+        {
+            var weights = left.ToDictionary(p => p.Key, p => p.Value.Values.Sum(), StringComparer.Ordinal);
+            var best = weights.Values.Max();
+            if (best <= 0 || best < enough)
+            {
+                break;
+            }
+
+            var strongest = opened.Where(id => weights.TryGetValue(id, out var weight) && best - weight < 1e-9).ToList();
+            var asked = strongest.Where(askedAbout).ToList();
+            Take(asked.Count == 1 ? asked : strongest);
+        }
+
+        return behind;
+
+        void Take(List<string> ids)
+        {
+            behind.AddRange(ids);
+            var explained = ids.SelectMany(id => left[id].Keys).ToHashSet(StringComparer.Ordinal);
+            ids.ForEach(id => left.Remove(id));
+            foreach (var word in left.Values.SelectMany(w => w.Keys.Where(explained.Contains).Select(k => (w, k))).ToList())
+            {
+                word.w.Remove(word.k);
+            }
+        }
     }
 
     /// <summary>
@@ -165,6 +253,14 @@ internal sealed class RecordWording
 
         return words;
     }
+
+    private static bool Negated(string sentence) =>
+        sentence.Contains("n't", StringComparison.OrdinalIgnoreCase)
+        || sentence.Contains("n\u2019t", StringComparison.OrdinalIgnoreCase)
+        || Negations.Any(word => TermMatcher.ContainsTerm(sentence, word));
+
+    [GeneratedRegex(@"(?<=[.!?;])\s+")]
+    private static partial Regex SentenceEnd();
 
     /// <summary>Whether the answer names a skill, in the skill's own capitals: "Go" is a language, "go" usually isn't.</summary>
     private static bool Names(string answer, string skill) =>

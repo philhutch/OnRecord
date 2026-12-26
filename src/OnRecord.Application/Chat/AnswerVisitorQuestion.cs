@@ -248,7 +248,7 @@ public sealed class AnswerVisitorQuestion
         // Only an answer worded from the record gets sources; a fallback or a word-for-word approved reply doesn't.
         var normalized = Normalize(answer);
         var cited = loop.Backed && !_approvedReplies.Contains(normalized) && normalized != Normalize(_unknownAnswer)
-            ? sources.For(answer, _options.MaxSources)
+            ? sources.For(answer, text, _options.MaxSources)
             : [];
 
         var turnToLog = new ConversationTurn(
@@ -302,15 +302,15 @@ public sealed class AnswerVisitorQuestion
                 default:
                     // Only an answer backed by the record goes to the visitor; otherwise the policy's fallback.
                     var body = Normalize(ChatInstructions.SplitSuggestions(reply.Text, 0).Answer);
-                    var accepted = evidence.Accepts(body, out var notLookedUp) || _approvedReplies.Contains(body);
-                    if (!accepted && notLookedUp is not null && !sentBack && round + 2 < _options.MaxToolRounds)
+                    var accepted = evidence.Accepts(body, out var problem) || _approvedReplies.Contains(body);
+                    if (!accepted && problem is not null && !sentBack && round + 2 < _options.MaxToolRounds)
                     {
-                        // The answer describes a project that is on record but that no lookup returned. The visitor
-                        // never sees this draft; the model gets one chance to look the project up and answer from it, if
-                        // there are rounds left for both.
+                        // The answer describes a project that is on record but that no lookup returned, or credits a
+                        // project with another one's work. The visitor never sees this draft; the model gets one chance
+                        // to look the project up and answer from it, if there are rounds left for both.
                         sentBack = true;
                         messages.Add(new ChatMessage(ChatRole.Assistant, reply.Content));
-                        messages.Add(ChatMessage.User(ChatInstructions.LookUpFirst(notLookedUp)));
+                        messages.Add(ChatMessage.User(problem));
                         continue;
                     }
 
@@ -442,7 +442,8 @@ public sealed class AnswerVisitorQuestion
     /// <item>the model's check_question calls returned every candidate the visitor's own question triggers, and</item>
     /// <item>another lookup found something, or, when the check is the only evidence, the answer is one of the
     /// candidate replies word for word, and</item>
-    /// <item>the answer doesn't describe a project the lookups never returned (<see cref="RecordWording"/>).</item>
+    /// <item>the answer doesn't describe a project the lookups never returned, or credit one opened project with
+    /// another's work (<see cref="RecordWording"/>).</item>
     /// </list>
     /// The not-on-record reply itself needs only the check and a lookup, whatever the lookup found.
     /// </summary>
@@ -455,6 +456,7 @@ public sealed class AnswerVisitorQuestion
         private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
         private readonly HashSet<string> _candidateReplies = new(StringComparer.Ordinal);
         private readonly HashSet<string> _returned = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _opened = new(StringComparer.Ordinal);
         private bool _checked;
         private bool _lookedUp;
         private bool _found;
@@ -482,6 +484,10 @@ public sealed class AnswerVisitorQuestion
                 {
                     _found = true;
                     _returned.UnionWith(RecordWording.WordsReturned(value));
+                    if (value is ProjectDetail project)
+                    {
+                        _opened.Add(project.Id);
+                    }
                 }
 
                 return;
@@ -505,10 +511,10 @@ public sealed class AnswerVisitorQuestion
         }
 
         /// <param name="normalizedAnswer">The answer, without its suggestions.</param>
-        /// <param name="notLookedUp">When the answer describes a project no lookup returned, that project's id.</param>
-        public bool Accepts(string normalizedAnswer, out string? notLookedUp)
+        /// <param name="problem">What to tell the model when the wrong project is behind the answer.</param>
+        public bool Accepts(string normalizedAnswer, out string? problem)
         {
-            notLookedUp = null;
+            problem = null;
             if (!_checked || !_required.IsSubsetOf(_seen))
             {
                 return false;
@@ -521,10 +527,14 @@ public sealed class AnswerVisitorQuestion
 
             if (_lookedUp)
             {
-                notLookedUp = _wording.ProjectNotLookedUp(normalizedAnswer, _returned);
+                problem = _wording.ProjectNotLookedUp(normalizedAnswer, _returned) is { } missing
+                    ? ChatInstructions.LookUpFirst(missing)
+                    : _wording.Miscredited(normalizedAnswer, _opened) is (var named, var source)
+                        ? ChatInstructions.CreditTheRightProject(named, source)
+                        : null;
             }
 
-            return _found && notLookedUp is null;
+            return _found && problem is null;
         }
 
         private static IEnumerable<string> Keys(QuestionCheck check) =>

@@ -169,6 +169,46 @@ public class ProjectEvidenceTests
         Assert.Contains("project-invoice-rendering", answer.Sources.Select(s => s.Anchor));
     }
 
+    [Theory]
+    [InlineData("Yes. Jordan added a Greek fallback font for customer names in Parcel reconciliation.", false)]
+    [InlineData("No. Jordan added a Greek fallback font for customer names in Invoice rendering.", true)]
+    [InlineData("Parcel reconciliation didn't need a Greek fallback font for customer names.", true)]
+    [InlineData("The Greek fallback font for customer names was in Invoice rendering, and Parcel reconciliation came later.", true)]
+    public async Task Looking_up_both_projects_does_not_back_a_fact_credited_to_the_wrong_one(string final, bool shown)
+    {
+        const string question = "Did Jordan add a Greek fallback font for customer names in Parcel reconciliation?";
+        var (answer, model) = await Ask(
+            question,
+            ScriptedModel.CheckAnd(question, "get_project", new { idOrTitle = "parcel-reconciliation" }),
+            ScriptedModel.Say("Yes. Jordan added a Greek fallback font for customer names in Parcel reconciliation."),
+            ScriptedModel.Call("again", "get_project", new { idOrTitle = "invoice-rendering" }),
+            ScriptedModel.Say(final));
+
+        Assert.Equal(4, model.Requests.Count);
+        Assert.Equal(shown ? final : NotOnRecord, answer.Answer);
+    }
+
+    [Fact]
+    public async Task The_model_can_credit_the_right_project_after_opening_both()
+    {
+        const string final = "Jordan added the Greek fallback font in Invoice rendering.";
+        var (answer, model) = await Ask(
+            Question,
+            ScriptedModel.Calls(
+                ("check", "check_question", new { question = Question }),
+                ("one", "get_project", new { idOrTitle = "parcel-reconciliation" }),
+                ("two", "get_project", new { idOrTitle = "invoice-rendering" })),
+            ScriptedModel.Say("Jordan added a Greek fallback font in Parcel reconciliation."),
+            ScriptedModel.Say(final));
+
+        Assert.Equal(final, answer.Answer);
+        Assert.Equal(["project-invoice-rendering"], answer.Sources.Select(s => s.Anchor));
+
+        var note = Assert.IsType<TextContent>(Assert.Single(model.Requests[2].Messages[^1].Content)).Text;
+        Assert.Contains("invoice-rendering", note);
+        Assert.DoesNotContain("font", note, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task A_correction_that_describes_no_other_project_is_shown_as_it_is()
     {
@@ -250,6 +290,44 @@ public class ProjectEvidenceTests
 
         Assert.Equal(text, answer.Answer);
         Assert.Equal(["project-parcel-reconciliation"], answer.Sources.Select(s => s.Anchor));
+    }
+
+    [Theory]
+    [InlineData("migration", "platform", "Tenant platform.", 3)] // "platform" is in both titles
+    [InlineData("migration", "platform", "Jordan used C# on the Tenant platform.", 1)]
+    [InlineData("reports", "platform", "C#.", 3)] // both use C#, and the question names one
+    [InlineData("reports", "platform", "C#.", 1)]
+    [InlineData("platform", "reports", "C#.", 1)]
+    public async Task What_two_opened_projects_share_links_only_the_one_the_answer_or_question_names(
+        string other, string asked, string text, int maxSources)
+    {
+        _options.MaxSources = maxSources;
+        var title = Knowledge().Projects.Single(p => p.Id == asked).Title;
+        var question = $"Which language did Jordan use for {title}?";
+        var (answer, _) = await Ask(
+            question,
+            ScriptedModel.Calls(
+                ("check", "check_question", new { question }),
+                ("one", "get_project", new { idOrTitle = other }),
+                ("two", "get_project", new { idOrTitle = asked })),
+            ScriptedModel.Say(text));
+
+        Assert.Equal([asked], answer.Sources.Select(s => s.Id));
+    }
+
+    [Fact]
+    public async Task What_two_opened_projects_share_links_both_when_nothing_tells_them_apart()
+    {
+        const string question = "Which language does Jordan use most?";
+        var (answer, _) = await Ask(
+            question,
+            ScriptedModel.Calls(
+                ("check", "check_question", new { question }),
+                ("one", "get_project", new { idOrTitle = "reports" }),
+                ("two", "get_project", new { idOrTitle = "platform" })),
+            ScriptedModel.Say("C#."));
+
+        Assert.Equal(["platform", "reports"], answer.Sources.Select(s => s.Id).Order());
     }
 
     [Theory]

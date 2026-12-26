@@ -19,7 +19,8 @@ namespace OnRecord.Application.Chat;
 /// <item>A role is left out when a project under it is already a source, since the project's section sits inside the
 /// role's.</item>
 /// </list>
-/// Sources come in the order the answer names them, then any looked-up project it doesn't name.
+/// Sources come in the order the answer names them, then any looked-up project it doesn't name, the one it draws on
+/// most first.
 /// </summary>
 internal sealed class AnswerSources
 {
@@ -90,8 +91,11 @@ internal sealed class AnswerSources
         }
     }
 
-    /// <summary>The sources for <paramref name="answer"/>, at most <paramref name="max"/>.</summary>
-    public IReadOnlyList<ChatSource> For(string answer, int max)
+    /// <summary>
+    /// The sources for <paramref name="answer"/>, at most <paramref name="max"/>. The <paramref name="question"/> only
+    /// decides between projects that back the answer equally well.
+    /// </summary>
+    public IReadOnlyList<ChatSource> For(string answer, string question, int max)
     {
         if (max <= 0 || string.IsNullOrWhiteSpace(answer))
         {
@@ -113,15 +117,17 @@ internal sealed class AnswerSources
         var reserved = kept.Select(k => (k.Start, k.End)).ToList();
 
         var found = new List<(int Position, int Rank, int Order, ChatSource Source, string RoleId)>();
-        var behind = _wording.ProjectsBehind(answer, _lookedUp);
+        var behind = _wording.ProjectsBehind(answer, _lookedUp, exact.ContainsKey, id => NamedIn(question, _projects[id].Title)).ToList();
         foreach (var id in _projectIds)
         {
             var project = _projects[id];
             var (position, rank) = exact.TryGetValue(id, out var whole) ? (whole, 0) : (PartlyNamedAt(answer, project.Title, reserved), 1);
-            if (position >= 0 || behind.Contains(id))
+            var strength = behind.IndexOf(id);
+            if (position >= 0 || strength >= 0)
             {
-                var at = position >= 0 ? position : int.MaxValue;
-                found.Add((at, rank, found.Count, new ChatSource(ChatSourceKind.Project, project.Id, project.Title), project.RoleId));
+                // A project the answer doesn't name goes after the named ones, the one it draws on most first.
+                var (at, order) = position >= 0 ? (position, found.Count) : (int.MaxValue, strength);
+                found.Add((at, rank, order, new ChatSource(ChatSourceKind.Project, project.Id, project.Title), project.RoleId));
             }
         }
 
@@ -149,6 +155,9 @@ internal sealed class AnswerSources
             .Select(f => f.Source)
             .ToList();
     }
+
+    private static bool NamedIn(string question, string title) =>
+        TermMatcher.ContainsTerm(question, title) || PartlyNamedAt(question, title, []) >= 0;
 
     private void AddProjects(IEnumerable<string> ids)
     {
