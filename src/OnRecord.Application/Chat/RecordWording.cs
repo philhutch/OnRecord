@@ -9,8 +9,9 @@ namespace OnRecord.Application.Chat;
 /// font" points to one project while "customers" hardly points anywhere.
 /// </summary>
 /// <remarks>
-/// It compares words, not meaning. It can tell that an answer describes a project nobody looked up; it can't tell
-/// that a sentence about the right project gets a detail wrong.
+/// It compares words, not meaning. It can tell that an answer describes a project nobody looked up, unless the answer
+/// is reworded so far that it shares almost no words with that project. It can't tell that a sentence about the right
+/// project gets a detail wrong.
 /// </remarks>
 internal sealed class RecordWording
 {

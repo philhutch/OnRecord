@@ -152,6 +152,21 @@ public class ProjectEvidenceTests
     }
 
     [Theory]
+    [InlineData("invoice-rendering", "project-invoice-rendering")]
+    [InlineData("parcel-reconciliation", null)] // known limit: too few of the project's own words to tell which one it is
+    public async Task A_reworded_claim_is_shown_and_linked_only_to_the_project_it_came_from(string opened, string? link)
+    {
+        const string question = "What fixed missing Greek letters on old printers?";
+        const string reworded = "Jordan included a backup typeface in the document so older printers could display the Greek alphabet.";
+        var (answer, model) = await Ask(
+            question, ScriptedModel.CheckAnd(question, "get_project", new { idOrTitle = opened }), ScriptedModel.Say(reworded));
+
+        Assert.Equal(reworded, answer.Answer);
+        Assert.Equal(link, answer.Sources.SingleOrDefault()?.Anchor);
+        Assert.Equal(2, model.Requests.Count);
+    }
+
+    [Theory]
     [InlineData("find_evidence", """{"skill":"Kafka"}""")]
     [InlineData("match_requirements", """{"requirements":["Kafka","Terraform"]}""")]
     [InlineData("get_project", """{"idOrTitle":"Kafka rollout"}""")]
