@@ -104,20 +104,12 @@ internal sealed class AnswerSources
 
         // Whole titles first. Their spans are then reserved, so a partial match made only of words inside another
         // project's whole title ("Order platform" inside "Order platform migration") doesn't count.
-        // A title found only inside a longer title ("Order platform" in "Order platform migration") doesn't name its
-        // project; it still does where it also appears on its own.
-        var spans = _projectIds
-            .SelectMany(id => TermMatcher.IndexesOfTerm(answer, _projects[id].Title)
-                .Select(i => (Id: id, Start: i, End: i + _projects[id].Title.Trim().Length)))
-            .ToList();
-        var kept = spans
-            .Where(a => !spans.Any(b => b.End - b.Start > a.End - a.Start && a.Start >= b.Start && a.End <= b.End))
-            .ToList();
+        var kept = _wording.WholeTitles(answer, _projectIds);
         var exact = kept.GroupBy(k => k.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Min(k => k.Start), StringComparer.Ordinal);
         var reserved = kept.Select(k => (k.Start, k.End)).ToList();
 
         var found = new List<(int Position, int Rank, int Order, ChatSource Source, string RoleId)>();
-        var behind = _wording.ProjectsBehind(answer, _lookedUp, exact.ContainsKey, id => NamedIn(question, _projects[id].Title)).ToList();
+        var behind = _wording.ProjectsBehind(answer, _lookedUp, exact.ContainsKey, tied => NamedIn(question, tied)).ToList();
         foreach (var id in _projectIds)
         {
             var project = _projects[id];
@@ -156,8 +148,14 @@ internal sealed class AnswerSources
             .ToList();
     }
 
-    private static bool NamedIn(string question, string title) =>
-        TermMatcher.ContainsTerm(question, title) || PartlyNamedAt(question, title, []) >= 0;
+    /// <summary>Those of the projects the question names: by whole title if it does that for any, otherwise in part.</summary>
+    private List<string> NamedIn(string question, IReadOnlyList<string> ids)
+    {
+        var titles = _wording.WholeTitles(question, _projectIds);
+        var whole = ids.Where(id => titles.Any(t => t.Id == id)).ToList();
+        var reserved = titles.Select(t => (t.Start, t.End)).ToList();
+        return whole.Count > 0 ? whole : ids.Where(id => PartlyNamedAt(question, _projects[id].Title, reserved) >= 0).ToList();
+    }
 
     private void AddProjects(IEnumerable<string> ids)
     {

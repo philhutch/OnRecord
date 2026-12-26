@@ -43,12 +43,6 @@ internal sealed partial class RecordWording
         "without", "work", "worked", "working", "would", "you", "your",
     };
 
-    /// <summary>Words that make a sentence say what a project was not, which is no claim about it.</summary>
-    private static readonly HashSet<string> Negations = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "no", "not", "never", "none", "neither", "nor", "without", "rather", "instead", "unlike", "cannot",
-    };
-
     private readonly Dictionary<string, string> _titles;
     private readonly Dictionary<string, HashSet<string>> _projects;
     private readonly Dictionary<string, int> _projectsUsing;
@@ -92,20 +86,21 @@ internal sealed partial class RecordWording
     /// <summary>
     /// A sentence that credits one opened project, by its title, with what the record says about another: the project it
     /// names and the one its words come from. Null when there is none. Looking up both projects is not enough to say
-    /// that. A sentence that names both, or that says what a project was not, is left alone.
+    /// that. A sentence that names both is left alone, and so is what it says didn't happen.
     /// </summary>
     public (string Named, string Source)? Miscredited(string answer, IReadOnlyCollection<string> opened)
     {
         foreach (var sentence in SentenceEnd().Split(answer))
         {
-            var named = opened.Where(id => TermMatcher.ContainsTerm(sentence, _titles[id])).ToList();
-            if (named.Count != 1 || Negated(sentence))
+            var asserted = Asserted(sentence);
+            var named = WholeTitles(sentence, opened).Select(t => t.Id).Distinct(StringComparer.Ordinal).ToList();
+            if (named.Count != 1 || !TermMatcher.ContainsTerm(asserted, _titles[named[0]]))
             {
                 continue;
             }
 
             // The title itself is the claim, so it backs nothing.
-            var words = Words(sentence);
+            var words = Words(asserted);
             words.ExceptWith(_neutral);
             words.ExceptWith(Words(_titles[named[0]]));
             if (StrongerElsewhere(words, _projects[named[0]], opened, MiscreditMargin) is { } source)
@@ -115,6 +110,20 @@ internal sealed partial class RecordWording
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Where the text names one of these projects by its whole title. A title found only inside a longer one ("Order
+    /// platform" in "Order platform migration") doesn't name its project; it still does where it also appears on its own.
+    /// </summary>
+    public IReadOnlyList<(string Id, int Start, int End)> WholeTitles(string text, IEnumerable<string> ids)
+    {
+        var spans = ids
+            .SelectMany(id => TermMatcher.IndexesOfTerm(text, _titles[id]).Select(i => (Id: id, Start: i, End: i + _titles[id].Trim().Length)))
+            .ToList();
+        return spans
+            .Where(a => !spans.Any(b => b.End - b.Start > a.End - a.Start && a.Start >= b.Start && a.End <= b.End))
+            .ToList();
     }
 
     /// <summary>
@@ -138,11 +147,11 @@ internal sealed partial class RecordWording
     /// <summary>
     /// Which of the <paramref name="opened"/> projects the answer draws on: those it <paramref name="names"/>, then the
     /// strongest first. Each further project needs words of its own, not only ones that an earlier project already
-    /// explains. When several explain the answer equally well, as with a bare "C#", the one the visitor
-    /// <paramref name="askedAbout"/> is taken, or all of them when that doesn't settle it.
+    /// explains. When several explain the answer equally well, as with a bare "C#", those the visitor asked about are
+    /// taken (<paramref name="askedAbout"/> picks them out), or all of them when the question names none.
     /// </summary>
     public IReadOnlyList<string> ProjectsBehind(
-        string answer, IReadOnlyCollection<string> opened, Func<string, bool> names, Func<string, bool> askedAbout)
+        string answer, IReadOnlyCollection<string> opened, Func<string, bool> names, Func<IReadOnlyList<string>, IReadOnlyList<string>> askedAbout)
     {
         var words = Words(answer);
         words.ExceptWith(_neutral);
@@ -166,17 +175,21 @@ internal sealed partial class RecordWording
             }
 
             var strongest = opened.Where(id => weights.TryGetValue(id, out var weight) && best - weight < 1e-9).ToList();
-            var asked = strongest.Where(askedAbout).ToList();
-            Take(asked.Count == 1 ? asked : strongest);
+            var asked = askedAbout(strongest);
+            Take(asked.Count > 0 ? asked : strongest);
         }
 
         return behind;
 
-        void Take(List<string> ids)
+        void Take(IReadOnlyList<string> ids)
         {
             behind.AddRange(ids);
             var explained = ids.SelectMany(id => left[id].Keys).ToHashSet(StringComparer.Ordinal);
-            ids.ForEach(id => left.Remove(id));
+            foreach (var id in ids)
+            {
+                left.Remove(id);
+            }
+
             foreach (var word in left.Values.SelectMany(w => w.Keys.Where(explained.Contains).Select(k => (w, k))).ToList())
             {
                 word.w.Remove(word.k);
@@ -254,10 +267,23 @@ internal sealed partial class RecordWording
         return words;
     }
 
-    private static bool Negated(string sentence) =>
-        sentence.Contains("n't", StringComparison.OrdinalIgnoreCase)
-        || sentence.Contains("n\u2019t", StringComparison.OrdinalIgnoreCase)
-        || Negations.Any(word => TermMatcher.ContainsTerm(sentence, word));
+    /// <summary>
+    /// The part of a sentence that says something did happen. An opening phrase such as "No," or "Without a rewrite," is
+    /// left out, and so is everything from the first "not" or "without" on: "Order search had no" of "Order search had no
+    /// audit log" claims nothing, while "Order search got an audit log" of "... an audit log without a rewrite" does.
+    /// </summary>
+    private static string Asserted(string sentence)
+    {
+        var rest = OpeningDenial().Replace(sentence, "");
+        var denial = Denial().Match(rest);
+        return denial.Success ? rest[..denial.Index] : rest;
+    }
+
+    [GeneratedRegex(@"^(?:yes,\s*)?(?:(?:with\s+)?(?:no|not|without|unlike|instead|rather)\b[^,]*,\s*)+", RegexOptions.IgnoreCase)]
+    private static partial Regex OpeningDenial();
+
+    [GeneratedRegex(@"\b(?:no|not|never|none|neither|nor|without|unlike|cannot|rather\s+than|instead\s+of|\w+n['\u2019]t)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Denial();
 
     [GeneratedRegex(@"(?<=[.!?;])\s+")]
     private static partial Regex SentenceEnd();

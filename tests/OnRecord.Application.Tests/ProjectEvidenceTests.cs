@@ -173,6 +173,11 @@ public class ProjectEvidenceTests
     [InlineData("Yes. Jordan added a Greek fallback font for customer names in Parcel reconciliation.", false)]
     [InlineData("No. Jordan added a Greek fallback font for customer names in Invoice rendering.", true)]
     [InlineData("Parcel reconciliation didn't need a Greek fallback font for customer names.", true)]
+    [InlineData("The Greek fallback font for customer names wasn't part of Parcel reconciliation.", true)]
+    [InlineData("Unlike Parcel reconciliation, the invoice work added a Greek fallback font for customer names.", true)]
+    [InlineData("In Parcel reconciliation, Jordan added a Greek fallback font so customer names printed without empty boxes.", false)]
+    [InlineData("Without a rewrite, Jordan added a Greek fallback font for customer names in Parcel reconciliation.", false)]
+    [InlineData("In Invoice rendering, Jordan added a Greek fallback font so customer names printed without empty boxes.", true)]
     [InlineData("The Greek fallback font for customer names was in Invoice rendering, and Parcel reconciliation came later.", true)]
     public async Task Looking_up_both_projects_does_not_back_a_fact_credited_to_the_wrong_one(string final, bool shown)
     {
@@ -313,6 +318,32 @@ public class ProjectEvidenceTests
             ScriptedModel.Say(text));
 
         Assert.Equal([asked], answer.Sources.Select(s => s.Id));
+    }
+
+    [Theory]
+    [InlineData("Order platform", 1)] // inside the title the question names
+    [InlineData("Order platform redesign", 1)] // shares two of its words
+    [InlineData("Order platform redesign", 4)]
+    public async Task The_whole_title_in_the_question_wins_over_one_that_overlaps_it(string otherTitle, int maxSources)
+    {
+        const string question = "Which language did Jordan use for Order platform migration?";
+        var knowledge = RecordQueriesTests.Knowledge();
+        knowledge = knowledge with
+        {
+            Projects = [.. knowledge.Projects.Select(p => p.Id == "platform" ? p with { Title = otherTitle } : p)],
+        };
+        var model = new ScriptedModel(
+            ScriptedModel.Calls(
+                ("check", "check_question", new { question }),
+                ("one", "get_project", new { idOrTitle = "platform" }),
+                ("two", "get_project", new { idOrTitle = "migration" })),
+            ScriptedModel.Say("C#."));
+        var chat = new AnswerVisitorQuestion(
+            model, new RecordToolbox(new RecordQueries(knowledge), knowledge), new FakeGuard(), new FakeLog(), knowledge,
+            new ChatOptions { MaxSources = maxSources });
+        var answer = await chat.AskAsync(new VisitorQuestion(question, null, "client-1"));
+
+        Assert.Equal(["migration"], answer.Sources.Select(s => s.Id));
     }
 
     [Fact]
