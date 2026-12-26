@@ -1,0 +1,192 @@
+using OnRecord.Application.Chat;
+using OnRecord.Application.Queries;
+using OnRecord.Application.Tools;
+using OnRecord.Domain.Knowledge;
+
+namespace OnRecord.Application.Tests;
+
+/// <summary>A claim about a project needs a lookup that returned that project, not just any lookup (#139).</summary>
+public class ProjectEvidenceTests
+{
+    private const string Question = "How was the invoice printing problem fixed?";
+    private const string Claim = "Jordan added a Greek fallback font, so customer names stopped printing as empty boxes.";
+    private const string NotOnRecord = "Not on record.";
+
+    private readonly ChatOptions _options = new();
+
+    private static KnowledgeBase Knowledge()
+    {
+        var knowledge = RecordQueriesTests.Knowledge();
+        return knowledge with
+        {
+            Projects =
+            [
+                .. knowledge.Projects,
+                new Project("invoice-rendering", "Invoice rendering", "fabrikam", new MonthYear(2017, 3), new MonthYear(2017, 9), ["C#"],
+                    "Rebuilt how invoices are printed.",
+                    "Some customer names printed as empty boxes. Jordan traced it to a missing typeface and added a Greek fallback font."),
+                new Project("parcel-reconciliation", "Parcel reconciliation", "contoso", new MonthYear(2019, 1), new MonthYear(2019, 6), ["C#"],
+                    "Matched courier scans with orders every night.",
+                    "Jordan wrote a scheduled job that compared courier scans with shipped orders and listed the differences for the warehouse."),
+            ],
+        };
+    }
+
+    private async Task<(ChatAnswer Answer, ScriptedModel Model)> Ask(string question, params ChatModelReply[] replies)
+    {
+        var knowledge = Knowledge();
+        var model = new ScriptedModel(replies);
+        var chat = new AnswerVisitorQuestion(
+            model, new RecordToolbox(new RecordQueries(knowledge), knowledge), new FakeGuard(), new FakeLog(), knowledge, _options);
+        return (await chat.AskAsync(new VisitorQuestion(question, null, "client-1")), model);
+    }
+
+    private static ChatModelReply Open(string project) => ScriptedModel.CheckAnd(Question, "get_project", new { idOrTitle = project });
+
+    [Fact]
+    public async Task A_claim_with_no_lookup_gets_the_fallback()
+    {
+        var (answer, _) = await Ask(Question, ScriptedModel.Call("check", "check_question", new { question = Question }), ScriptedModel.Say(Claim));
+
+        Assert.Equal(NotOnRecord, answer.Answer);
+        Assert.Empty(answer.Sources);
+    }
+
+    [Fact]
+    public async Task A_claim_from_the_project_it_describes_is_shown_with_its_link()
+    {
+        var (answer, model) = await Ask(Question, Open("invoice-rendering"), ScriptedModel.Say(Claim));
+
+        Assert.Equal(Claim, answer.Answer);
+        Assert.Equal(["project-invoice-rendering"], answer.Sources.Select(s => s.Anchor));
+        Assert.Equal(2, model.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData("parcel-reconciliation")] // an unrelated project
+    [InlineData("no-such-project")]
+    public async Task A_claim_about_a_project_no_lookup_returned_never_reaches_the_visitor(string opened)
+    {
+        var (answer, model) = await Ask(Question, Open(opened), ScriptedModel.Say(Claim), ScriptedModel.Say(Claim));
+
+        Assert.Equal(NotOnRecord, answer.Answer);
+        Assert.Empty(answer.Sources);
+        Assert.Equal(3, model.Requests.Count); // sent back once, not again and again
+    }
+
+    [Theory]
+    [InlineData("parcel-reconciliation")]
+    [InlineData("no-such-project")]
+    public async Task The_model_can_look_up_the_missing_project_and_answer_from_it(string opened)
+    {
+        const string final = "The boxes came from a missing typeface. Jordan added a Greek fallback font.";
+        var (answer, model) = await Ask(
+            Question,
+            Open(opened),
+            ScriptedModel.Say(Claim),
+            ScriptedModel.Call("again", "get_project", new { idOrTitle = "invoice-rendering" }),
+            ScriptedModel.Say(final));
+
+        Assert.Equal(final, answer.Answer);
+        Assert.Equal(["project-invoice-rendering"], answer.Sources.Select(s => s.Anchor));
+
+        // The engine names the project to look up and gives away none of its facts.
+        var note = Assert.IsType<TextContent>(Assert.Single(model.Requests[2].Messages[^1].Content)).Text;
+        Assert.Contains("invoice-rendering", note);
+        Assert.DoesNotContain("font", note, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Greek", note, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Sending_an_answer_back_stays_within_the_round_limit()
+    {
+        _options.MaxToolRounds = 2;
+
+        var (answer, model) = await Ask(Question, Open("parcel-reconciliation"), ScriptedModel.Say(Claim));
+
+        Assert.Equal(NotOnRecord, answer.Answer);
+        Assert.Equal(2, model.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Links_only_the_opened_project_the_answer_uses()
+    {
+        var (answer, _) = await Ask(
+            Question,
+            ScriptedModel.Calls(
+                ("check", "check_question", new { question = Question }),
+                ("one", "get_project", new { idOrTitle = "parcel-reconciliation" }),
+                ("two", "get_project", new { idOrTitle = "invoice-rendering" })),
+            ScriptedModel.Say(Claim));
+
+        Assert.Equal(Claim, answer.Answer);
+        Assert.Equal(["project-invoice-rendering"], answer.Sources.Select(s => s.Anchor));
+    }
+
+    [Fact]
+    public async Task Links_both_opened_projects_when_the_answer_uses_both()
+    {
+        const string question = "Which bugs and batch jobs has Jordan handled?";
+        var (answer, _) = await Ask(
+            question,
+            ScriptedModel.Calls(
+                ("check", "check_question", new { question }),
+                ("one", "get_project", new { idOrTitle = "parcel-reconciliation" }),
+                ("two", "get_project", new { idOrTitle = "invoice-rendering" })),
+            ScriptedModel.Say("Jordan added a Greek fallback font for customer names, and wrote a nightly comparison of courier scans with shipped orders."));
+
+        Assert.Equal(["project-invoice-rendering", "project-parcel-reconciliation"], answer.Sources.Select(s => s.Anchor).Order());
+    }
+
+    [Fact]
+    public async Task A_few_words_in_common_with_another_project_do_not_count_against_an_answer()
+    {
+        // "empty" and "names" are also in the invoice project, but the answer is about the parcel one.
+        const string text = "Jordan's scheduled job compared courier scans with shipped orders for the warehouse, and left out empty names.";
+        const string question = "What did the nightly job do?";
+        var (answer, _) = await Ask(
+            question, ScriptedModel.CheckAnd(question, "get_project", new { idOrTitle = "parcel-reconciliation" }), ScriptedModel.Say(text));
+
+        Assert.Equal(text, answer.Answer);
+        Assert.Equal(["project-parcel-reconciliation"], answer.Sources.Select(s => s.Anchor));
+    }
+
+    [Theory]
+    [InlineData("find_evidence", """{"skill":"Kafka"}""")]
+    [InlineData("match_requirements", """{"requirements":["Kafka","Terraform"]}""")]
+    [InlineData("get_project", """{"idOrTitle":"Kafka rollout"}""")]
+    public async Task A_lookup_that_found_nothing_backs_no_claim(string tool, string arguments)
+    {
+        const string question = "Has Jordan used Kafka?";
+        var (answer, _) = await Ask(
+            question,
+            ScriptedModel.CheckAnd(question, tool, System.Text.Json.JsonDocument.Parse(arguments).RootElement),
+            ScriptedModel.Say("Yes, Jordan ran Kafka for years."));
+
+        Assert.Equal(NotOnRecord, answer.Answer);
+    }
+
+    [Fact]
+    public async Task The_not_on_record_reply_keeps_its_suggestions_when_nothing_was_found()
+    {
+        const string question = "Has Jordan used Kafka?";
+        var (answer, _) = await Ask(
+            question,
+            ScriptedModel.CheckAnd(question, "find_evidence", new { skill = "Kafka" }),
+            ScriptedModel.Say($"{NotOnRecord}\n>> What has Jordan built with C#?"));
+
+        Assert.Equal(NotOnRecord, answer.Answer);
+        Assert.Equal(["What has Jordan built with C#?"], answer.Suggestions);
+    }
+
+    [Fact]
+    public async Task A_listed_skill_without_a_project_still_backs_its_own_caveat()
+    {
+        const string text = "Jordan knows Kubernetes, but no project shows it.";
+        const string question = "Does Jordan know Kubernetes?";
+        var (answer, _) = await Ask(
+            question, ScriptedModel.CheckAnd(question, "find_evidence", new { skill = "Kubernetes" }), ScriptedModel.Say(text));
+
+        Assert.Equal(text, answer.Answer);
+    }
+}

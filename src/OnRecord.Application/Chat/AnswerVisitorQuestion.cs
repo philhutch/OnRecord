@@ -66,6 +66,7 @@ public sealed class AnswerVisitorQuestion
     private readonly TimeProvider _time;
     private readonly OnRecordMetrics? _metrics;
     private readonly string _instructions;
+    private readonly RecordWording _wording;
     private readonly string _unknownAnswer;
     private readonly KnowledgeBase _knowledge;
     private readonly HashSet<string> _approvedReplies;
@@ -93,6 +94,7 @@ public sealed class AnswerVisitorQuestion
         _metrics = metrics;
         _instructions = ChatInstructions.For(knowledge, options.ExtraInstructions, options.MaxSuggestions);
         _unknownAnswer = knowledge.Policy.UnknownAnswer;
+        _wording = new RecordWording(knowledge);
         _sourceTags = (options.SourceTags ?? []).Select(t => t.Trim().ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
 
         // Replies the owner wrote word for word. One of these can go out even when no lookup matched the question,
@@ -228,8 +230,8 @@ public sealed class AnswerVisitorQuestion
 
         messages.Add(ChatMessage.User(text));
 
-        var sources = new AnswerSources(_knowledge);
-        var loop = await RunToolLoopAsync(usageRequest, messages, new EvidenceCheck(_toolbox, text), sources, stats, cancellationToken).ConfigureAwait(false);
+        var sources = new AnswerSources(_knowledge, _wording);
+        var loop = await RunToolLoopAsync(usageRequest, messages, new EvidenceCheck(_toolbox, _wording, _unknownAnswer, text), sources, stats, cancellationToken).ConfigureAwait(false);
         if (loop.BudgetSpent)
         {
             stats.FallbackReason = "budget_spent";
@@ -275,6 +277,7 @@ public sealed class AnswerVisitorQuestion
         UsageRequest usageRequest, List<ChatMessage> messages, EvidenceCheck evidence, AnswerSources sources, AskStats stats, CancellationToken cancellationToken)
     {
         var toolsCalled = new List<string>();
+        var sentBack = false;
         for (var round = 0; ; round++)
         {
             var request = new ChatRequest(_instructions, messages, _toolbox.Tools);
@@ -299,7 +302,17 @@ public sealed class AnswerVisitorQuestion
                 default:
                     // Only an answer backed by the record goes to the visitor; otherwise the policy's fallback.
                     var body = Normalize(ChatInstructions.SplitSuggestions(reply.Text, 0).Answer);
-                    var accepted = evidence.Accepts(body) || _approvedReplies.Contains(body);
+                    var accepted = evidence.Accepts(body, out var notLookedUp) || _approvedReplies.Contains(body);
+                    if (!accepted && notLookedUp is not null && !sentBack && round + 1 < _options.MaxToolRounds)
+                    {
+                        // The answer describes a project that is on record but that no lookup returned. The visitor
+                        // never sees this draft; the model gets one chance to look the project up and answer from it.
+                        sentBack = true;
+                        messages.Add(new ChatMessage(ChatRole.Assistant, reply.Content));
+                        messages.Add(ChatMessage.User(ChatInstructions.LookUpFirst(notLookedUp)));
+                        continue;
+                    }
+
                     if (!accepted)
                     {
                         stats.FallbackReason = "unbacked";
@@ -321,7 +334,7 @@ public sealed class AnswerVisitorQuestion
                 toolsCalled.Add(call.Name);
                 stats.ToolCalls++;
                 var (result, value) = _toolbox.Execute(call);
-                evidence.Add(call, result);
+                evidence.Add(call, result, value);
                 sources.Add(value);
                 results.Add(result);
             }
@@ -426,26 +439,37 @@ public sealed class AnswerVisitorQuestion
     /// words, so a model that paraphrases the question can't drop a keyword. An answer is accepted when:
     /// <list type="bullet">
     /// <item>the model's check_question calls returned every candidate the visitor's own question triggers, and</item>
-    /// <item>another lookup succeeded, or, when the check is the only evidence, the answer is one of the candidate
-    /// replies word for word.</item>
+    /// <item>another lookup found something, or, when the check is the only evidence, the answer is one of the
+    /// candidate replies word for word, and</item>
+    /// <item>the answer doesn't describe a project the lookups never returned (<see cref="RecordWording"/>).</item>
     /// </list>
+    /// The not-on-record reply itself needs only the check and a lookup, whatever the lookup found.
     /// </summary>
     private sealed class EvidenceCheck
     {
         private readonly RecordToolbox _toolbox;
+        private readonly RecordWording _wording;
+        private readonly string _unknownAnswer;
+        private readonly string _question;
         private readonly HashSet<string> _required;
         private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
         private readonly HashSet<string> _candidateReplies = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _returned = new(StringComparer.Ordinal);
         private bool _checked;
         private bool _lookedUp;
+        private bool _found;
 
-        public EvidenceCheck(RecordToolbox toolbox, string question)
+        public EvidenceCheck(RecordToolbox toolbox, RecordWording wording, string unknownAnswer, string question)
         {
             _toolbox = toolbox;
+            _wording = wording;
+            _unknownAnswer = Normalize(unknownAnswer);
+            _question = question;
             _required = Keys(toolbox.CheckQuestion(question)).ToHashSet(StringComparer.Ordinal);
         }
 
-        public void Add(ToolCallContent call, ToolResultContent result)
+        /// <summary>Adds one lookup: what the model was sent, and the lookup's own result object (null on an error).</summary>
+        public void Add(ToolCallContent call, ToolResultContent result, object? value)
         {
             if (result.IsError)
             {
@@ -455,6 +479,12 @@ public sealed class AnswerVisitorQuestion
             if (call.Name != RecordToolText.CheckQuestion)
             {
                 _lookedUp = true;
+                if (RecordToolbox.FoundSomething(value))
+                {
+                    _found = true;
+                    _returned.UnionWith(RecordWording.WordsInJson(result.Result));
+                }
+
                 return;
             }
 
@@ -466,13 +496,37 @@ public sealed class AnswerVisitorQuestion
                 _checked = true;
                 _seen.UnionWith(Keys(check));
                 _candidateReplies.UnionWith(check.Candidates.Select(c => Normalize(c.Reply)));
+
+                // The replies only, not the question the result repeats: the model wrote that itself.
+                foreach (var candidate in check.Candidates)
+                {
+                    _returned.UnionWith(RecordWording.Words(candidate.Reply));
+                }
             }
         }
 
-        public bool Accepts(string normalizedAnswer) =>
-            _checked
-            && _required.IsSubsetOf(_seen)
-            && (_lookedUp || _candidateReplies.Contains(normalizedAnswer));
+        /// <param name="normalizedAnswer">The answer, without its suggestions.</param>
+        /// <param name="notLookedUp">When the answer describes a project no lookup returned, that project's id.</param>
+        public bool Accepts(string normalizedAnswer, out string? notLookedUp)
+        {
+            notLookedUp = null;
+            if (!_checked || !_required.IsSubsetOf(_seen))
+            {
+                return false;
+            }
+
+            if (_candidateReplies.Contains(normalizedAnswer) || (_lookedUp && normalizedAnswer == _unknownAnswer))
+            {
+                return true;
+            }
+
+            if (_lookedUp)
+            {
+                notLookedUp = _wording.ProjectNotLookedUp(normalizedAnswer, _question, _returned);
+            }
+
+            return _found && notLookedUp is null;
+        }
 
         private static IEnumerable<string> Keys(QuestionCheck check) =>
             check.Candidates.Select(c => $"{c.Kind}:{c.FaqQuestion ?? c.DeclinedTopic}");

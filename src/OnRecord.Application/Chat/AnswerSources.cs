@@ -8,7 +8,8 @@ namespace OnRecord.Application.Chat;
 /// Collects the roles and projects one answer's lookups returned, then picks the ones the answer is about. Deterministic:
 /// no model is asked which records it used.
 /// <list type="bullet">
-/// <item>A project fetched on its own with <c>get_project</c> is always a source.</item>
+/// <item>A project fetched on its own with <c>get_project</c> is a source when the answer names it or draws on it
+/// (<see cref="RecordWording"/>), so a project the model opened and didn't use is left out.</item>
 /// <item>A role or project that came back in a list (<c>find_evidence</c>, <c>match_requirements</c>,
 /// <c>list_experience</c>, <c>get_overview</c>) is a source only when the answer names it: the project's title, or
 /// at least half its words, or the role's employer (and its job title too, when several roles share the employer).
@@ -32,6 +33,7 @@ internal sealed class AnswerSources
         "co", "company", "corp", "corporation", "gmbh", "inc", "incorporated", "limited", "llc", "llp", "ltd", "plc",
     };
 
+    private readonly RecordWording _wording;
     private readonly Dictionary<string, Project> _projects;
     private readonly Dictionary<string, Role> _roles;
     private readonly ILookup<string, Role> _rolesByEmployer;
@@ -39,8 +41,9 @@ internal sealed class AnswerSources
     private readonly HashSet<string> _lookedUp = new(StringComparer.Ordinal);
     private readonly List<string> _roleIds = [];
 
-    public AnswerSources(KnowledgeBase knowledge)
+    public AnswerSources(KnowledgeBase knowledge, RecordWording wording)
     {
+        _wording = wording;
         _projects = knowledge.Projects.ToDictionary(p => p.Id, StringComparer.Ordinal);
         _roles = knowledge.Roles.ToDictionary(r => r.Id, StringComparer.Ordinal);
         _rolesByEmployer = knowledge.Roles.ToLookup(r => EmployerName(r.Employer), StringComparer.OrdinalIgnoreCase);
@@ -110,11 +113,12 @@ internal sealed class AnswerSources
         var reserved = kept.Select(k => (k.Start, k.End)).ToList();
 
         var found = new List<(int Position, int Rank, int Order, ChatSource Source, string RoleId)>();
+        var behind = _wording.ProjectsBehind(answer, _lookedUp);
         foreach (var id in _projectIds)
         {
             var project = _projects[id];
             var (position, rank) = exact.TryGetValue(id, out var whole) ? (whole, 0) : (PartlyNamedAt(answer, project.Title, reserved), 1);
-            if (position >= 0 || _lookedUp.Contains(id))
+            if (position >= 0 || behind.Contains(id))
             {
                 var at = position >= 0 ? position : int.MaxValue;
                 found.Add((at, rank, found.Count, new ChatSource(ChatSourceKind.Project, project.Id, project.Title), project.RoleId));
