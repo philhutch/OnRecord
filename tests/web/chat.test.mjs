@@ -59,6 +59,45 @@ describe("screen reader announcements", () => {
   });
 });
 
+describe("screen reader announcements, overview", () => {
+  test("the overview chip announces the card, with list items and blocks kept apart", async () => {
+    const { context, page } = await open(browser, () => undefined);
+    await page.evaluate(() => {
+      // Markup as the site builder writes it: list items with no space between them, separators from CSS.
+      const card = document.querySelector("[data-static-overview] [data-overview]");
+      card.insertAdjacentHTML("beforeend", '<section data-field="coreSkills"><h3>Core skills</h3><ul class="onrecord-skill-list"><li>C#</li><li>.NET</li><li>Azure SQL</li></ul></section>');
+    });
+    await page.click("[data-action=overview]");
+    const announcer = page.locator("[data-announcer]");
+    await page.waitForFunction(() => document.querySelector("[data-announcer]").textContent !== "");
+    assert.equal(await announcer.textContent(),
+      "Overview: Jordan Lee Builds web apps at Fabrikam. Core skills C#; .NET; Azure SQL");
+    // In the page's main area, not stray text outside every landmark.
+    assert.equal(await announcer.evaluate((line) => !!line.closest("main")), true);
+    await context.close();
+  });
+
+  test("a new question clears an announcement still on its way", async () => {
+    const answered = gate();
+    const { context, page } = await open(browser, async (route, request) => {
+      if (new URL(request.url()).pathname === "/chat") {
+        await answered.promise;
+        return json(route, 503, {});
+      }
+      return undefined;
+    });
+    await page.click("[data-action=overview]");
+    // Within the announcement's 100 ms delay.
+    await ask(page, "Has Jordan led a team?");
+    await page.waitForTimeout(300);
+    assert.equal(await page.textContent("[data-announcer]"), "");
+    answered.open();
+    await page.locator("[data-status][data-kind=error]").waitFor();
+    assert.equal(await page.textContent("[data-announcer]"), "");
+    await context.close();
+  });
+});
+
 describe("waiting and status", () => {
   test("announces the wait once, even when the API asks for the human check", async () => {
     let posts = 0;

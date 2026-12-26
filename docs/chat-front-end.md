@@ -80,9 +80,10 @@ Behaviour, markup and look are separate (see "Behaviour separate from look" in [
 | Attribute | On | What the script does with it |
 | --- | --- | --- |
 | `data-chat` | The chat's outer element | Reads `data-api-base`, `data-resume-url` (default `resume/`), `data-chat-days` and `data-name`. Sets `data-state` to `landing` or `thread`, and `data-busy` while waiting. |
-| `data-thread` | The message list | Adds messages. Each has `data-message`, `data-from` (`visitor` or `answer`) and, on answers, `data-outcome` (`Answered`, `SmallTalk` or `Overview`). Hidden until the first message. |
+| `data-thread` | The message list | Adds messages. Each has `data-message`, `data-from` (`visitor` or `answer`) and, on answers, `data-outcome` (`Answered`, `SmallTalk` or `Overview`). Hidden until the first message. The script sets `aria-live="off"` on it, so it is never a live region (see Waiting). |
 | `data-pending` | Added by the script to the thread | The waiting message, until the answer or an error replaces it. |
 | `data-new`, `data-latest` | Set by the script in the thread | `data-new`: added during this visit, not restored, so the stylesheet animates it. `data-latest`: the newest reply, which the stylesheet keeps room for. |
+| `data-announcer` | Added by the script after the thread, in the same container | A visually hidden `aria-live="polite"` line that screen readers hear each answer, or the overview card, from. Emptied when a new question starts and by New chat. |
 | `data-sources` | Added by the script under an answer | The resume sections behind the answer, as links to `data-resume-url` + `#anchor`. Each link has `data-source` (`project` or `role`). Left out when the answer has none. |
 | `data-composer` | The ask box area | Shown when the script runs (hidden without JavaScript). |
 | `data-ask-form`, `data-question`, `data-send` | The form, text area and send button | Enter sends and Shift+Enter adds a line, on keyboards; the text area's `maxlength` is the limit. |
@@ -97,7 +98,7 @@ Behaviour, markup and look are separate (see "Behaviour separate from look" in [
 | `data-theme-toggle` | A button | Switches light and dark, with `aria-pressed`. Works on the resume page too. The default bar has two, one of them in the menu. |
 | `data-site-menu` | The links' `popover` element in `header.html` | Closed by the script after a link in it is followed, or when its button (`popovertarget`) is no longer shown. |
 
-The script never sets styles, apart from one animation: the ask box gliding between its two places (`element.animate()`), which a stylesheet can't express. It sets `hidden`, `disabled`, `aria-pressed` and the `data-` attributes above, and on `<html>` it sets `data-onrecord-js` and `data-theme`.
+The script never sets styles, apart from one animation: the ask box gliding between its two places (`element.animate()`), which a stylesheet can't express. It sets `hidden`, `disabled`, `aria-pressed`, `aria-live` on the thread and the `data-` attributes above, and on `<html>` it sets `data-onrecord-js` and `data-theme`.
 
 ## Hooks for a site's own script
 

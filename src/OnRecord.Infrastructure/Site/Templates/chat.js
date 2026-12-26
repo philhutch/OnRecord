@@ -203,7 +203,8 @@
     announcer.setAttribute("data-announcer", "");
     announcer.setAttribute("aria-live", "polite");
     announcer.setAttribute("aria-atomic", "true");
-    app.append(announcer);
+    // Inside the thread's container (the page's main area), so the line isn't stray text outside every landmark.
+    thread.parentNode.append(announcer);
     var announceTimer = null;
 
     var name = app.getAttribute("data-name") || "this person";
@@ -293,8 +294,7 @@
         remove(store, CHAT_KEY);
         moveComposer(function () {
           thread.replaceChildren();
-          clearTimeout(announceTimer);
-          announcer.textContent = "";
+          clearAnnouncement();
           setStatus("");
           question.value = "";
           question.setAttribute("placeholder", defaultPlaceholder);
@@ -398,6 +398,7 @@
         return;
       }
 
+      clearAnnouncement();
       var visitor = { kind: "visitor", text: text };
       state.messages.push(visitor);
       var visitorElement = null;
@@ -556,7 +557,9 @@
         setStatus("");
         showTurn(visitorElement, element);
         var card = element.querySelector("[data-overview]");
-        announce("Overview: " + (card ? visibleText(card) : ""));
+        if (card) {
+          announce("Overview: " + visibleText(card));
+        }
       });
     }
 
@@ -736,11 +739,17 @@
 
     // Empties the line first and fills it a moment later, so the same words twice are still read twice.
     function announce(text) {
-      clearTimeout(announceTimer);
-      announcer.textContent = "";
+      clearAnnouncement();
       announceTimer = setTimeout(function () {
         announcer.textContent = text;
       }, 100);
+    }
+
+    // Drops an announcement still on its way and the last one's text, so neither is read over a new turn.
+    function clearAnnouncement() {
+      clearTimeout(announceTimer);
+      announceTimer = null;
+      announcer.textContent = "";
     }
 
     function focusThread() {
@@ -992,8 +1001,24 @@
       node.childNodes.forEach(function (child) {
         if (child.nodeType === Node.TEXT_NODE) {
           parts.push(child.nodeValue);
-        } else if (child.nodeType === Node.ELEMENT_NODE && window.getComputedStyle(child).display !== "none") {
+        } else if (child.nodeType === Node.ELEMENT_NODE) {
+          var display = window.getComputedStyle(child).display;
+          if (display === "none") {
+            return;
+          }
+          // List items shown on one line get their separators from CSS, and blocks from layout, so neither is in the
+          // text: add them, so words from neighbouring items or blocks aren't run together.
+          var previous = child.previousElementSibling;
+          var block = display !== "contents" && display.indexOf("inline") !== 0;
+          if (child.tagName === "LI" && previous && previous.tagName === "LI") {
+            parts.push("; ");
+          } else if (block) {
+            parts.push(" ");
+          }
           walk(child);
+          if (block) {
+            parts.push(" ");
+          }
         }
       });
     })(element);
