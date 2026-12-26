@@ -998,6 +998,8 @@
   function visibleText(element) {
     var parts = [];
     (function walk(node) {
+      // Whether a list item at this level has been shown yet; hidden ones don't count.
+      var shownItem = false;
       node.childNodes.forEach(function (child) {
         if (child.nodeType === Node.TEXT_NODE) {
           parts.push(child.nodeValue);
@@ -1008,9 +1010,9 @@
           }
           // List items shown on one line get their separators from CSS, and blocks from layout, so neither is in the
           // text: add them, so words from neighbouring items or blocks aren't run together.
-          var previous = child.previousElementSibling;
           var block = display !== "contents" && display.indexOf("inline") !== 0;
-          if (child.tagName === "LI" && previous && previous.tagName === "LI") {
+          var item = child.tagName === "LI";
+          if (item && shownItem) {
             parts.push("; ");
           } else if (block) {
             parts.push(" ");
@@ -1019,10 +1021,11 @@
           if (block) {
             parts.push(" ");
           }
+          shownItem = shownItem || item;
         }
       });
     })(element);
-    return parts.join("").replace(/\s+/g, " ").trim();
+    return parts.join("").replace(/\s+/g, " ").replace(/ ;/g, ";").trim();
   }
 
   function label(element) {

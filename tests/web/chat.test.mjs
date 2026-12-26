@@ -65,13 +65,14 @@ describe("screen reader announcements, overview", () => {
     await page.evaluate(() => {
       // Markup as the site builder writes it: list items with no space between them, separators from CSS.
       const card = document.querySelector("[data-static-overview] [data-overview]");
-      card.insertAdjacentHTML("beforeend", '<section data-field="coreSkills"><h3>Core skills</h3><ul class="onrecord-skill-list"><li>C#</li><li>.NET</li><li>Azure SQL</li></ul></section>');
+      card.insertAdjacentHTML("beforeend", '<section data-field="coreSkills"><h3>Core skills</h3><ul class="onrecord-skill-list"><li style="display: none">Hidden</li><li>C#</li><li>.NET</li><li>Azure SQL</li></ul></section>'
+        + '<ul class="onrecord-highlights"><li>Led the migration.</li>\n<li>Added sign-in.</li></ul>');
     });
     await page.click("[data-action=overview]");
     const announcer = page.locator("[data-announcer]");
     await page.waitForFunction(() => document.querySelector("[data-announcer]").textContent !== "");
     assert.equal(await announcer.textContent(),
-      "Overview: Jordan Lee Builds web apps at Fabrikam. Core skills C#; .NET; Azure SQL");
+      "Overview: Jordan Lee Builds web apps at Fabrikam. Core skills C#; .NET; Azure SQL Led the migration.; Added sign-in.");
     // In the page's main area, not stray text outside every landmark.
     assert.equal(await announcer.evaluate((line) => !!line.closest("main")), true);
     await context.close();
