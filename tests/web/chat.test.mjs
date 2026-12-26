@@ -13,6 +13,52 @@ async function ask(page, text) {
   await page.click("[data-send]");
 }
 
+describe("screen reader announcements", () => {
+  test("each answer is announced from one hidden line, and the thread isn't a live region", async () => {
+    let posts = 0;
+    const { context, page } = await open(browser, (route, request) => {
+      if (new URL(request.url()).pathname === "/chat") {
+        posts++;
+        return json(route, 200, answer(posts === 1 ? "Jordan led a team of four at Fabrikam." : "Jordan used **Azure SQL** at Contoso."));
+      }
+      return undefined;
+    });
+    assert.equal(await page.getAttribute("[data-thread]", "aria-live"), "off");
+    const announcer = page.locator("[data-announcer]");
+    assert.equal(await announcer.getAttribute("aria-live"), "polite");
+
+    await ask(page, "Has Jordan led a team?");
+    await page.waitForFunction(() => document.querySelector("[data-announcer]").textContent !== "");
+    assert.equal(await announcer.textContent(), "Answer: Jordan led a team of four at Fabrikam.");
+
+    await ask(page, "What has Jordan built on Azure?");
+    await page.waitForFunction(() => document.querySelector("[data-announcer]").textContent.includes("Azure"));
+    assert.equal(await announcer.textContent(), "Answer: Jordan used Azure SQL at Contoso.");
+    assert.equal(await page.locator("[data-announcer]").count(), 1);
+    await context.close();
+  });
+
+  test("the same answer twice is announced twice, and New chat clears the line", async () => {
+    const { context, page } = await open(browser, (route, request) =>
+      new URL(request.url()).pathname === "/chat" ? json(route, 200, answer("Yes.")) : undefined);
+    await page.evaluate(() => {
+      window.announced = [];
+      const line = document.querySelector("[data-announcer]");
+      new MutationObserver(() => { if (line.textContent) { window.announced.push(line.textContent); } })
+        .observe(line, { childList: true, characterData: true, subtree: true });
+    });
+    await ask(page, "Has Jordan led a team?");
+    await page.waitForFunction(() => window.announced.length === 1);
+    await ask(page, "Has Jordan led a team?");
+    await page.waitForFunction(() => window.announced.length === 2);
+    assert.deepEqual(await page.evaluate(() => window.announced), ["Answer: Yes.", "Answer: Yes."]);
+
+    await page.click("[data-new-chat]");
+    assert.equal(await page.textContent("[data-announcer]"), "");
+    await context.close();
+  });
+});
+
 describe("waiting and status", () => {
   test("announces the wait once, even when the API asks for the human check", async () => {
     let posts = 0;

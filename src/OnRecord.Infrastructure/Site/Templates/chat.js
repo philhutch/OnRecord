@@ -193,6 +193,19 @@
       return;
     }
 
+    // Screen readers hear each new answer from one hidden line whose text is replaced, not from the thread. A thread
+    // marked role="log" (as in older templates) is a live region too, and some readers, such as Narrator, read an
+    // earlier message again when it grows; aria-live="off" stops that, and the thread is still read as a list of
+    // messages when the visitor moves through it.
+    thread.setAttribute("aria-live", "off");
+    var announcer = document.createElement("div");
+    announcer.className = "onrecord-visually-hidden";
+    announcer.setAttribute("data-announcer", "");
+    announcer.setAttribute("aria-live", "polite");
+    announcer.setAttribute("aria-atomic", "true");
+    app.append(announcer);
+    var announceTimer = null;
+
     var name = app.getAttribute("data-name") || "this person";
     var chatDays = parseInt(app.getAttribute("data-chat-days") || "7", 10);
     var store = chatDays > 0 ? localStore() : sessionStore();
@@ -280,6 +293,8 @@
         remove(store, CHAT_KEY);
         moveComposer(function () {
           thread.replaceChildren();
+          clearTimeout(announceTimer);
+          announcer.textContent = "";
           setStatus("");
           question.value = "";
           question.setAttribute("placeholder", defaultPlaceholder);
@@ -486,6 +501,7 @@
         var element = render(answer);
         markLatest(element);
         element.setAttribute("data-new", "");
+        announce("Answer: " + plainText(answer.text));
         hooks.afterAnswer.forEach(function (hook) {
           try { hook(element, body); } catch (error) { console.error(error); }
         });
@@ -539,6 +555,8 @@
         updateMode();
         setStatus("");
         showTurn(visitorElement, element);
+        var card = element.querySelector("[data-overview]");
+        announce("Overview: " + (card ? visibleText(card) : ""));
       });
     }
 
@@ -714,6 +732,15 @@
     function moveComposer(change) {
       var before = app.getAttribute("data-state");
       glide(composer, change, function () { return app.getAttribute("data-state") !== before; });
+    }
+
+    // Empties the line first and fills it a moment later, so the same words twice are still read twice.
+    function announce(text) {
+      clearTimeout(announceTimer);
+      announcer.textContent = "";
+      announceTimer = setTimeout(function () {
+        announcer.textContent = text;
+      }, 100);
     }
 
     function focusThread() {
