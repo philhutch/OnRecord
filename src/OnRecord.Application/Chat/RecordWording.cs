@@ -1,4 +1,7 @@
 using System.Text.Json;
+using OnRecord.Application.Queries;
+using OnRecord.Application.Text;
+using OnRecord.Application.Tools;
 using OnRecord.Domain.Knowledge;
 
 namespace OnRecord.Application.Chat;
@@ -35,6 +38,7 @@ internal sealed class RecordWording
 
     private readonly Dictionary<string, HashSet<string>> _projects;
     private readonly Dictionary<string, int> _projectsUsing;
+    private readonly Dictionary<string, IReadOnlyList<string>> _shortSkills;
     private readonly HashSet<string> _neutral;
 
     public RecordWording(KnowledgeBase knowledge)
@@ -47,6 +51,10 @@ internal sealed class RecordWording
         _projectsUsing = _projects.Values.SelectMany(w => w).GroupBy(w => w, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
 
+        // "C#" and "Go" are too short to be compared as words, so the links look for them by name.
+        _shortSkills = knowledge.Projects.ToDictionary(
+            p => p.Id, IReadOnlyList<string> (p) => p.Skills.Where(s => Words(s).Count == 0).ToList(), StringComparer.Ordinal);
+
         // The person's name and the owner's stock replies can be in any answer.
         _neutral = Words(string.Join('\n',
             [knowledge.Profile.Name, knowledge.Policy.UnknownAnswer, .. knowledge.Policy.DeclinedTopics.Select(t => t.Response)]));
@@ -54,15 +62,15 @@ internal sealed class RecordWording
 
     /// <summary>
     /// The project the answer describes although no lookup returned that wording, or null. <paramref name="returned"/>
-    /// holds the words the lookups returned. Words from the visitor's question count for neither side, since the model
-    /// can repeat them without knowing anything. An answer that draws more on what was returned than on the missing
-    /// project passes: a few words in common with some other project are bound to happen.
+    /// holds the words the lookups returned. A word the visitor's question used first counts like any other: a "yes" that
+    /// repeats a claim from the question needs the same lookup as one the model words itself. An answer that draws more
+    /// on what was returned than on the missing project passes: a few words in common with some other project are bound
+    /// to happen.
     /// </summary>
-    public string? ProjectNotLookedUp(string answer, string question, IReadOnlySet<string> returned)
+    public string? ProjectNotLookedUp(string answer, IReadOnlySet<string> returned)
     {
         var words = Words(answer);
         words.ExceptWith(_neutral);
-        words.ExceptWith(Words(question));
         var backed = words.Where(returned.Contains).Sum(Weight);
         words.ExceptWith(returned);
 
@@ -80,17 +88,22 @@ internal sealed class RecordWording
     {
         var words = Words(answer);
         words.ExceptWith(_neutral);
-        var weights = opened.ToDictionary(id => id, id => words.Where(_projects[id].Contains).Sum(Weight), StringComparer.Ordinal);
+        var weights = opened.ToDictionary(
+            id => id,
+            id => words.Where(_projects[id].Contains).Sum(Weight) + _shortSkills[id].Where(s => Names(answer, s)).Sum(ShortSkillWeight),
+            StringComparer.Ordinal);
         var best = weights.Values.DefaultIfEmpty(0).Max();
         return weights.Where(w => w.Value > 0 && w.Value >= best * SourceShare).Select(w => w.Key).ToHashSet(StringComparer.Ordinal);
     }
 
-    /// <summary>The words in every text value of a lookup's JSON result, without its property names.</summary>
-    public static HashSet<string> WordsInJson(string json)
+    /// <summary>
+    /// The words a lookup's result object holds, in the form the model was sent. The text the model itself put in the
+    /// call and the result repeats (the skill it asked for, the requirements it listed) is left out: that isn't on record.
+    /// </summary>
+    public static HashSet<string> WordsReturned(object result)
     {
-        using var document = JsonDocument.Parse(json);
         var words = new HashSet<string>(StringComparer.Ordinal);
-        Collect(document.RootElement);
+        Collect(JsonSerializer.SerializeToElement(WithoutEcho(result), RecordJson.Options));
         return words;
 
         void Collect(JsonElement element)
@@ -117,6 +130,13 @@ internal sealed class RecordWording
             }
         }
     }
+
+    private static object WithoutEcho(object result) => result switch
+    {
+        SkillEvidence evidence => evidence with { Query = "" },
+        RequirementsMatch match => match with { Requirements = [.. match.Requirements.Select(r => r with { Requirement = "" })] },
+        _ => result,
+    };
 
     /// <summary>The distinct words worth comparing: lower case, three letters or more, without a plural "s".</summary>
     internal static HashSet<string> Words(string text)
@@ -146,5 +166,13 @@ internal sealed class RecordWording
         return words;
     }
 
-    private double Weight(string word) => Math.Log(1 + ((double)_projects.Count / Math.Max(1, _projectsUsing.GetValueOrDefault(word))));
+    /// <summary>Whether the answer names a skill, in the skill's own capitals: "Go" is a language, "go" usually isn't.</summary>
+    private static bool Names(string answer, string skill) =>
+        TermMatcher.IndexesOfTerm(answer, skill).Any(i => string.CompareOrdinal(answer, i, skill.Trim(), 0, skill.Trim().Length) == 0);
+
+    private double Weight(string word) => WeightOf(_projectsUsing.GetValueOrDefault(word));
+
+    private double ShortSkillWeight(string skill) => WeightOf(_shortSkills.Values.Count(s => s.Contains(skill, StringComparer.Ordinal)));
+
+    private double WeightOf(int projectsUsing) => Math.Log(1 + ((double)_projects.Count / Math.Max(1, projectsUsing)));
 }

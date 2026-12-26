@@ -109,6 +109,107 @@ public class ProjectEvidenceTests
     }
 
     [Fact]
+    public async Task Sends_an_answer_back_only_when_rounds_are_left_to_look_up_and_answer()
+    {
+        _options.MaxToolRounds = 3;
+
+        var (answer, model) = await Ask(Question, Open("parcel-reconciliation"), ScriptedModel.Say(Claim));
+
+        Assert.Equal(NotOnRecord, answer.Answer);
+        Assert.Equal(2, model.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData("Kubernetes", "Kafka")]
+    [InlineData("Kubernetes", "Greek fallback font")]
+    [InlineData("Kubernetes with a Greek fallback font", "Kafka")]
+    public async Task Words_the_model_put_in_a_lookup_are_not_evidence(string first, string second)
+    {
+        const string text = "Jordan added a Greek fallback font.";
+        var (answer, _) = await Ask(
+            Question,
+            ScriptedModel.CheckAnd(Question, "match_requirements", new { requirements = new[] { first, second } }),
+            ScriptedModel.Say(text),
+            ScriptedModel.Say(text));
+
+        Assert.Equal(NotOnRecord, answer.Answer);
+    }
+
+    [Theory]
+    [InlineData("", "invoice-rendering", true)]
+    [InlineData("", "parcel-reconciliation", false)]
+    [InlineData(" in Parcel reconciliation", "parcel-reconciliation", false)] // the visitor names the wrong project
+    public async Task A_yes_that_repeats_the_question_needs_the_project_it_is_about(string where, string opened, bool shown)
+    {
+        var question = $"Did Jordan add a Greek fallback font for customer names{where}?";
+        var text = $"Yes, Jordan added a Greek fallback font for customer names{where}.";
+        var (answer, _) = await Ask(
+            question,
+            ScriptedModel.CheckAnd(question, "get_project", new { idOrTitle = opened }),
+            ScriptedModel.Say(text),
+            ScriptedModel.Say(text));
+
+        Assert.Equal(shown ? text : NotOnRecord, answer.Answer);
+        Assert.Equal(shown ? ["project-invoice-rendering"] : [], answer.Sources.Select(s => s.Anchor));
+    }
+
+    [Fact]
+    public async Task A_correction_of_the_question_is_shown_once_its_project_is_looked_up()
+    {
+        const string question = "Did Jordan add a Greek fallback font for customer names in Parcel reconciliation?";
+        const string text = "No, that wasn't part of Parcel reconciliation. Jordan added the Greek fallback font in Invoice rendering.";
+        var (answer, _) = await Ask(
+            question,
+            ScriptedModel.CheckAnd(question, "get_project", new { idOrTitle = "parcel-reconciliation" }),
+            ScriptedModel.Say("No, Parcel reconciliation had no Greek fallback font for customer names."),
+            ScriptedModel.Call("again", "get_project", new { idOrTitle = "invoice-rendering" }),
+            ScriptedModel.Say(text));
+
+        Assert.Equal(text, answer.Answer);
+        Assert.Contains("project-invoice-rendering", answer.Sources.Select(s => s.Anchor));
+    }
+
+    [Fact]
+    public async Task A_correction_that_describes_no_other_project_is_shown_as_it_is()
+    {
+        const string question = "Did Jordan build Parcel reconciliation with Kafka?";
+        const string text = "Not with Kafka. Parcel reconciliation was a scheduled job that compared courier scans with shipped orders.";
+        var (answer, model) = await Ask(
+            question, ScriptedModel.CheckAnd(question, "get_project", new { idOrTitle = "parcel-reconciliation" }), ScriptedModel.Say(text));
+
+        Assert.Equal(text, answer.Answer);
+        Assert.Equal(2, model.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData("C#.")]
+    [InlineData("Jordan used C# for it.")]
+    public async Task A_skill_name_too_short_to_compare_as_a_word_still_links_its_project(string text)
+    {
+        const string question = "Which language did Jordan use for invoice rendering?";
+        var (answer, _) = await Ask(
+            question, ScriptedModel.CheckAnd(question, "get_project", new { idOrTitle = "invoice-rendering" }), ScriptedModel.Say(text));
+
+        Assert.Equal(text, answer.Answer);
+        Assert.Equal(["project-invoice-rendering"], answer.Sources.Select(s => s.Anchor));
+    }
+
+    [Fact]
+    public async Task A_skill_two_opened_projects_share_does_not_link_the_one_the_answer_does_not_use()
+    {
+        const string text = "Jordan added a Greek fallback font in C#, so customer names stopped printing as empty boxes.";
+        var (answer, _) = await Ask(
+            Question,
+            ScriptedModel.Calls(
+                ("check", "check_question", new { question = Question }),
+                ("one", "get_project", new { idOrTitle = "parcel-reconciliation" }),
+                ("two", "get_project", new { idOrTitle = "invoice-rendering" })),
+            ScriptedModel.Say(text));
+
+        Assert.Equal(["project-invoice-rendering"], answer.Sources.Select(s => s.Anchor));
+    }
+
+    [Fact]
     public async Task Links_only_the_opened_project_the_answer_uses()
     {
         var (answer, _) = await Ask(
@@ -152,18 +253,20 @@ public class ProjectEvidenceTests
     }
 
     [Theory]
-    [InlineData("invoice-rendering", "project-invoice-rendering")]
-    [InlineData("parcel-reconciliation", null)] // known limit: too few of the project's own words to tell which one it is
-    public async Task A_reworded_claim_is_shown_and_linked_only_to_the_project_it_came_from(string opened, string? link)
+    [InlineData("invoice-rendering", true)]
+    [InlineData("parcel-reconciliation", false)]
+    public async Task A_reworded_claim_needs_the_project_it_came_from(string opened, bool shown)
     {
         const string question = "What fixed missing Greek letters on old printers?";
         const string reworded = "Jordan included a backup typeface in the document so older printers could display the Greek alphabet.";
-        var (answer, model) = await Ask(
-            question, ScriptedModel.CheckAnd(question, "get_project", new { idOrTitle = opened }), ScriptedModel.Say(reworded));
+        var (answer, _) = await Ask(
+            question,
+            ScriptedModel.CheckAnd(question, "get_project", new { idOrTitle = opened }),
+            ScriptedModel.Say(reworded),
+            ScriptedModel.Say(reworded));
 
-        Assert.Equal(reworded, answer.Answer);
-        Assert.Equal(link, answer.Sources.SingleOrDefault()?.Anchor);
-        Assert.Equal(2, model.Requests.Count);
+        Assert.Equal(shown ? reworded : NotOnRecord, answer.Answer);
+        Assert.Equal(shown ? ["project-invoice-rendering"] : [], answer.Sources.Select(s => s.Anchor));
     }
 
     [Theory]

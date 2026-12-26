@@ -303,10 +303,11 @@ public sealed class AnswerVisitorQuestion
                     // Only an answer backed by the record goes to the visitor; otherwise the policy's fallback.
                     var body = Normalize(ChatInstructions.SplitSuggestions(reply.Text, 0).Answer);
                     var accepted = evidence.Accepts(body, out var notLookedUp) || _approvedReplies.Contains(body);
-                    if (!accepted && notLookedUp is not null && !sentBack && round + 1 < _options.MaxToolRounds)
+                    if (!accepted && notLookedUp is not null && !sentBack && round + 2 < _options.MaxToolRounds)
                     {
                         // The answer describes a project that is on record but that no lookup returned. The visitor
-                        // never sees this draft; the model gets one chance to look the project up and answer from it.
+                        // never sees this draft; the model gets one chance to look the project up and answer from it, if
+                        // there are rounds left for both.
                         sentBack = true;
                         messages.Add(new ChatMessage(ChatRole.Assistant, reply.Content));
                         messages.Add(ChatMessage.User(ChatInstructions.LookUpFirst(notLookedUp)));
@@ -450,7 +451,6 @@ public sealed class AnswerVisitorQuestion
         private readonly RecordToolbox _toolbox;
         private readonly RecordWording _wording;
         private readonly string _unknownAnswer;
-        private readonly string _question;
         private readonly HashSet<string> _required;
         private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
         private readonly HashSet<string> _candidateReplies = new(StringComparer.Ordinal);
@@ -464,7 +464,6 @@ public sealed class AnswerVisitorQuestion
             _toolbox = toolbox;
             _wording = wording;
             _unknownAnswer = Normalize(unknownAnswer);
-            _question = question;
             _required = Keys(toolbox.CheckQuestion(question)).ToHashSet(StringComparer.Ordinal);
         }
 
@@ -479,10 +478,10 @@ public sealed class AnswerVisitorQuestion
             if (call.Name != RecordToolText.CheckQuestion)
             {
                 _lookedUp = true;
-                if (RecordToolbox.FoundSomething(value))
+                if (value is not null && RecordToolbox.FoundSomething(value))
                 {
                     _found = true;
-                    _returned.UnionWith(RecordWording.WordsInJson(result.Result));
+                    _returned.UnionWith(RecordWording.WordsReturned(value));
                 }
 
                 return;
@@ -522,7 +521,7 @@ public sealed class AnswerVisitorQuestion
 
             if (_lookedUp)
             {
-                notLookedUp = _wording.ProjectNotLookedUp(normalizedAnswer, _question, _returned);
+                notLookedUp = _wording.ProjectNotLookedUp(normalizedAnswer, _returned);
             }
 
             return _found && notLookedUp is null;
