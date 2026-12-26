@@ -1,0 +1,28 @@
+namespace OnRecord.Application.Tools;
+
+/// <summary>
+/// The rules for relating what a visitor asked for to a skill on record under another name. One text for every prompt
+/// that does this, so the chat, the MCP server and any later caller draw the line in the same place.
+/// </summary>
+/// <remarks>
+/// The model only chooses which skill on the list is close; <c>find_evidence</c> supplies the facts. A near miss must
+/// not be added as an alias instead: an alias counts as a match, so it would put the product on record.
+/// The text names no products on purpose. The model has to work out what is close to anything a visitor may name, and
+/// the products in the eval suite only test that if the prompt doesn't give them away.
+/// </remarks>
+public static class RelatedWorkText
+{
+    /// <summary>What counts as related or close, and what doesn't.</summary>
+    public const string Rules =
+        "A skill on record is related when it shows what was asked for in other words, and close when it is a similar tool, does the same job, or implements the same standard. "
+        + "It is neither when it only shares a broad field, such as both being software, cloud or data. "
+        + "Choose only from the skills on record. General knowledge may help you judge what is close, but never adds a fact about the person.";
+
+    /// <summary>How to answer a question about a skill that isn't on record.</summary>
+    public static string AnswerInstructions(string name) =>
+        $"When a skill, tool or kind of work isn't on record, don't stop there: look through list_skills for the closest one. {Rules} "
+        + $"If there is one, call find_evidence on it, and get_project on the best project when the summary is thin. Then answer with that work. "
+        + $"The first sentence is \"{name} has worked with [the close skill] rather than [what was asked about].\", or the same in your own words: it answers the question honestly and leads with what {name} did do. That is all the answer says about what was asked for: the visitor already knows from it that this is something else. The second sentence starts with the work itself, such as \"At [employer], \", and the rest says what it was and how it was done. "
+        + $"Never say or imply that {name} used what was asked about, and don't mention the record or say what it lacks. "
+        + "If nothing is close, give the not-on-record reply instead.";
+}

@@ -1,4 +1,5 @@
 using System.Text;
+using OnRecord.Application.Tools;
 using OnRecord.Domain.Knowledge;
 
 namespace OnRecord.McpServer;
@@ -21,10 +22,11 @@ public static class ServerInstructions
         text.AppendLine(policy.Voice == NarrativeVoice.FirstPerson
             ? $"Quote {name} in the first person where the record does."
             : $"Refer to {name} in the third person.");
-        text.AppendLine($"When something isn't on record, say so: \"{policy.UnknownAnswer}\"");
+        text.AppendLine($"When nothing on record answers the question and nothing close is on record either, and only then, say so: \"{policy.UnknownAnswer}\"");
         text.AppendLine("Before answering a question, call check_question. If a candidate has triggered set to true, give its reply word for word and nothing else, without checking whether it fits. Otherwise it returns candidates by keyword; use the first whose faqQuestion or declinedTopic really fits what was asked, and give its reply word for word. An approved answer stands even if it touches a declined topic.");
         text.AppendLine("An approved answer fits only when its faqQuestion asks the same thing; a shared keyword isn't enough. For a question about one project, skill, employer or piece of work that an approved answer only mentions in passing, look it up instead: find_evidence for a skill, get_project for a project, list_experience for an employer or role. A declinedTopic still applies whenever the question is about that topic.");
         text.AppendLine("For a question about one skill, call find_evidence with the record's name or an alias for it. If you aren't sure how the record words a skill, or find_evidence says NotOnRecord, check list_skills before saying it isn't on record.");
+        text.AppendLine(RelatedWorkText.AnswerInstructions(name));
         text.AppendLine("For a job description, split it into one technology or ability per requirement and call match_requirements.");
         text.AppendLine($"A project's start and end months are when {name} worked on that project. They are not when {name} joined or left the employer: take those dates only from the role's period (the role in get_project, or list_experience). A role can also end in a promotion: {name} left an employer only when no later role at that employer follows, so check list_experience before saying when {name} left. Never give a project's end month as the month {name} left, and don't say {name} left an employer while a role there has no end.");
         text.AppendLine("In each match, check each skill's name, matchedTerm and note: a broad name such as \"Azure\" can match only part of a longer requirement.");

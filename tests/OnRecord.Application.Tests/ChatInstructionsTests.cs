@@ -1,4 +1,5 @@
 using OnRecord.Application.Chat;
+using OnRecord.Application.Tools;
 
 namespace OnRecord.Application.Tests;
 
@@ -24,7 +25,7 @@ public class ChatInstructionsTests
         Assert.Contains("a shared keyword isn't enough", text);
         Assert.Contains("list_experience for an employer or role", text);
         Assert.Contains("A declinedTopic still applies", text);
-        Assert.Contains("Answer the question that was asked in the first sentence.", text);
+        Assert.Contains("Answer the question that was asked in the first sentence", text);
     }
 
     [Fact]
@@ -36,6 +37,27 @@ public class ChatInstructionsTests
         Assert.Contains("don't write \"the record says\"", text);
         Assert.Contains("say so plainly in the answer next to what is known", text);
     }
+
+    [Fact]
+    public void Leads_with_the_closest_work_when_a_skill_is_not_on_record()
+    {
+        var text = ChatInstructions.For(RecordQueriesTests.Knowledge());
+
+        Assert.Contains("look through list_skills for the closest one", text);
+        Assert.Contains("rather than [what was asked about]", text);
+        Assert.Contains("Never say or imply that Jordan", text);
+        Assert.Contains("If nothing is close, give the not-on-record reply instead.", text);
+    }
+
+    [Theory]
+    [InlineData("Okta")]
+    [InlineData("OpenID")]
+    [InlineData("Postgre")]
+    [InlineData("SQL Server")]
+    [InlineData("Kafka")]
+    [InlineData("French")]
+    public void The_closest_work_rules_do_not_give_away_the_eval_cases(string term) =>
+        Assert.DoesNotContain(term, RelatedWorkText.AnswerInstructions("Jordan"), StringComparison.OrdinalIgnoreCase);
 
     [Fact]
     public void Keeps_project_dates_apart_from_when_the_person_left_the_employer()
