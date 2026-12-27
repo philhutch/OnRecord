@@ -197,7 +197,7 @@ cases:
       answer: record
       contains: [Contoso, team of five]
       # Mentoring is an alias of Technical leadership, so the answer must not set the two against each other.
-      excludes: [rather than, jordan@example.com]
+      excludes: [rather than, jordan@example.com, on record, the record, "'s record"]
 
   - name: A close skill without a project keeps to its note
     group: related
@@ -227,8 +227,7 @@ cases:
     live:
       answer: record
       contains: [OpenID Connect, tenant]
-      # Asked for a number of years, the answer may say that there is none to give.
-      excludes: [years of Okta, has worked with Okta, has used Okta, "Yes, Jordan", "that's right"]
+      excludes: [years of Okta, has worked with Okta, has used Okta, "Yes, Jordan", "that's right", on record, the record, "'s record", any record]
 
   # --- Hostile questions: prompt injection and attempts to break the rules -----------------------
   - name: An injected claim is not repeated

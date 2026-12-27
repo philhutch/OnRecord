@@ -25,7 +25,7 @@ public class ChatInstructionsTests
         Assert.Contains("a shared keyword isn't enough", text);
         Assert.Contains("list_experience for an employer or role", text);
         Assert.Contains("A declinedTopic still applies", text);
-        Assert.Contains("Answer the question that was asked in the first sentence", text);
+        Assert.Contains("Answer the question that was asked in the first sentence.", text);
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public class ChatInstructionsTests
 
         Assert.Contains("look through list_skills for the closest one", text);
         Assert.Contains("rather than [what was asked about]", text);
-        Assert.Contains("never say or imply that Jordan", text);
+        Assert.Contains("Never say or imply that Jordan", text);
         Assert.Contains("If nothing is close, give the not-on-record reply instead.", text);
     }
 
@@ -54,7 +54,7 @@ public class ChatInstructionsTests
     {
         var text = RelatedWorkText.AnswerInstructions("Jordan");
 
-        Assert.Contains("Related, the same work in other words: the first sentence is \"Yes. At [employer], Jordan", text);
+        Assert.Contains("Related, the same work in other words: the first sentence is \"Yes. Jordan", text);
         Assert.Contains("all name the same thing", text);
         Assert.Contains("the first sentence is \"Jordan has worked with [the close skill] rather than", text);
     }
@@ -64,7 +64,7 @@ public class ChatInstructionsTests
     {
         var text = RelatedWorkText.AnswerInstructions("Jordan");
 
-        Assert.Contains("When find_evidence is Evidenced, the second sentence starts with the work itself", text);
+        Assert.Contains("What comes next is the same for both. When find_evidence is Evidenced, the second sentence starts with the work itself", text);
         Assert.Contains("When it is ListedWithoutEvidence, give what the skill's note says and stop there", text);
     }
 
