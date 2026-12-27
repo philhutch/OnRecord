@@ -42,7 +42,7 @@ Okta is only an example of what someone might ask for. It is a test, and is neve
 | Group | What is in it | What each line shows |
 | --- | --- | --- |
 | Found on record | Lines with at least one skill that a project shows | Highlighted words, up to three projects linked to the resume, "3 more" to open the rest in place, and the skill's own note |
-| Related on record | Lines with no matching words, where the model named something related | The line, and the related work |
+| Related on record | Lines with no matching words, where the model named something related | The line, and the related work, or the skill's note when no project shows it |
 | Listed, with no project to show it | Lines whose only matches are skills without a project | Highlighted words and the note |
 | Worth asking about | Every other requirement line | Only the line. The heading's note says the record doesn't mention these |
 
@@ -90,9 +90,9 @@ English only at first. Another language needs its own word lists.
 
 One model call, after the matching, for every requirement line. A line that already shows three projects is included, because they can all be for one word: in "C# and identity and access management", C# alone fills the row and hides the sign-in project.
 
-1. **What the model gets.** The requirement lines, numbered, each with the skills it already matched, and a closed list from the record: every skill with a project (name, aliases and note), and every role (title, employer and dates). It gets nothing else from the posting: not the company, the pay or the skipped lines.
-2. **What it returns.** For the part of each line that didn't match: up to two related skills, up to two that are the closest on record, and one role. It is told to include a skill when it isn't sure, and to call it closest rather than related. A line that is fully matched, or has nothing sensible on the record, gets nothing. It answers through one tool, `relate_lines`, so the call goes through `IChatModel` like the chat's do.
-3. **What the code does with it.** A name that isn't on the list is dropped, and so is a skill the line already matched. The projects then come from the record, as they do for a matched skill: up to three for related skills and two for the closest ones, and "more". A skill named both ways counts as closest. A project already shown on the line is repeated only when the related skill has no other.
+1. **What the model gets.** The requirement lines, numbered, each with the skills it already matched, and a closed list from the record: every skill (name, aliases, note and whether a project shows it), and every role (title, employer and dates). It gets nothing else from the posting: not the company, the pay or the skipped lines.
+2. **What it returns.** For the part of each line that didn't match: up to two related skills, up to two that are the closest on record, and one role. It is told to include a skill when it isn't sure, and to call it closest rather than related. When two skills fit equally well, it picks the one a project shows. A line that is fully matched, or has nothing sensible on the record, gets nothing. It answers through one tool, `relate_lines`, so the call goes through `IChatModel` like the chat's do.
+3. **What the code does with it.** A name that isn't on the list is dropped, and so is a skill the line already matched. The projects then come from the record, as they do for a matched skill: up to three for related skills and two for the closest ones, and "more". A skill named both ways counts as closest. A skill that no project shows appears with its note and no project. A project already shown on the line is repeated only when the related skill has no other.
 
 | Line | Matching words show | The model names | The record then adds |
 | --- | --- | --- | --- |
@@ -101,6 +101,7 @@ One model call, after the matching, for every requirement line. A line that alre
 | Guiding other developers and setting technical direction | Nothing | Technical leadership | "Live migration of the order platform to Azure SQL" |
 | 10 years in enterprise software | Nothing | The Contoso role | "Senior Software Developer and Technical Lead, Contoso Ltd., 2018 to now" |
 | Experience with Okta | Nothing | OAuth 2.0 / OpenID Connect, as closest | "Multi-tenant sign-in and authorization", under "Closest on record" |
+| Nomad for container orchestration | Nothing | Kubernetes, as closest | No project, only the skill's note: "Used occasionally; no project on record." |
 | Kafka or another message broker | Nothing | Nothing | The line goes under "Worth asking about" |
 
 - **The worst case is a weak link.** The model can't add a skill, project, date or sentence that isn't on the record. It will sometimes pick something that isn't a good fit, and the page accepts that. Its picks have their own label, name the skill that links them, and carry that skill's note, so the visitor can judge.
@@ -108,10 +109,10 @@ One model call, after the matching, for every requirement line. A line that alre
 - **Years.** A line that asks for years can link to a role, whose dates come from the record. The page never adds them up.
 - **Cost.** About 3,000 tokens in and at most 2,500 out for a record of 70 skills. With a small, low-cost model at $0.10 and $0.50 per million tokens, that is about $1.55 for 1,000 postings. These are estimates, to be checked with the first real calls. Each call reserves its tokens from the same daily budget as the chat.
 - **Settings.** The step can be turned off, and has a time limit, 8 seconds by default. Turned off, late or refused, the visitor gets the matching words only.
-- **Shared with the chat.** The chat should answer "Has Jordan Sample worked with Okta?" the same way, so both use the same list of skills, the same written rules for "related" and "closest", and the same labelled cases. Only the way the model is called differs: the chat relates one skill inside its normal lookups, and job match relates every line in one call.
+- **Shared with the chat.** The chat should answer "Has Jordan Sample worked with Okta?" the same way, so both use the same list of skills (`ListSkills`), the same written rules for "related" and "closest" (`RelatedWorkText.Rules`, in [#136](https://github.com/philhutch/OnRecord/pull/136)), and the same labelled cases. Only the way the model is called differs: the chat relates one skill inside its normal lookups, and job match relates every line in one call.
 - **No product is hard-coded.** Nothing maps Okta to OpenID Connect: not the code, not the prompt, and not an alias in the skills data. An alias would also count as a match, so the page would highlight Okta as if it were on the record. The prompt explains "related" and "closest" in general words and names no product. The only skill names the model gets are the ones on the record and the ones in the posting, and it uses what it already knows to connect them. So a product nobody planned for works the same way.
 - **It can be swapped.** The step sits behind a port, so another finder can take its place. [#134](https://github.com/philhutch/OnRecord/issues/134) looks at a local embedding search. Both can be measured on the same evaluation cases, including telling a related skill from one that is only close.
-- **Quality is tested before it goes live.** The [evaluation suite](evaluation.md) gets a new kind of live case: a requirement line, and the skills or roles that are related, closest or wrong for it. A site keeps the step off until its own cases pass.
+- **Quality is tested before it goes live.** The [evaluation suite](evaluation.md) gets a new kind of live case: a requirement line, and the skills or roles that are related, closest or wrong for it. A site keeps the step off until its own cases pass and someone has read the picks. Each run prints every line with its picks, passed or not, because a check can pass on a pick that still reads badly.
 
 ### What the cases pass and fail on
 
@@ -169,7 +170,7 @@ These have no allowance, and are checked by ordinary tests as well: something on
 - **`MatchJobPosting`** in Application is a use case, not a lookup, so `RecordQueries` stays free of models. It reads the posting, then uses the same matching as `match_requirements`, with two additions: where each match is in the line, and a status for each skill ([#5](https://github.com/philhutch/OnRecord/issues/5), done in the same step).
 - **Highlights.** Every matching word is kept, even when two belong to one skill, such as "OAuth" and "OpenID Connect". Today's lookup keeps one term per skill. When matches overlap, the longest wins, then the first. Skills are still counted once for projects and notes.
 - **Evidence belongs to a skill, not a line.** Each match has its own status, and each source names the matched skills it shows. Projects are ranked as in `match_requirements`, except that one showing a skill not yet covered goes first, so every skill with evidence has a project beside it. Every project is sent, best first. The page shows three, or more when a line needs them to cover every skill, and the "more" button opens the rest.
-- **`related`** has at most two entries, one for each label. `link` is `related` or `closest`.
+- **`related`** has at most two entries, one for each label. `link` is `related` or `closest`. `notes` holds the picked skills' own notes, each with its skill's name, and `sources` is empty when no project shows them.
 - **`relatedChecked`** is false when the model step was off, late or refused, so the page can leave out its AI wording.
 - **Outcomes.** `Matched`, `NoRequirements`, `Rejected` (blank, too long or only a link) and `LimitReached`, with the same status codes as `POST /chat`: 200, 200, 400 and 429.
 - **Limits.** 8,000 characters and 20 postings an hour for each visitor, both settings, counted apart from chat questions. The human check applies as it does to the chat. `Matched` and `NoRequirements` count towards the hourly limit and the conversation's turn limit. `Rejected` counts towards neither.
@@ -202,7 +203,7 @@ These have no allowance, and are checked by ordinary tests as well: something on
 1. **Engine and API.** Matching words only: the reader, `MatchJobPosting`, a status for each skill (#5), `POST /match`, limits, log and history rule. Tests with the example person and a set of made-up postings in `examples/postings/`.
 2. **Page.** Paste box, long-paste handling, result, "Copy chat" and saved chats. Updates the [design guide](design.md) with the highlight and the result rows.
 3. **Related work.** The model step, its settings, the new evaluation cases, the related row and the notice wording.
-4. **Release.** Each site then picks it up with its version bump and its own wording, and turns on related work once its own evaluation cases pass.
+4. **Release.** Each site then picks it up with its version bump and its own wording, and turns on related work once its own evaluation cases pass and someone has read the picks.
 
 A knowledge folder may need a small fix first: an alias that is also an ordinary word, such as `rest`, should be replaced by `rest api` and `restful`. The [format guide](knowledge-format.md) will say so.
 
@@ -218,6 +219,7 @@ A knowledge folder may need a small fix first: an alias that is also an ordinary
 - Tests with a unique phrase in the posting show that it never appears in a chat model call after a match. After "Ask about this", only the chosen line does.
 - The related work call holds only the requirement lines and the closed list. A skipped line never appears in it.
 - "Experience with Okta" shows OAuth 2.0 / OpenID Connect and its project under "Closest on record", with Okta not highlighted.
+- "Nomad for container orchestration" shows Kubernetes and its note under "Closest on record", with no project.
 - No product used as a test case appears in the code, the prompt or the example person's aliases, and the held-back cases pass too.
 - "C# and identity and access management" shows the sign-in project as related, although C# already fills the row.
 - Every pick has its label, in words, on the page, in a copied chat and in the saved turn. One that is only close is never shown as related.
