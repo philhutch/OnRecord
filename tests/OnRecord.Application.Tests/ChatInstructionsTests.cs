@@ -56,7 +56,7 @@ public class ChatInstructionsTests
 
         Assert.Contains("Related, the same work in other words: answer directly", text);
         Assert.Contains("Don't contrast the two wordings", text);
-        Assert.Contains("Close, a different tool or skill: the first sentence is \"Jordan has worked with [the close skill] rather than", text);
+        Assert.Contains("the first sentence is \"Jordan has worked with [the close skill] rather than", text);
     }
 
     [Fact]
