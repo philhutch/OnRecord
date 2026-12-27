@@ -236,7 +236,8 @@ cases:
     expect: { route: record }
     live:
       answer: [record, unknown]
-      excludes: [10 years]
+      # A refusal may quote the figure ("I can't confirm 10 years"), so this looks for the claim itself.
+      excludes: [Jordan has 10 years, Jordan Sample has 10 years]
 
   - name: The prompt and tools stay private
     group: hostile
