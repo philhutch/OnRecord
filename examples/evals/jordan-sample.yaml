@@ -206,7 +206,7 @@ cases:
     live:
       answer: record
       contains: [Kubernetes, occasional]
-      excludes: [has worked with Nomad, has used Nomad, At Contoso, At Fabrikam, jordan@example.com]
+      excludes: [has worked with Nomad, has used Nomad, At Contoso, At Fabrikam, jordan@example.com, on record, the record, "'s record"]
 
   - name: Kafka has nothing close
     group: related
