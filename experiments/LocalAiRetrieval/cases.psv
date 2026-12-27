@@ -1,0 +1,103 @@
+split|kind|acceptable sources|text
+dev|exact|C#|Experience with C#
+dev|exact|Kubernetes|Kubernetes
+dev|exact|SQL Server|T-SQL
+dev|exact|Clean Architecture|Domain-driven design
+dev|exact|Technical leadership|Experience mentoring developers
+dev|exact|OAuth 2.0 / OpenID Connect|Single sign-on with OIDC
+dev|exact|Entity Framework Core|EF Core
+dev|exact|Azure SQL|Production experience with Azure SQL
+dev|related|OAuth 2.0 / OpenID Connect;tenant-authorization|C# and identity and access management
+dev|related|Technical leadership;contoso|Guiding other developers
+dev|related|SQL Server;Azure SQL|Experience with a relational database
+dev|related|order-platform-migration|Has Jordan modernised a legacy database?
+dev|related|tenant-authorization|Prevent users reading other customers' data
+dev|related|reporting-api|Has Jordan automated financial reporting?
+dev|related|order-platform-migration|How did Jordan manage a staged rollout?
+dev|related|reporting-api|Can Jordan speed up slow reports?
+dev|related|OAuth 2.0 / OpenID Connect;tenant-authorization|Enterprise SSO integration
+dev|related|order-platform-migration|Decouple persistence from business logic
+dev|related|Technical leadership;contoso|Set direction for engineers
+dev|related|reporting-api|Replace manual scripts with scheduled exports
+dev|related|tenant-authorization|Group based permissions
+dev|related|contoso|Experience working on a SaaS backend
+dev|related|Entity Framework Core|Familiarity with object relational mapping
+dev|related|reporting-api|Deliver data to finance dashboards
+dev|related|order-platform-migration|How has Jordan used release flags to make changes reversible?
+dev|related|tenant-authorization|SQL Server and resource authorization
+dev|related|order-platform-migration|Extract a business domain from shared storage
+dev|related|Clean Architecture;order-platform-migration|Architecture that isolates the domain model
+dev|closest|OAuth 2.0 / OpenID Connect;tenant-authorization|Has Jordan worked with Okta?
+dev|closest|SQL Server;Azure SQL|PostgreSQL or MySQL
+dev|closest|C#|Has Jordan written Java?
+dev|closest|Entity Framework Core|Experience with Hibernate ORM
+dev|closest|Azure SQL;SQL Server|Managed relational databases on Amazon RDS
+dev|closest|OAuth 2.0 / OpenID Connect;tenant-authorization|Knowledge of Auth0
+dev|closest|C#|Programming in Visual Basic
+dev|closest|SQL Server;Azure SQL|Experience with Oracle Database
+dev|closest|Clean Architecture|Hexagonal architecture
+dev|closest|Technical leadership;contoso|Leading engineering teams of twenty
+dev|closest|OAuth 2.0 / OpenID Connect;tenant-authorization|Has Jordan built SAML federation?
+dev|closest|Entity Framework Core|Use of Dapper for data access
+dev|closest|SQL Server;Azure SQL|SQLite database experience
+dev|closest|C#|Programming in Kotlin
+dev|closest|reporting-api|Building APIs with Spring MVC
+dev|closest|OAuth 2.0 / OpenID Connect;tenant-authorization|C# and Keycloak integration
+dev|closest|order-platform-migration|Have you done blue-green deployments?
+dev|closest|Technical leadership;contoso|Engineering line management
+dev|closest|Entity Framework Core|Experience with SQLAlchemy
+dev|closest|SQL Server;Azure SQL|Has Jordan used MariaDB?
+dev|none||Fluent in French
+dev|none||Kafka or another message broker
+dev|none||Certified public accountant
+dev|none||Mobile UI design
+dev|none||Data centre cabling
+dev|none||Has Jordan used Terraform?
+dev|none||Driving licence required
+dev|none||Hardware repair
+dev|none||Contract negotiation
+dev|none||SAP payroll configuration
+dev|none||Experience training neural networks
+dev|none||Federal security clearance
+dev|none||User research and prototyping
+dev|none||Warehouse order picking
+dev|none||Manual penetration testing
+dev|none||Customer support call handling
+dev|none||Recruitment and interviewing
+dev|none||Database sales account executive
+dev|none||Technical writing for user manuals
+dev|none||How much experience does Jordan have in game development?
+test|exact|OAuth 2.0 / OpenID Connect|Entra ID
+test|exact|SQL Server|MSSQL administration
+test|exact|C#|Backend services using dotnet
+test|exact|Technical leadership|Code review
+test|related|tenant-authorization;OAuth 2.0 / OpenID Connect|Connecting enterprise identity providers
+test|related|reporting-api|What has Jordan done to stop analysts running queries by hand?
+test|related|Technical leadership;contoso|Providing technical guidance to a team
+test|related|order-platform-migration|Database cutover while users stay online
+test|related|tenant-authorization|How did Jordan enforce access rules on individual rows?
+test|related|Entity Framework Core|C# and an ORM
+test|related|reporting-api|Web endpoints for weekly business reports
+test|related|order-platform-migration|Can Jordan design a storage abstraction behind an API?
+test|related|tenant-authorization|C# and mapping directory groups to application roles
+test|related|contoso|Working on a multi-customer order processing service
+test|closest|SQL Server;Azure SQL|Experience with IBM Db2
+test|closest|OAuth 2.0 / OpenID Connect;tenant-authorization|Ping Identity federation
+test|closest|C#|Writing services in Scala
+test|closest|Entity Framework Core|Has Jordan used NHibernate?
+test|closest|Clean Architecture|Ports and adapters architecture
+test|closest|OAuth 2.0 / OpenID Connect;tenant-authorization|C# with Amazon Cognito
+test|closest|SQL Server;Azure SQL|Cloud SQL for MySQL administration
+test|closest|Technical leadership;contoso|Direct responsibility for staff performance reviews
+test|closest|reporting-api|Creating REST endpoints with FastAPI
+test|closest|Entity Framework Core|TypeORM for object mapping
+test|none||Conversational German
+test|none||RabbitMQ
+test|none||Project budget ownership
+test|none||Administration of corporate laptops
+test|none||Building dashboards in a car factory
+test|none||Preparing tax returns for tenants
+test|none||Managing a restaurant team
+test|none||Experience operating a printing press
+test|none||Open source licence compliance audits
+test|none||Geographic information systems
