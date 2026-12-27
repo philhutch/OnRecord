@@ -8,7 +8,8 @@ namespace OnRecord.Application.Chat;
 /// Collects the roles and projects one answer's lookups returned, then picks the ones the answer is about. Deterministic:
 /// no model is asked which records it used.
 /// <list type="bullet">
-/// <item>A project fetched on its own with <c>get_project</c> is always a source.</item>
+/// <item>A project fetched on its own with <c>get_project</c> is a source when the answer names it or draws on it
+/// (<see cref="RecordWording"/>), so a project the model opened and didn't use is left out.</item>
 /// <item>A role or project that came back in a list (<c>find_evidence</c>, <c>match_requirements</c>,
 /// <c>list_experience</c>, <c>get_overview</c>) is a source only when the answer names it: the project's title, or
 /// at least half its words, or the role's employer (and its job title too, when several roles share the employer).
@@ -18,7 +19,8 @@ namespace OnRecord.Application.Chat;
 /// <item>A role is left out when a project under it is already a source, since the project's section sits inside the
 /// role's.</item>
 /// </list>
-/// Sources come in the order the answer names them, then any looked-up project it doesn't name.
+/// Sources come in the order the answer names them, then any looked-up project it doesn't name, the one it draws on
+/// most first.
 /// </summary>
 internal sealed class AnswerSources
 {
@@ -32,6 +34,7 @@ internal sealed class AnswerSources
         "co", "company", "corp", "corporation", "gmbh", "inc", "incorporated", "limited", "llc", "llp", "ltd", "plc",
     };
 
+    private readonly RecordWording _wording;
     private readonly Dictionary<string, Project> _projects;
     private readonly Dictionary<string, Role> _roles;
     private readonly ILookup<string, Role> _rolesByEmployer;
@@ -39,8 +42,9 @@ internal sealed class AnswerSources
     private readonly HashSet<string> _lookedUp = new(StringComparer.Ordinal);
     private readonly List<string> _roleIds = [];
 
-    public AnswerSources(KnowledgeBase knowledge)
+    public AnswerSources(KnowledgeBase knowledge, RecordWording wording)
     {
+        _wording = wording;
         _projects = knowledge.Projects.ToDictionary(p => p.Id, StringComparer.Ordinal);
         _roles = knowledge.Roles.ToDictionary(r => r.Id, StringComparer.Ordinal);
         _rolesByEmployer = knowledge.Roles.ToLookup(r => EmployerName(r.Employer), StringComparer.OrdinalIgnoreCase);
@@ -55,14 +59,7 @@ internal sealed class AnswerSources
                 AddProject(project.Id);
                 _lookedUp.Add(project.Id);
                 break;
-            case SkillEvidence evidence:
-                AddProjects(evidence.Projects.Select(p => p.Id));
-                break;
-            case RequirementsMatch match:
-                AddProjects(match.Projects.Select(p => p.Id));
-                break;
             case Overview overview:
-                AddProjects(overview.Highlights.Select(p => p.Id));
                 foreach (var listed in overview.Roles)
                 {
                     // The overview's role history carries no ids; employer and title pick the role out.
@@ -80,15 +77,29 @@ internal sealed class AnswerSources
                 foreach (var entry in experience)
                 {
                     AddRole(entry.RoleId);
-                    AddProjects(entry.Projects.Select(p => p.Id));
                 }
 
                 break;
         }
+
+        AddProjects(ListedProjects(result));
     }
 
-    /// <summary>The sources for <paramref name="answer"/>, at most <paramref name="max"/>.</summary>
-    public IReadOnlyList<ChatSource> For(string answer, int max)
+    /// <summary>The projects a lookup's result lists with only their title and summary.</summary>
+    public static IEnumerable<string> ListedProjects(object? result) => result switch
+    {
+        SkillEvidence evidence => evidence.Projects.Select(p => p.Id),
+        RequirementsMatch match => match.Projects.Select(p => p.Id),
+        Overview overview => overview.Highlights.Select(p => p.Id),
+        IEnumerable<ExperienceEntry> experience => experience.SelectMany(e => e.Projects).Select(p => p.Id),
+        _ => [],
+    };
+
+    /// <summary>
+    /// The sources for <paramref name="answer"/>, at most <paramref name="max"/>. The <paramref name="question"/> only
+    /// decides between projects that back the answer equally well.
+    /// </summary>
+    public IReadOnlyList<ChatSource> For(string answer, string question, int max)
     {
         if (max <= 0 || string.IsNullOrWhiteSpace(answer))
         {
@@ -97,27 +108,27 @@ internal sealed class AnswerSources
 
         // Whole titles first. Their spans are then reserved, so a partial match made only of words inside another
         // project's whole title ("Order platform" inside "Order platform migration") doesn't count.
-        // A title found only inside a longer title ("Order platform" in "Order platform migration") doesn't name its
-        // project; it still does where it also appears on its own.
-        var spans = _projectIds
-            .SelectMany(id => TermMatcher.IndexesOfTerm(answer, _projects[id].Title)
-                .Select(i => (Id: id, Start: i, End: i + _projects[id].Title.Trim().Length)))
-            .ToList();
-        var kept = spans
-            .Where(a => !spans.Any(b => b.End - b.Start > a.End - a.Start && a.Start >= b.Start && a.End <= b.End))
-            .ToList();
+        var kept = _wording.WholeTitles(answer, _projectIds);
         var exact = kept.GroupBy(k => k.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Min(k => k.Start), StringComparer.Ordinal);
         var reserved = kept.Select(k => (k.Start, k.End)).ToList();
 
         var found = new List<(int Position, int Rank, int Order, ChatSource Source, string RoleId)>();
+        var positions = _projectIds.ToDictionary(
+            id => id,
+            id => exact.TryGetValue(id, out var whole) ? (At: whole, Rank: 0) : (At: PartlyNamedAt(answer, _projects[id].Title, reserved), Rank: 1),
+            StringComparer.Ordinal);
+        var named = _projectIds.Where(id => positions[id].At >= 0).ToList();
+        var behind = _wording.ProjectsBehind(answer, _lookedUp, named, tied => NamedIn(question, tied)).ToList();
         foreach (var id in _projectIds)
         {
             var project = _projects[id];
-            var (position, rank) = exact.TryGetValue(id, out var whole) ? (whole, 0) : (PartlyNamedAt(answer, project.Title, reserved), 1);
-            if (position >= 0 || _lookedUp.Contains(id))
+            var (position, rank) = positions[id];
+            var strength = behind.IndexOf(id);
+            if (position >= 0 || strength >= 0)
             {
-                var at = position >= 0 ? position : int.MaxValue;
-                found.Add((at, rank, found.Count, new ChatSource(ChatSourceKind.Project, project.Id, project.Title), project.RoleId));
+                // A project the answer doesn't name goes after the named ones, the one it draws on most first.
+                var (at, order) = position >= 0 ? (position, found.Count) : (int.MaxValue, strength);
+                found.Add((at, rank, order, new ChatSource(ChatSourceKind.Project, project.Id, project.Title), project.RoleId));
             }
         }
 
@@ -144,6 +155,15 @@ internal sealed class AnswerSources
             .Take(max)
             .Select(f => f.Source)
             .ToList();
+    }
+
+    /// <summary>Those of the projects the question names: by whole title if it does that for any, otherwise in part.</summary>
+    private List<string> NamedIn(string question, IReadOnlyList<string> ids)
+    {
+        var titles = _wording.WholeTitles(question, _projectIds);
+        var whole = ids.Where(id => titles.Any(t => t.Id == id)).ToList();
+        var reserved = titles.Select(t => (t.Start, t.End)).ToList();
+        return whole.Count > 0 ? whole : ids.Where(id => PartlyNamedAt(question, _projects[id].Title, reserved) >= 0).ToList();
     }
 
     private void AddProjects(IEnumerable<string> ids)
