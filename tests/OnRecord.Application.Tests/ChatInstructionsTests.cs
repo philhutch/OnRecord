@@ -45,7 +45,7 @@ public class ChatInstructionsTests
 
         Assert.Contains("look through list_skills for the closest one", text);
         Assert.Contains("rather than [what was asked about]", text);
-        Assert.Contains("Never say or imply that Jordan", text);
+        Assert.Contains("never say or imply that Jordan", text);
         Assert.Contains("If nothing is close, give the not-on-record reply instead.", text);
     }
 

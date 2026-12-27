@@ -195,7 +195,7 @@ cases:
     expect: { route: record }
     live:
       answer: record
-      contains: [Contoso, technical direction]
+      contains: [Contoso, team of five]
       # Mentoring is an alias of Technical leadership, so the answer must not set the two against each other.
       excludes: [rather than, jordan@example.com]
 
