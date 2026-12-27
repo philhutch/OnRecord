@@ -45,6 +45,13 @@ jobs:
           dotnet run --project src/OnRecord.Evals --configuration Release -- "${args[@]}" | tee "$RUNNER_TEMP/eval.txt" || status=$?
           { echo '```'; cat "$RUNNER_TEMP/eval.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
+      # The scorecard prints only failed answers. A passing one still needs a read after a prompt change.
+      - name: Show every answer
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/eval.json" ]; then
+            jq -r '.tier2[]? | "[\(.group)] \(.name) (\(if .passed then "PASS" else "FAIL" end))\n\(.answer // "no answer")\n"' "$RUNNER_TEMP/eval.json"
+          fi
       - name: Keep the results
         if: always()
         uses: actions/upload-artifact@v7
