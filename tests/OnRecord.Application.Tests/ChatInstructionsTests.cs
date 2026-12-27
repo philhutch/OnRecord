@@ -49,8 +49,31 @@ public class ChatInstructionsTests
         Assert.Contains("If nothing is close, give the not-on-record reply instead.", text);
     }
 
+    [Fact]
+    public void Treats_other_words_for_the_same_work_as_a_direct_match()
+    {
+        var text = RelatedWorkText.AnswerInstructions("Jordan");
+
+        Assert.Contains("Related, the same work in other words: answer directly", text);
+        Assert.Contains("Don't contrast the two wordings", text);
+        Assert.Contains("Close, a different tool or skill: the first sentence is \"Jordan has worked with [the close skill] rather than", text);
+    }
+
+    [Fact]
+    public void Asks_for_project_detail_only_when_the_close_skill_has_a_project()
+    {
+        var text = RelatedWorkText.AnswerInstructions("Jordan");
+
+        Assert.Contains("When find_evidence is Evidenced, the second sentence starts with the work itself", text);
+        Assert.Contains("When it is ListedWithoutEvidence, give what the skill's note says and stop there", text);
+    }
+
     [Theory]
     [InlineData("Okta")]
+    [InlineData("Nomad")]
+    [InlineData("Kubernetes")]
+    [InlineData("guiding")]
+    [InlineData("mentor")]
     [InlineData("OpenID")]
     [InlineData("Postgre")]
     [InlineData("SQL Server")]
