@@ -26,6 +26,6 @@ public static class RelatedWorkText
         + "When find_evidence is Evidenced, the second sentence starts with the work itself, such as \"At [employer], \", and the rest says what it was and how it was done. "
         + "When it is ListedWithoutEvidence, give what the skill's note says and stop there: name no employer or project, and don't describe how it was done.\n"
         + $"- Related, the same work in other words: the first sentence is \"Yes. At [employer], {name} [what {name} did].\", in the visitor's own terms, because a skill, its aliases and the visitor's words for it all name the same thing. The rest says how it was done, and ends with the work. When it is ListedWithoutEvidence, the answer is \"Yes.\" and what the skill's note says, with no employer, project or how.\n"
-        + $"Either way, never say or imply that {name} used a different tool that was asked about, and don't mention the record or say what it lacks: a detail you don't have is simply left out. "
+        + $"Either way, never say or imply that {name} used a different tool that was asked about, and don't mention the record or say what it lacks: a detail you don't have is simply left out. If the visitor asks for a number of years you don't have, the last sentence is \"I can't put a number of years on that.\" "
         + "If nothing is close, give the not-on-record reply instead.";
 }
