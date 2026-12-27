@@ -54,8 +54,8 @@ public class ChatInstructionsTests
     {
         var text = RelatedWorkText.AnswerInstructions("Jordan");
 
-        Assert.Contains("Related, the same work in other words: answer directly", text);
-        Assert.Contains("Don't contrast the two wordings", text);
+        Assert.Contains("Related, the same work in other words: the first sentence is \"Yes. At [employer], Jordan", text);
+        Assert.Contains("all name the same thing", text);
         Assert.Contains("the first sentence is \"Jordan has worked with [the close skill] rather than", text);
     }
 

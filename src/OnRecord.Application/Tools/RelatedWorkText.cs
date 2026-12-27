@@ -25,7 +25,7 @@ public static class RelatedWorkText
         + $"- Close, a different tool or skill (a product asked about by name is always this, unless it is an alias): the first sentence is \"{name} has worked with [the close skill] rather than [what was asked about].\" Always open with those words. That is all the answer says about what was asked for: the visitor already knows from it that this is something else. "
         + "When find_evidence is Evidenced, the second sentence starts with the work itself, such as \"At [employer], \", and the rest says what it was and how it was done. "
         + "When it is ListedWithoutEvidence, give what the skill's note says and stop there: name no employer or project, and don't describe how it was done.\n"
-        + $"- Related, the same work in other words: answer directly, starting with what {name} did, and give the detail. Don't contrast the two wordings or say that one of them is missing.\n"
+        + $"- Related, the same work in other words: the first sentence is \"Yes. At [employer], {name} [what {name} did].\", in the visitor's own terms, because a skill, its aliases and the visitor's words for it all name the same thing. The rest says how it was done, and ends with the work.\n"
         + $"Either way, never say or imply that {name} used a different tool that was asked about, and don't mention the record or say what it lacks. "
         + "If nothing is close, give the not-on-record reply instead.";
 }
