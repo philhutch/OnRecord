@@ -59,14 +59,7 @@ internal sealed class AnswerSources
                 AddProject(project.Id);
                 _lookedUp.Add(project.Id);
                 break;
-            case SkillEvidence evidence:
-                AddProjects(evidence.Projects.Select(p => p.Id));
-                break;
-            case RequirementsMatch match:
-                AddProjects(match.Projects.Select(p => p.Id));
-                break;
             case Overview overview:
-                AddProjects(overview.Highlights.Select(p => p.Id));
                 foreach (var listed in overview.Roles)
                 {
                     // The overview's role history carries no ids; employer and title pick the role out.
@@ -84,12 +77,23 @@ internal sealed class AnswerSources
                 foreach (var entry in experience)
                 {
                     AddRole(entry.RoleId);
-                    AddProjects(entry.Projects.Select(p => p.Id));
                 }
 
                 break;
         }
+
+        AddProjects(ListedProjects(result));
     }
+
+    /// <summary>The projects a lookup's result lists with only their title and summary.</summary>
+    public static IEnumerable<string> ListedProjects(object? result) => result switch
+    {
+        SkillEvidence evidence => evidence.Projects.Select(p => p.Id),
+        RequirementsMatch match => match.Projects.Select(p => p.Id),
+        Overview overview => overview.Highlights.Select(p => p.Id),
+        IEnumerable<ExperienceEntry> experience => experience.SelectMany(e => e.Projects).Select(p => p.Id),
+        _ => [],
+    };
 
     /// <summary>
     /// The sources for <paramref name="answer"/>, at most <paramref name="max"/>. The <paramref name="question"/> only
@@ -109,11 +113,16 @@ internal sealed class AnswerSources
         var reserved = kept.Select(k => (k.Start, k.End)).ToList();
 
         var found = new List<(int Position, int Rank, int Order, ChatSource Source, string RoleId)>();
-        var behind = _wording.ProjectsBehind(answer, _lookedUp, exact.ContainsKey, tied => NamedIn(question, tied)).ToList();
+        var positions = _projectIds.ToDictionary(
+            id => id,
+            id => exact.TryGetValue(id, out var whole) ? (At: whole, Rank: 0) : (At: PartlyNamedAt(answer, _projects[id].Title, reserved), Rank: 1),
+            StringComparer.Ordinal);
+        var named = _projectIds.Where(id => positions[id].At >= 0).ToList();
+        var behind = _wording.ProjectsBehind(answer, _lookedUp, named, tied => NamedIn(question, tied)).ToList();
         foreach (var id in _projectIds)
         {
             var project = _projects[id];
-            var (position, rank) = exact.TryGetValue(id, out var whole) ? (whole, 0) : (PartlyNamedAt(answer, project.Title, reserved), 1);
+            var (position, rank) = positions[id];
             var strength = behind.IndexOf(id);
             if (position >= 0 || strength >= 0)
             {

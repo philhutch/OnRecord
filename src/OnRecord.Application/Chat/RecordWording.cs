@@ -45,6 +45,7 @@ internal sealed partial class RecordWording
 
     private readonly Dictionary<string, string> _titles;
     private readonly Dictionary<string, HashSet<string>> _projects;
+    private readonly Dictionary<string, HashSet<string>> _summaries;
     private readonly Dictionary<string, int> _projectsUsing;
     private readonly Dictionary<string, IReadOnlyList<string>> _shortSkills;
     private readonly HashSet<string> _neutral;
@@ -56,6 +57,7 @@ internal sealed partial class RecordWording
             p => p.Id,
             p => Words(string.Join('\n', [p.Title, p.Summary, p.Story, .. p.Skills, $"{p.Start} {p.End}"])),
             StringComparer.Ordinal);
+        _summaries = knowledge.Projects.ToDictionary(p => p.Id, p => Words($"{p.Title}\n{p.Summary}"), StringComparer.Ordinal);
         _titles = knowledge.Projects.ToDictionary(p => p.Id, p => p.Title, StringComparer.Ordinal);
         _projectsUsing = _projects.Values.SelectMany(w => w).GroupBy(w => w, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
@@ -80,21 +82,28 @@ internal sealed partial class RecordWording
     {
         var words = Words(answer);
         words.ExceptWith(_neutral);
-        return StrongerElsewhere(words, returned, _projects.Keys);
+        return StrongerElsewhere(words, returned, _projects);
     }
 
     /// <summary>
-    /// A sentence that credits one opened project, by its title, with what the record says about another: the project it
-    /// names and the one its words come from. Null when there is none. Looking up both projects is not enough to say
-    /// that. A sentence that names both is left alone, and so is what it says didn't happen.
+    /// A sentence that credits one project, by its title, with what a lookup returned about another: the project it names
+    /// and the one its words come from. Null when there is none. Looking up both projects is not enough to say that. A
+    /// sentence that credits both is left alone, and so is what it says didn't happen.
     /// </summary>
-    public (string Named, string Source)? Miscredited(string answer, IReadOnlyCollection<string> opened)
+    /// <param name="answer">The answer to check.</param>
+    /// <param name="opened">The projects returned in full.</param>
+    /// <param name="listed">The projects returned in a list, with only their title and summary.</param>
+    public (string Named, string Source)? Miscredited(
+        string answer, IReadOnlyCollection<string> opened, IReadOnlyCollection<string> listed)
     {
+        var sources = opened.Select(id => KeyValuePair.Create(id, _projects[id]))
+            .Concat(listed.Except(opened, StringComparer.Ordinal).Select(id => KeyValuePair.Create(id, _summaries[id])))
+            .ToList();
         foreach (var sentence in SentenceEnd().Split(answer))
         {
             var asserted = Asserted(sentence);
-            var named = WholeTitles(sentence, opened).Select(t => t.Id).Distinct(StringComparer.Ordinal).ToList();
-            if (named.Count != 1 || !TermMatcher.ContainsTerm(asserted, _titles[named[0]]))
+            var named = WholeTitles(asserted, _titles.Keys).Select(t => t.Id).Distinct(StringComparer.Ordinal).ToList();
+            if (named.Count != 1)
             {
                 continue;
             }
@@ -103,7 +112,7 @@ internal sealed partial class RecordWording
             var words = Words(asserted);
             words.ExceptWith(_neutral);
             words.ExceptWith(Words(_titles[named[0]]));
-            if (StrongerElsewhere(words, _projects[named[0]], opened, MiscreditMargin) is { } source)
+            if (StrongerElsewhere(words, _projects[named[0]], sources, MiscreditMargin) is { } source)
             {
                 return (named[0], source);
             }
@@ -131,12 +140,15 @@ internal sealed partial class RecordWording
     /// <paramref name="backing"/> does times <paramref name="margin"/>, counting only words the backing lacks, or null.
     /// </summary>
     private string? StrongerElsewhere(
-        IReadOnlySet<string> words, IReadOnlySet<string> backing, IEnumerable<string> candidates, double margin = 1)
+        IReadOnlySet<string> words,
+        IReadOnlySet<string> backing,
+        IEnumerable<KeyValuePair<string, HashSet<string>>> candidates,
+        double margin = 1)
     {
         var backed = words.Where(backing.Contains).Sum(Weight);
         var rest = words.Where(w => !backing.Contains(w)).ToList();
         var (id, weight) = candidates
-            .Select(p => (Key: p, Shared: rest.Where(_projects[p].Contains).ToList()))
+            .Select(p => (p.Key, Shared: rest.Where(p.Value.Contains).ToList()))
             .Where(p => p.Shared.Count >= MinWords)
             .Select(p => (p.Key, Weight: p.Shared.Sum(Weight)))
             .OrderByDescending(p => p.Weight)
@@ -145,17 +157,21 @@ internal sealed partial class RecordWording
     }
 
     /// <summary>
-    /// Which of the <paramref name="opened"/> projects the answer draws on: those it <paramref name="names"/>, then the
-    /// strongest first. Each further project needs words of its own, not only ones that an earlier project already
-    /// explains. When several explain the answer equally well, as with a bare "C#", those the visitor asked about are
-    /// taken (<paramref name="askedAbout"/> picks them out), or all of them when the question names none.
+    /// Which projects the answer draws on: those it <paramref name="named"/>, from any lookup, then the
+    /// <paramref name="opened"/> ones, strongest first. Each further project needs words of its own, not only ones that
+    /// an earlier project already explains. When several explain the answer equally well, as with a bare "C#", those the
+    /// visitor asked about are taken (<paramref name="askedAbout"/> picks them out), or all of them when the question
+    /// names none.
     /// </summary>
     public IReadOnlyList<string> ProjectsBehind(
-        string answer, IReadOnlyCollection<string> opened, Func<string, bool> names, Func<IReadOnlyList<string>, IReadOnlyList<string>> askedAbout)
+        string answer,
+        IReadOnlyCollection<string> opened,
+        IReadOnlyList<string> named,
+        Func<IReadOnlyList<string>, IReadOnlyList<string>> askedAbout)
     {
         var words = Words(answer);
         words.ExceptWith(_neutral);
-        var left = opened.ToDictionary(
+        var left = opened.Union(named, StringComparer.Ordinal).ToDictionary(
             id => id,
             id => words.Where(_projects[id].Contains).Select(w => (Text: w, Weight: Weight(w)))
                 .Concat(_shortSkills[id].Where(s => Names(answer, s)).Select(s => (Text: s, Weight: ShortSkillWeight(s))))
@@ -164,7 +180,7 @@ internal sealed partial class RecordWording
         var enough = left.Values.Select(w => w.Values.Sum()).DefaultIfEmpty(0).Max() * SourceShare;
 
         var behind = new List<string>();
-        Take(opened.Where(names).ToList());
+        Take(named);
         while (left.Count > 0)
         {
             var weights = left.ToDictionary(p => p.Key, p => p.Value.Values.Sum(), StringComparer.Ordinal);
@@ -255,9 +271,10 @@ internal sealed partial class RecordWording
             if (start >= 0 && i - start >= 3)
             {
                 var word = text[start..i].ToLowerInvariant();
-                if (!CommonWords.Contains(word))
+                var singular = word.Length > 3 && word[^1] == 's' && word[^2] != 's' ? word[..^1] : word;
+                if (!CommonWords.Contains(word) && !CommonWords.Contains(singular))
                 {
-                    words.Add(word.Length > 3 && word[^1] == 's' && word[^2] != 's' ? word[..^1] : word);
+                    words.Add(singular);
                 }
             }
 

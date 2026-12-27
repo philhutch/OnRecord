@@ -19,6 +19,10 @@ public class ProjectEvidenceTests
         var knowledge = RecordQueriesTests.Knowledge();
         return knowledge with
         {
+            Roles = [.. knowledge.Roles.Select(r => r with
+            {
+                ProjectIds = [.. r.ProjectIds, r.Id == "fabrikam" ? "invoice-rendering" : "parcel-reconciliation"],
+            })],
             Projects =
             [
                 .. knowledge.Projects,
@@ -193,6 +197,69 @@ public class ProjectEvidenceTests
         Assert.Equal(shown ? final : NotOnRecord, answer.Answer);
     }
 
+    [Theory]
+    [InlineData("In Parcel reconciliation, Jordan added a Greek fallback font for customer names, not Invoice rendering.", false)]
+    [InlineData("Unlike Invoice rendering, Parcel reconciliation added a Greek fallback font for customer names.", false)]
+    [InlineData("In Invoice rendering, Jordan added a Greek fallback font for customer names, not Parcel reconciliation.", true)]
+    [InlineData("Unlike Parcel reconciliation, Invoice rendering added a Greek fallback font for customer names.", true)]
+    public async Task Naming_the_right_project_only_to_rule_it_out_does_not_back_the_wrong_one(string text, bool shown)
+    {
+        var (answer, _) = await Ask(
+            Question,
+            ScriptedModel.Calls(
+                ("check", "check_question", new { question = Question }),
+                ("one", "get_project", new { idOrTitle = "parcel-reconciliation" }),
+                ("two", "get_project", new { idOrTitle = "invoice-rendering" })),
+            ScriptedModel.Say(text),
+            ScriptedModel.Say(text));
+
+        Assert.Equal(shown ? text : NotOnRecord, answer.Answer);
+    }
+
+    [Theory]
+    [InlineData(false, true, "In Parcel reconciliation, Jordan added a Greek fallback font for customer names.", false)]
+    [InlineData(true, true, "In Parcel reconciliation, Jordan added a Greek fallback font for customer names.", false)]
+    [InlineData(true, false, "In Parcel reconciliation, Jordan rebuilt how invoices are printed.", false)]
+    [InlineData(false, true, "In Invoice rendering, Jordan added a Greek fallback font for customer names.", true)]
+    [InlineData(true, true, "In Invoice rendering, Jordan added a Greek fallback font for customer names.", true)]
+    [InlineData(true, false, "In Invoice rendering, Jordan rebuilt how invoices are printed.", true)]
+    public async Task The_project_an_answer_credits_is_checked_whichever_lookup_returned_it(
+        bool listed, bool openedInvoice, string text, bool shown)
+    {
+        List<(string, string, object)> calls = [("check", "check_question", new { question = Question })];
+        if (listed)
+        {
+            calls.Add(("list", "list_experience", new { }));
+        }
+
+        if (openedInvoice)
+        {
+            calls.Add(("open", "get_project", new { idOrTitle = "invoice-rendering" }));
+        }
+
+        var (answer, _) = await Ask(Question, ScriptedModel.Calls([.. calls]), ScriptedModel.Say(text), ScriptedModel.Say(text));
+
+        Assert.Equal(shown ? text : NotOnRecord, answer.Answer);
+        Assert.Equal(shown ? ["project-invoice-rendering"] : [], answer.Sources.Select(s => s.Anchor));
+    }
+
+    [Fact]
+    public async Task Crediting_the_right_project_needs_only_one_more_round()
+    {
+        _options.MaxToolRounds = 3;
+        const string final = "Jordan added the Greek fallback font in Invoice rendering.";
+        var (answer, _) = await Ask(
+            Question,
+            ScriptedModel.Calls(
+                ("check", "check_question", new { question = Question }),
+                ("one", "get_project", new { idOrTitle = "parcel-reconciliation" }),
+                ("two", "get_project", new { idOrTitle = "invoice-rendering" })),
+            ScriptedModel.Say("Jordan added a Greek fallback font in Parcel reconciliation."),
+            ScriptedModel.Say(final));
+
+        Assert.Equal(final, answer.Answer);
+    }
+
     [Fact]
     public async Task The_model_can_credit_the_right_project_after_opening_both()
     {
@@ -344,6 +411,36 @@ public class ProjectEvidenceTests
         var answer = await chat.AskAsync(new VisitorQuestion(question, null, "client-1"));
 
         Assert.Equal(["migration"], answer.Sources.Select(s => s.Id));
+    }
+
+    [Theory]
+    [InlineData("find_evidence", "Tenant platform", "Jordan used C# on the Tenant platform.")] // named, but only listed
+    [InlineData("get_project", "Web platform migration", "Jordan used C# for the platform migration.")] // named in part
+    public async Task A_project_the_answer_names_explains_the_words_an_unused_one_shares(string tool, string title, string text)
+    {
+        const string question = "Where has Jordan used it?";
+        var knowledge = RecordQueriesTests.Knowledge();
+        knowledge = knowledge with
+        {
+            Projects = [.. knowledge.Projects.Select(p => p.Id switch
+            {
+                "platform" => p with { Title = title },
+                "reports" => p with { Title = "Data migration" },
+                "migration" => p with { Title = "Office move" },
+                _ => p,
+            })],
+        };
+        var model = new ScriptedModel(
+            ScriptedModel.Calls(
+                ("check", "check_question", new { question }),
+                ("one", "get_project", new { idOrTitle = "reports" }),
+                ("two", tool, tool == "get_project" ? new { idOrTitle = "platform" } : new { skill = "C#" })),
+            ScriptedModel.Say(text));
+        var chat = new AnswerVisitorQuestion(
+            model, new RecordToolbox(new RecordQueries(knowledge), knowledge), new FakeGuard(), new FakeLog(), knowledge, _options);
+        var answer = await chat.AskAsync(new VisitorQuestion(question, null, "client-1"));
+
+        Assert.Equal(["platform"], answer.Sources.Select(s => s.Id));
     }
 
     [Fact]
