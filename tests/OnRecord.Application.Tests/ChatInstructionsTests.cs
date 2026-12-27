@@ -65,7 +65,7 @@ public class ChatInstructionsTests
         var text = RelatedWorkText.AnswerInstructions("Jordan");
 
         Assert.Contains("When find_evidence is Evidenced, the second sentence starts with the work itself", text);
-        Assert.Contains("When it is ListedWithoutEvidence, the second sentence says in plain words how much", text);
+        Assert.Contains("The full stop comes right after how much, and the answer ends there, even if the note goes on", text);
         Assert.Contains("When it is ListedWithoutEvidence, the answer is \"Yes.\" and one sentence that says in plain words how much", text);
     }
 
