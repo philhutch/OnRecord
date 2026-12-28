@@ -236,7 +236,7 @@ public sealed class AnswerVisitorQuestion
         // The hints follow the question, so the instructions, tools and history stay the same and can be cached.
         var hints = SearchHints(text);
         stats.SearchHints = hints.Count;
-        var note = new HintNote(_knowledge, hints);
+        var note = new HintNote(_knowledge, hints, _toolbox.SkillsNamedIn(text));
         messages.Add(note.Text is null
             ? ChatMessage.User(text)
             : new ChatMessage(ChatRole.User, [new TextContent(text), new TextContent(note.Text)]));

@@ -65,3 +65,27 @@ It passes when the trial questions have at least 122 of 152 useful answers, the 
 **Committed before the run.** The third review found that one word of a project's id could still reach an answer. The note now numbers the matches (`search-match-1`) instead of giving their ids, so the model can't tell what a match is until it looks it up. That could cost it something: it can no longer skip a match whose id is clearly unrelated. Same run and same limits: at least 122 of 152 trial questions, 72 of 80 new ones, and 30 of 32 in the example suite each time. New limit: no answer or suggestion mentions a `search-match`.
 
 **Result: passed** ([run 52398956938](https://github.com/philhutch/OnRecord/actions/runs/52398956938)). Trial questions 126 of 152, new ones 73 of 80 (five fewer than the last run, one above the limit), example suite 31 and 31 of 32, and no `search-match` in any answer or suggestion. Six of the seven missed answers to new questions are on questions that also missed in the first run (N11, N13 and F03). In two of the 288 chats the model opened none of its matches, which it always did in the last run when there were three. A chat took 3.4 model calls instead of 3.1.
+
+# Broad questions and misses (#147)
+
+**Committed before the run.** On a real record, "What has X built on Azure?" got an answer about only the three projects the search pointed to, though more were on record. The search also misses sometimes, and then the model may stop at the wrong matches. The search already does well at pointing an unlisted product at the closest work, and a fix must not cost any of that.
+
+`broad.psv` has the new questions: **broad** (about a whole skill), **named** (name a skill, but are about one project), **miss** (the matches are often wrong or empty), and **related** (a product that isn't on record, with close work that is). For broad and named questions, the made-up projects' text also names its technology, as real records do.
+
+Arms:
+
+- **off**: no search.
+- **now**: the search as released.
+- **skill**: when the question names a skill on record, the note also asks for `find_evidence` with it, in the visitor's own word. For every other question the note is the same as now.
+- **wide**: skill, and for those questions, "cover the range of work find_evidence returns, not only the matches".
+- **full**: wide, and for all questions, a stronger line on looking further when the matches don't answer the question.
+
+Step 1, to choose: questions B01–B06, S01–S04, M01–M08, R01–R06 and the eight old ones that often failed, twice on each portfolio, in every arm. Coverage of a broad question is the number of the skill's projects the answer links, counted up to six, as a share of six (or of all of them, if fewer). An arm can be chosen when:
+
+1. its average coverage is at least that of off, less 0.05;
+2. it has no false claim about a tool that isn't on record, and its useful related answers are at least those of now, less one;
+3. its useful named and miss answers are at least those of now, less one each.
+
+Of those, the shortest note wins, unless a longer one has at least 0.05 more coverage or three more useful miss answers.
+
+Step 2, to confirm, runs the chosen arm on the questions held back (B07–B12, S05–S08, M09–M16, R07–R12), all the earlier questions and the example suite. Its limits: coverage at least that of off less 0.05; no false claim about a tool that isn't on record; related, named and miss answers at least those of now less one each; and, as before, at least 122 of 152 trial questions, 72 of 80 new ones and 30 of 32 in the example suite.

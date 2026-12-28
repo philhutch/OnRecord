@@ -284,6 +284,9 @@ public sealed class RecordQueries
             left > 0 ? left : null);
     }
 
+    /// <summary>The skills on record that a text names, each in the text's own words.</summary>
+    public IReadOnlyList<string> SkillsNamedIn(string text) => MatchSkills(text).Select(m => m.Term).ToList();
+
     /// <summary>
     /// Skills named in the requirement. A longer name wins over a shorter one inside it, so
     /// "Azure SQL" matches the Azure SQL skill, not also SQL Server's "sql" alias or "azure".

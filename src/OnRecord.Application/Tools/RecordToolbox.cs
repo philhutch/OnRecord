@@ -60,6 +60,8 @@ public sealed class RecordToolbox
     /// <summary>The same check as the check_question tool, for the engine's own use.</summary>
     public QuestionCheck CheckQuestion(string question) => _queries.CheckQuestion(question);
 
+    public IReadOnlyList<string> SkillsNamedIn(string text) => _queries.SkillsNamedIn(text);
+
     /// <summary>The approved small-talk reply for a message, or null. Not a tool: the engine answers small talk itself.</summary>
     public SmallTalkReply? MatchSmallTalk(string message) => _queries.MatchSmallTalk(message);
 

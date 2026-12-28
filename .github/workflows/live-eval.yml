@@ -22,23 +22,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        arm: ["off", "now", "skill", "wide", "full"]
         projects: [18, 100]
-        pass: [1, 2]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-      - run: scripts/get-search-model.sh
-      - run: dotnet run --project experiments/LocalSearchChatTest -c Release -- "$PWD" search-model ${{ matrix.projects }} ${{ matrix.pass }} 5000000
-  suite:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        search: ["on"]
-        pass: [1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -46,8 +31,10 @@ jobs:
           dotnet-version: 10.0.x
       - run: scripts/get-search-model.sh
       - run: |
-          extra=()
-          if [ "${{ matrix.search }}" = true ] || [ "${{ matrix.search }}" = on ]; then extra=(--search-model search-model); fi
-          dotnet run --project src/OnRecord.Evals -c Release -- --knowledge examples/jordan-sample --suite examples/evals/jordan-sample.yaml \
-            --live --model claude-haiku-5-5 --json eval.json "${extra[@]}" || true
-          jq -r '.tier2[]? | "[\(.group)] \(.name) (\(if .passed then "PASS" else "FAIL" end))\n\(.answer // "no answer")\n"' eval.json
+          dotnet build experiments/LocalSearchChatTest -c Release -v q
+          for pass in 1 2; do
+            dotnet run --no-build --project experiments/LocalSearchChatTest -c Release -- "$PWD" search-model ${{ matrix.projects }} $pass 5000000 \
+              ${{ matrix.arm }} broad.psv "$QUESTIONS"
+          done
+        env:
+          QUESTIONS: B01,B02,B03,B04,B05,B06,S01,S02,S03,S04,M01,M02,M03,M04,M05,M06,M07,M08,R01,R02,R03,R04,R05,R06,Q13,Q17,Q24,Q26,Q30,N11,N13,F03

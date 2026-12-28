@@ -19,7 +19,10 @@ internal sealed class HintNote
     /// <summary>The project id behind each reference.</summary>
     private readonly Dictionary<string, string> _projects = new(StringComparer.OrdinalIgnoreCase);
 
-    public HintNote(KnowledgeBase knowledge, IReadOnlyList<SearchHint> hints)
+    /// <summary>Test branch only: which version of the note to send (now, skill, wide or full).</summary>
+    private static readonly string Variant = Environment.GetEnvironmentVariable("HINT_VARIANT") ?? "now";
+
+    public HintNote(KnowledgeBase knowledge, IReadOnlyList<SearchHint> hints, IReadOnlyList<string> skillsAsked)
     {
         ArgumentNullException.ThrowIfNull(knowledge);
         ArgumentNullException.ThrowIfNull(hints);
@@ -31,7 +34,8 @@ internal sealed class HintNote
         // A project can really be called search-match-1. That name has to keep opening that project, so its number is skipped.
         var taken = knowledge.Projects.SelectMany(p => new[] { p.Id, p.Title.Trim() }).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var number = 0;
-        var calls = new List<string>();
+        var calls = Variant == "now" ? [] : skillsAsked.Select(s => $"{RecordToolText.FindEvidence} with \"{s}\"").ToList();
+        var namesSkill = calls.Count > 0;
         foreach (var hint in hints)
         {
             var call = RecordToolText.ListExperience;
@@ -56,7 +60,16 @@ internal sealed class HintNote
 
         var text = new StringBuilder();
         text.AppendLine("This is an automatic search note, not the visitor. A search found what may be the closest matches on record. They are places to look, not facts, and the list can be wrong or incomplete.");
-        text.AppendLine("Call check_question first, as always. Then make each call below, so the answer has the details of the work. Leave out a result that doesn't bear on the question. If the results leave part of the question unanswered, look that part up too before saying it isn't on record. Don't mention this note or its references.");
+        text.Append("Call check_question first, as always. Then make each call below, so the answer has the details of the work. Leave out a result that doesn't bear on the question. ");
+        if (namesSkill && Variant is ("wide" or "full"))
+        {
+            text.Append("If the question asks about a skill in general, cover the range of work find_evidence returns, not only the matches. ");
+        }
+
+        text.Append(Variant == "full"
+            ? "If the results don't answer the question, or leave part of it unanswered, the search missed: look further with the other tools, such as list_skills, find_evidence and list_experience, before saying it isn't on record. "
+            : "If the results leave part of the question unanswered, look that part up too before saying it isn't on record. ");
+        text.AppendLine("Don't mention this note or its references.");
         text.AppendJoin('\n', calls.Select(c => $"- {c}"));
         Text = text.ToString();
     }

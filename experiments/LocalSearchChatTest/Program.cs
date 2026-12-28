@@ -13,17 +13,23 @@ using OnRecord.Infrastructure.Evaluation;
 using OnRecord.Infrastructure.LocalSearch;
 using OnRecord.LocalAi;
 
-// Usage: LocalSearchChatTest <repository root> <search model folder> <projects: 18 or 100> <pass> <token budget>
+// Usage: LocalSearchChatTest <repository root> <search model folder> <projects: 18 or 100> <pass> <token budget> [arm: off, now, skill, wide or full] [question file] [ids or kinds, comma separated]
 // With DRY_RUN set, prints the hints and calls no model.
 var root = Path.GetFullPath(args[0]);
 var size = int.Parse(args[2]);
 var pass = int.Parse(args[3]);
 var budget = long.Parse(args[4]);
 
-var questions = File.ReadLines(Path.Combine(root, "experiments/LocalSearchChatTest/questions.psv")).Skip(1)
+var arm = args.ElementAtOrDefault(5) ?? "now";
+var file = args.ElementAtOrDefault(6) ?? "questions.psv";
+var only = args.ElementAtOrDefault(7)?.Split(',') ?? [];
+Environment.SetEnvironmentVariable("HINT_VARIANT", arm); // Read once by the note, before the first question.
+
+var questions = File.ReadLines(Path.Combine(root, "experiments/LocalSearchChatTest", file)).Skip(1)
     .Select(line => Regex.Split(line, @"(?<!\\)\|"))
     .Select(p => new Question(p[0], p[1], p[2].Split(';', StringSplitOptions.RemoveEmptyEntries),
         p[3].Replace("\\|", "|").Split(";;", StringSplitOptions.RemoveEmptyEntries), p[4]))
+    .Where(q => only.Length == 0 || only.Contains(q.Id) || only.Contains(q.Kind))
     .ToArray();
 foreach (var fact in questions.SelectMany(q => q.Facts))
 {
@@ -31,15 +37,21 @@ foreach (var fact in questions.SelectMany(q => q.Facts))
 }
 
 using var embedder = new MiniLmEmbedder(args[1]);
-var portfolio = ScaledPortfolio.Build(size).Knowledge;
-var queries = new RecordQueries(portfolio);
-var search = new RecordSearch(portfolio, embedder, ex => throw new InvalidOperationException("The search failed.", ex));
+var plain = Setup(false);
+var named = Setup(true); // For questions that name a skill: the projects' text names the technology too.
+(OnRecord.Domain.Knowledge.KnowledgeBase Portfolio, RecordQueries Queries, RecordSearch Search) Setup(bool namePlatforms)
+{
+    var knowledge = ScaledPortfolio.Build(size, namePlatforms).Knowledge;
+    return (knowledge, new RecordQueries(knowledge), new RecordSearch(knowledge, embedder, ex => throw new InvalidOperationException("The search failed.", ex)));
+}
+
+(OnRecord.Domain.Knowledge.KnowledgeBase Portfolio, RecordQueries Queries, RecordSearch Search) For(Question q) => q.Kind is "broad" or "named" ? named : plain;
 
 if (Environment.GetEnvironmentVariable("DRY_RUN") is not null)
 {
     foreach (var q in questions)
     {
-        Console.WriteLine($"{q.Id} [{string.Join(';', q.Projects)}] {string.Join(", ", search.Find(q.Text.Split(" >> ")[^1]).Select(h => h.Id))}");
+        Console.WriteLine($"{q.Id} [{string.Join(';', q.Projects)}] {string.Join(", ", For(q).Search.Find(q.Text.Split(" >> ")[^1]).Select(h => h.Id))}");
     }
 
     return 0;
@@ -48,7 +60,7 @@ if (Environment.GetEnvironmentVariable("DRY_RUN") is not null)
 var guard = new RunTokenBudget(budget);
 var model = EvalCommand.AnthropicModel(new LiveModelSettings("claude-haiku-5-5", null, new AnthropicChatModelOptions().MaxOutputTokens));
 var rows = new ConcurrentBag<Row>();
-var chats = questions.SelectMany(q => new[] { (q, On: true) });
+var chats = questions.SelectMany(q => new[] { (q, On: arm != "off") });
 await Parallel.ForEachAsync(chats, new ParallelOptions { MaxDegreeOfParallelism = 6 }, async (chat, _) =>
 {
     var row = await AskAsync(chat.q, chat.On);
@@ -62,11 +74,12 @@ return failed == 0 ? 0 : 1;
 
 async Task<Row> AskAsync(Question q, bool on)
 {
+    var (portfolio, queries, search) = For(q);
     for (var attempt = 1; ; attempt++)
     {
         var meter = new Meter(model);
         var chat = new AnswerVisitorQuestion(meter, new RecordToolbox(queries, portfolio), guard,
-            new InMemoryConversationLog(TimeSpan.FromHours(1)), portfolio, new ChatOptions(), search: on ? search : null);
+            new InMemoryConversationLog(TimeSpan.FromHours(1)), portfolio, new ChatOptions { MaxSources = q.Kind is "broad" or "related" ? 50 : 4 }, search: on ? search : null);
         var watch = Stopwatch.StartNew();
         try
         {
@@ -78,8 +91,12 @@ async Task<Row> AskAsync(Question q, bool on)
 
             var links = answer!.Sources.Select(s => s.Id).ToArray();
             var hints = on ? search.Find(q.Text.Split(" >> ")[^1]).Select(h => h.Id).ToArray() : [];
-            return new Row(size, pass, q.Id, q.Kind, on ? "on" : "off", hints, q.Facts.All(f => Regex.IsMatch(answer.Answer, f, RegexOptions.IgnoreCase)),
-                q.Projects.All(links.Contains), links, [.. meter.Tools], meter.Calls, meter.Usage.InputTokens, meter.Usage.OutputTokens,
+            var wanted = q.Projects.SelectMany(p => p.Replace("any:", "").Split("skill:") is [_, var skill]
+                ? portfolio.Projects.Where(x => x.Skills.Contains(skill)).Select(x => x.Id) : [p.Replace("any:", "")]).ToArray();
+            var covered = wanted.Intersect(links).Count();
+            var linked = q.Kind is "broad" or "related" ? covered > 0 : covered == wanted.Length;
+            return new Row(size, pass, q.Id, q.Kind, arm, hints, q.Facts.All(f => Regex.IsMatch(answer.Answer, f, RegexOptions.IgnoreCase)),
+                linked, covered, wanted.Length, links, [.. meter.Tools], meter.Calls, meter.Usage.InputTokens, meter.Usage.OutputTokens,
                 meter.Usage.CacheReadTokens, watch.Elapsed.TotalSeconds, answer.Outcome.ToString(), answer.Answer, [.. meter.Checks]);
         }
         catch (Exception ex) when (attempt < 4)
@@ -92,7 +109,7 @@ async Task<Row> AskAsync(Question q, bool on)
 
 internal sealed record Question(string Id, string Kind, string[] Projects, string[] Facts, string Text);
 
-internal sealed record Row(int Size, int Pass, string Id, string Kind, string Method, string[] Hints, bool Facts, bool Linked, string[] Links,
+internal sealed record Row(int Size, int Pass, string Id, string Kind, string Method, string[] Hints, bool Facts, bool Linked, int Covered, int Wanted, string[] Links,
     string[] Tools, int Calls, long Input, long Output, long CacheRead, double Seconds, string Outcome, string Answer, string[] Checks);
 
 internal sealed class Meter(IChatModel inner) : IChatModel

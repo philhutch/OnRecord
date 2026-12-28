@@ -11,7 +11,28 @@ internal sealed record ScaledCase(string Id, string Kind, string ExpectedProject
 /// </summary>
 internal static class ScaledPortfolio
 {
-    public static (KnowledgeBase Knowledge, ScaledCase[] Cases) Build(int totalProjects)
+    /// <summary>
+    /// One sentence that names the technology, for the projects whose text leaves it out. Real records mostly do name it,
+    /// and then the search finds a few of a skill's projects for a broad question about that skill.
+    /// </summary>
+    private static readonly Dictionary<string, string> Platforms = new()
+    {
+        ["invoice-pdf-rendering"] = "The workers ran on Azure Container Apps, with the finished files in Azure Blob Storage.",
+        ["order-dead-letter-replay"] = "The messages went through Azure Service Bus topics, and the replay history sat in SQL Server.",
+        ["webhook-hmac-signing"] = "A security review with two partners signed off the header format.",
+        ["warehouse-barcode-sync"] = "The central stock tables were in SQL Server, updated with set-based T-SQL merges.",
+        ["billing-proration-engine"] = "The ledger was a set of SQL Server tables with constraints that blocked updates.",
+        ["search-synonym-pipeline"] = "The index lived in Azure AI Search and was rebuilt by an Azure Functions job.",
+        ["feature-flag-canary"] = "The flags lived in Azure App Configuration, and Azure Monitor alerts tripped the switch.",
+        ["batch-csv-importer"] = "Rows went into SQL Server through bulk copy, in batches.",
+        ["oauth-broker-migration"] = "It was a .NET service, and an outside security test found nothing serious.",
+        ["email-bounce-suppression"] = "It ran as Azure Functions triggered from an Azure Storage queue.",
+        ["rate-limit-token-bucket"] = "It sat behind Azure Front Door, with the counters in a shared cache on Azure.",
+        ["schema-blue-green-cutover"] = "The table moved from SQL Server to Azure SQL as part of the same work.",
+        ["support-export-redactor"] = "It was part of a wider security push to keep personal data out of tickets.",
+    };
+
+    public static (KnowledgeBase Knowledge, ScaledCase[] Cases) Build(int totalProjects, bool namePlatforms = false)
     {
         if (totalProjects < 16)
         {
@@ -259,7 +280,9 @@ internal static class ScaledPortfolio
         };
 
         var projects = new List<Project>(totalProjects);
-        projects.AddRange(targets.Select(t => t.Project));
+        projects.AddRange(targets.Select(t => namePlatforms && Platforms.TryGetValue(t.Project.Id, out var platform)
+            ? t.Project with { Story = t.Project.Story.TrimEnd() + "\n- " + platform + "\n" }
+            : t.Project));
 
         // Varied, realistic near-match distractors covering adjacent work (other PDF jobs, queues, auth, billing, CSVs, etc.).
         var distractorArchetypes = new (string Prefix, string Title, string Summary, string Story)[]

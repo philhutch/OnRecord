@@ -1,0 +1,57 @@
+id|kind|projects|required facts (regular expressions, all needed)|question
+B01|broad|skill:Azure||What has Jordan built on Azure?
+B02|broad|skill:SQL Server||What has Jordan done with SQL Server?
+B03|broad|skill:Security||Tell me about Jordan's security work.
+B04|broad|skill:OAuth 2.0 / OpenID Connect||Where has Jordan used OAuth?
+B05|broad|skill:C#||What kind of .NET projects has Jordan worked on?
+B06|broad|skill:Azure||How much Azure experience does Jordan have?
+B07|broad|skill:Azure||Show me some of Jordan's Azure projects.
+B08|broad|skill:SQL Server||What has Jordan used T-SQL for?
+B09|broad|skill:Security||What application security work has Jordan done?
+B10|broad|skill:C#||Describe Jordan's background with C#.
+B11|broad|skill:OAuth 2.0 / OpenID Connect||Has Jordan used OpenID Connect?
+B12|broad|skill:SQL Server||What are Jordan's strongest SQL Server projects?
+S01|named|invoice-pdf-rendering|290;;cach|How did Jordan use Azure to make invoices render faster?
+S02|named|report-query-governor|replica|Which SQL Server work stopped big month-end reports hurting everyone else?
+S03|named|webhook-hmac-signing|hmac\|sign|What security work lets partners trust that a shipment notification is genuine?
+S04|named|oauth-broker-migration|single.?flight\|lock|How did Jordan use OAuth without kicking out people with two tabs open?
+S05|named|schema-blue-green-cutover|shadow\|dual.?write|How did Jordan use SQL Server to reshape the orders table without stopping sales?
+S06|named|email-bounce-suppression|bounce;;quarantin\|suppress|What Azure work kept shipping emails out of the spam folder?
+S07|named|audit-log-tamper-chain|hash|What security work proves the compliance records weren't edited?
+S08|named|warehouse-barcode-sync|offline\|queue\|ULID|What SQL Server work did Jordan do for handheld scanners?
+M01|miss|webhook-hmac-signing|skew\|five\|5.minute|How does a logistics company know an old alert isn't being sent twice by a crook?
+M02|miss|batch-csv-importer|BOM\|line.?ending\|encoding|What did Jordan do about messy exports from ancient software?
+M03|miss|schema-blue-green-cutover|swap\|reversib|If the big change to purchases data had gone badly, could it be undone?
+M04|miss|report-query-governor|time.?out\|row cap|How did Jordan stop analysts from asking for too much at once?
+M05|miss|feature-flag-canary|canary\|percentage|How did Jordan make shipping changes less stressful for the squads?
+M06|miss|tenant-isolation-guard|filter|What if a developer forgets to narrow a lookup to one client?
+M07|miss|rate-limit-token-bucket|retry.?after|What do callers see when they've asked too often?
+M08|miss|support-export-redactor|redact\|mask|What did Jordan do so tickets don't carry private information?
+M09|miss|warehouse-barcode-sync|offline\|queue|What did Jordan do about cold rooms with no connection?
+M10|miss|oauth-broker-migration|forty\|40|How did Jordan move many businesses off old logins without a big bang?
+M11|miss|email-bounce-suppression|reputation\|99|How did Jordan stay on good terms with the big mailbox companies?
+M12|miss|billing-proration-engine|leap\|february|Does the calendar ever cause wrong charges, and what did Jordan do about it?
+M13|miss|search-synonym-pipeline|compound\|token|What did Jordan do about words that are written together or apart?
+M14|miss|audit-log-tamper-chain|write.?only\|read.?only|How did Jordan split up who can do what in the evidence store?
+M15|miss|order-dead-letter-replay|idempot\|dedup|What keeps a second attempt from shipping the goods twice?
+M16|miss|invoice-pdf-rendering|twelve\|12|How many regional shops did Jordan's paperwork generator serve?
+R01|related|any:oauth-broker-migration;tenant-isolation-guard|openid\|oauth|Has Jordan worked with Sign in with Google?
+R02|related|any:skill:SQL Server|sql server|Does Jordan know PostgreSQL?
+R03|related|any:order-dead-letter-replay|service bus|Has Jordan used RabbitMQ?
+R04|related|any:skill:Azure|azure|Has Jordan worked with AWS?
+R05|related|any:tenant-isolation-guard|ef core\|entity framework|Has Jordan used Dapper?
+R06|related|any:oauth-broker-migration;tenant-isolation-guard|openid\|oauth|Does Jordan know Auth0?
+R07|related|any:oauth-broker-migration;tenant-isolation-guard|openid\|oauth|Can Jordan set up Sign in with Apple?
+R08|related|any:skill:Azure|azure|Has Jordan used Google Cloud?
+R09|related|any:skill:SQL Server|sql server|Has Jordan worked with MySQL?
+R10|related|any:order-dead-letter-replay|service bus|Does Jordan have experience with Amazon SQS?
+R11|related|any:oauth-broker-migration;tenant-isolation-guard|openid\|oauth|Has Jordan worked with Keycloak?
+R12|related|any:tenant-isolation-guard|ef core\|entity framework|Does Jordan know Hibernate?
+Q13|miss|invoice-pdf-rendering|greek;;font\|glyph|Has Jordan dealt with documents that came out wrong in other alphabets?
+Q17|miss|warehouse-barcode-sync|offline;;queue\|conflict\|reconcil|How does Jordan keep an app working in a building with patchy signal?
+Q24|miss|feature-flag-canary|canary\|percentage;;kill switch\|revert\|roll(ed\|s)? back|How does Jordan limit the damage when a new version goes wrong?
+Q26|miss|batch-csv-importer|stream|Has Jordan handled files too big to fit in memory?
+Q30|miss|rate-limit-token-bucket|token.?bucket\|sliding.?window\|rate.?limit|How does Jordan handle one badly behaved caller hammering a service?
+N11|miss|email-bounce-suppression;webhook-hmac-signing|quarantin\|suppress\|bounce;;hmac\|sign|How did Jordan protect outgoing email and outgoing partner webhooks?
+N13|miss|schema-blue-green-cutover;oauth-broker-migration|shadow\|dual.?write;;cutover\|federat|Which big moves did Jordan make without an outage, for a database and for partner sign-in?
+F03|miss|order-dead-letter-replay|failure reason|What did Jordan do about stuck order messages? >> Tell me more about how the operations people used it.
