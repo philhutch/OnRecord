@@ -186,34 +186,44 @@ internal static class EvalCommand
         IReadOnlyList<EvalCaseResult> liveResults = [];
         if (live)
         {
-            IChatModel chatModel;
-            RecordSearch? search = null;
+            MiniLmEmbedder? embedder = null;
             try
             {
-                chatModel = modelFactory(new LiveModelSettings(model!, effort, maxOutputTokens));
+                IChatModel chatModel;
+                RecordSearch? search = null;
+                try
+                {
+                    chatModel = modelFactory(new LiveModelSettings(model!, effort, maxOutputTokens));
 
-                // A search that fails has to stop the eval here: a run without hints would measure something else.
-                search = searchModelPath is null
-                    ? null
-                    : new RecordSearch(knowledge, new MiniLmEmbedder(searchModelPath),
-                        onFailure: ex => throw new InvalidOperationException("The local search failed.", ex));
+                    // A search that fails has to stop the eval here: a run without hints would measure something else.
+                    if (searchModelPath is not null)
+                    {
+                        embedder = new MiniLmEmbedder(searchModelPath);
+                        search = new RecordSearch(knowledge, embedder,
+                            onFailure: ex => throw new InvalidOperationException("The local search failed.", ex));
+                    }
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FileNotFoundException or InvalidDataException)
+                {
+                    return await UsageErrorAsync(error, ex.Message);
+                }
+
+                const string Tier2 = "Tier 2 (live model)";
+                var cases = LiveEvaluator.LiveCases(suite).Count();
+                await output.WriteLineAsync();
+                await output.WriteLineAsync($"{Tier2}, {cases} cases with {model}");
+
+                // A budget for this run alone: it doesn't reset at midnight, and nothing is kept after the run ends.
+                var guard = new RunTokenBudget(tokenBudget);
+                var options = new ChatOptions { ExtraInstructions = instructions };
+                var evaluator = new LiveEvaluator(chatModel, knowledge, guard, new InMemoryConversationLog(TimeSpan.FromDays(1)), options, search);
+                liveResults = await evaluator.RunAsync(suite, result => EvalReport.WriteCase(output, result), cancellationToken);
+                EvalReport.WriteSummary(output, Tier2, liveResults);
             }
-            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FileNotFoundException or InvalidDataException)
+            finally
             {
-                return await UsageErrorAsync(error, ex.Message);
+                embedder?.Dispose();
             }
-
-            const string Tier2 = "Tier 2 (live model)";
-            var cases = LiveEvaluator.LiveCases(suite).Count();
-            await output.WriteLineAsync();
-            await output.WriteLineAsync($"{Tier2}, {cases} cases with {model}");
-
-            // A budget for this run alone: it doesn't reset at midnight, and nothing is kept after the run ends.
-            var guard = new RunTokenBudget(tokenBudget);
-            var options = new ChatOptions { ExtraInstructions = instructions };
-            var evaluator = new LiveEvaluator(chatModel, knowledge, guard, new InMemoryConversationLog(TimeSpan.FromDays(1)), options, search);
-            liveResults = await evaluator.RunAsync(suite, result => EvalReport.WriteCase(output, result), cancellationToken);
-            EvalReport.WriteSummary(output, Tier2, liveResults);
         }
 
         if (jsonPath is not null)
