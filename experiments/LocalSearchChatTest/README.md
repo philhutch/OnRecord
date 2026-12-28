@@ -51,3 +51,5 @@ Per new question, the search on used 3.4 model calls (off 5.0), 17.9k input toke
 **Committed before the run.** The review of #144 found that a skill named only in a hint could reach the visitor after an unrelated lookup. The chat now asks for that lookup, and falls back when it doesn't come. This run checks that the stricter rule doesn't cost good answers: all 72 questions with the search on, twice on each portfolio, and the example suite twice. Every draft that was sent back is printed.
 
 It passes when the trial questions have at least 122 of 152 useful answers, the new ones at least 72 of 80, and the example suite at least 30 of 32 each time.
+
+**Result: passed.** [288 chats and two suite runs](https://github.com/philhutch/OnRecord/actions/runs/52366173035): trial questions 129 of 152, new questions 77 of 80, example suite 30 and 31 of 32. The new rule sent back no draft. Two drafts were sent back by the older check for credited work, both on F03. The suite failures are the known "people leader" case in both runs and one Kafka answer.
