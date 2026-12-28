@@ -10,23 +10,21 @@ public enum LeadKind
 }
 
 /// <summary>
-/// One ranked lead returned by a local retriever. Only verified record IDs and optional structural section hints
-/// leave the retriever — never raw body excerpts that could bypass <c>EvidenceCheck</c> or <c>AnswerSources</c>.
+/// One ranked lead returned by a local retriever. Only verified record IDs leave the retriever —
+/// never author headings or raw body excerpts that could carry unverified facts past <c>EvidenceCheck</c>.
 /// </summary>
 public sealed record RetrievalLead(
     LeadKind Kind,
     string Id,
-    float Score,
-    string? SectionHint = null);
+    float Score);
 
 /// <summary>
-/// A context-enriched passage extracted from a published knowledge snapshot.
+/// One indexed passage extracted from a published knowledge snapshot.
 /// </summary>
 public sealed record RecordPassage(
     LeadKind Kind,
     string Id,
-    string Text,
-    string? SectionHint = null);
+    string Text);
 
 /// <summary>
 /// Clean Architecture port for optional local retrieval. Direct <see cref="RecordQueries"/> lookups remain

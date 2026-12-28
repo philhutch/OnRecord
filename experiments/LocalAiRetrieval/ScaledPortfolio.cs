@@ -6,7 +6,8 @@ internal sealed record ScaledCase(string Id, string Kind, string ExpectedProject
 
 /// <summary>
 /// Generates deterministic, strictly fictional 18-project and 100-project portfolios (Contoso, Fabrikam, Northwind)
-/// to measure how retrieval holds up as portfolios grow and details live deep inside project bodies rather than titles.
+/// with both verbatim-detail questions and paraphrased questions (avoiding rare target words), plus varied
+/// distractors covering closely related backend work (other PDF jobs, queues, auth flows, billing, and exports).
 /// </summary>
 internal static class ScaledPortfolio
 {
@@ -37,7 +38,7 @@ internal static class ScaledPortfolio
                 "Developed reporting APIs, batch importers, and compliance audit tooling for internal teams.", []),
         };
 
-        var targets = new (Project Project, string Question)[]
+        var targets = new (Project Project, string DirectQuestion, string ParaphrasedQuestion)[]
         {
             (
                 new Project("invoice-pdf-rendering", "Customer invoice rendering service", "northwind",
@@ -51,7 +52,8 @@ internal static class ScaledPortfolio
                     - Added a deterministic Greek fallback font chain in the rendering worker and automated glyph-coverage checks in CI so accented Mediterranean characters never render as tofu boxes.
                     - Reduced rendering tail latency from 1.8 seconds to 290 ms by caching embedded font subsets per worker.
                     """),
-                "How was the Greek font rendering issue fixed in customer documents?"
+                "How was the Greek font rendering issue fixed in customer documents?",
+                "What fixed unreadable foreign letters appearing as empty squares on European checkout receipts?"
             ),
             (
                 new Project("order-dead-letter-replay", "Order fulfillment pipeline hardening", "contoso",
@@ -64,7 +66,8 @@ internal static class ScaledPortfolio
                     - Built an idempotent dead-letter replay utility that inspects poison messages, deduplicates by fulfillment key, and re-enqueues safe batches with rate throttling.
                     - Added structured failure reasons so operations engineers could distinguish bad partner payloads from temporary warehouse outages.
                     """),
-                "Has Jordan built an idempotent tool to replay dead-letter poison messages?"
+                "Has Jordan built an idempotent tool to replay dead-letter poison messages?",
+                "How did Jordan safely reprocess failed background jobs without duplicating customer shipments?"
             ),
             (
                 new Project("webhook-hmac-signing", "Partner event delivery gateway", "northwind",
@@ -77,7 +80,8 @@ internal static class ScaledPortfolio
                     - Implemented dual-window HMAC-SHA256 signing headers so partners could rotate shared secrets with zero downtime over a 24-hour overlap period.
                     - Enforced timestamp skew checks (five minutes) to block captured webhook payloads from being replayed.
                     """),
-                "How did Jordan support zero-downtime secret rotation for partner webhooks?"
+                "How did Jordan support zero-downtime secret rotation for partner webhooks?",
+                "How could external integrators swap out callback verification keys without breaking live notifications?"
             ),
             (
                 new Project("warehouse-barcode-sync", "Floor scanner synchronization service", "northwind",
@@ -90,7 +94,8 @@ internal static class ScaledPortfolio
                     - Designed an offline-first delta queue with vector-clock sequence numbers and deterministic last-scan conflict reconciliation when handhelds reconnected.
                     - Prevented duplicate pallet decrements by making every scan event carry a client-generated ULID.
                     """),
-                "How did Jordan reconcile offline handheld inventory scans after Wi-Fi drops?"
+                "How did Jordan reconcile offline handheld inventory scans after Wi-Fi drops?",
+                "How did mobile stock devices avoid double-counting boxes when wireless connectivity dropped in cold storage?"
             ),
             (
                 new Project("tenant-isolation-guard", "Multi-tenant storefront access layer", "contoso",
@@ -103,7 +108,8 @@ internal static class ScaledPortfolio
                     - Applied mandatory EF Core global query filters bound to the verified tenant claim on every request so a forgotten WHERE clause could never leak cross-tenant rows.
                     - Mapped external OpenID Connect directory groups into fine-grained storefront permissions.
                     """),
-                "How did Jordan stop a missing WHERE clause from leaking another tenant's data?"
+                "How did Jordan stop a missing WHERE clause from leaking another tenant's data?",
+                "What database safeguard kept one company from accidentally seeing another client's records?"
             ),
             (
                 new Project("billing-proration-engine", "Subscription plan upgrade service", "contoso",
@@ -116,7 +122,8 @@ internal static class ScaledPortfolio
                     - Handled leap-year February proration and banker's rounding at sub-cent ledger precision so penny drift never accumulated across annual renewals.
                     - Stored immutable credit and debit adjustment entries instead of overwriting prior invoices.
                     """),
-                "How did Jordan handle leap-year rounding and penny drift in subscription billing?"
+                "How did Jordan handle leap-year rounding and penny drift in subscription billing?",
+                "How did Jordan prevent tiny fractional-cent discrepancies from piling up when accounts added users mid-month?"
             ),
             (
                 new Project("audit-log-tamper-chain", "Compliance activity trail service", "fabrikam",
@@ -129,7 +136,8 @@ internal static class ScaledPortfolio
                     - Linked every log record into an append-only SHA-256 hash chain anchored hourly to immutable blob storage, with an offline verifier tool for auditors.
                     - Separated write-only ingestion credentials from read-only auditor roles.
                     """),
-                "Has Jordan implemented a tamper-evident SHA-256 hash chain for audit logs?"
+                "Has Jordan implemented a tamper-evident SHA-256 hash chain for audit logs?",
+                "How could external reviewers cryptographically verify that administrative records were never edited retroactively?"
             ),
             (
                 new Project("search-synonym-pipeline", "Catalog lookup service", "contoso",
@@ -141,7 +149,8 @@ internal static class ScaledPortfolio
                     ## Query normalization
                     - Built a deterministic tokenization pipeline with compound-word splitting and curated supplier synonyms, cutting zero-result storefront searches by 31%.
                     """),
-                "How did Jordan reduce zero-result catalog searches for regional product names?"
+                "How did Jordan reduce zero-result catalog searches for regional product names?",
+                "What helped shoppers find items when they typed local slang instead of official vendor names?"
             ),
             (
                 new Project("feature-flag-canary", "Checkout release automation", "contoso",
@@ -153,7 +162,8 @@ internal static class ScaledPortfolio
                     ## Progressive delivery
                     - Introduced percentage-based canary feature flags with an automatic error-budget kill switch that reverted checkout traffic in under ten seconds if payment error rates spiked.
                     """),
-                "How did Jordan build an automatic kill switch to roll back risky checkout releases?"
+                "How did Jordan build an automatic kill switch to roll back risky checkout releases?",
+                "How did the team automatically undo a broken payment rollout within seconds when failures jumped?"
             ),
             (
                 new Project("report-query-governor", "Executive analytics backend", "fabrikam",
@@ -165,7 +175,8 @@ internal static class ScaledPortfolio
                     ## Workload isolation
                     - Routed heavy analytical queries to a read-only replica behind a query governor enforcing strict cancellation timeouts and row caps, protecting checkout write throughput.
                     """),
-                "How did Jordan keep heavy finance queries from starving transactional database CPU?"
+                "How did Jordan keep heavy finance queries from starving transactional database CPU?",
+                "How did Jordan stop slow executive summaries from slowing down live order writes at month end?"
             ),
             (
                 new Project("batch-csv-importer", "Supplier price list ingestion", "fabrikam",
@@ -177,7 +188,8 @@ internal static class ScaledPortfolio
                     ## Streaming parser
                     - Replaced in-memory DataTable loads with a forward-only streaming parser that stripped stray UTF-8 BOM bytes and normalized CRLF/LF line endings without spiking worker RAM.
                     """),
-                "How did Jordan process multi-gigabyte CSV uploads with stray UTF-8 BOM bytes?"
+                "How did Jordan process multi-gigabyte CSV uploads with stray UTF-8 BOM bytes?",
+                "How did Jordan ingest huge vendor spreadsheet files without running the server out of memory?"
             ),
             (
                 new Project("oauth-broker-migration", "Partner portal sign-in gateway", "contoso",
@@ -189,7 +201,8 @@ internal static class ScaledPortfolio
                     ## Token refresh safety
                     - Used PKCE authorization code flow and a per-session single-flight refresh lock so parallel browser tabs did not race and invalidate rotating refresh tokens.
                     """),
-                "How did Jordan prevent parallel browser tabs from racing on rotating refresh tokens?"
+                "How did Jordan prevent parallel browser tabs from racing on rotating refresh tokens?",
+                "How did Jordan stop users with multiple open windows from accidentally signing themselves out during credential renewal?"
             ),
             (
                 new Project("email-bounce-suppression", "Transactional mail dispatcher", "northwind",
@@ -201,7 +214,8 @@ internal static class ScaledPortfolio
                     ## Deliverability protection
                     - Wired provider bounce webhooks into an automatic hard-bounce quarantine list and exponential backoff for soft mailbox-full errors, keeping domain deliverability above 99.4%.
                     """),
-                "How did Jordan protect email sender reputation against repeated hard bounces?"
+                "How did Jordan protect email sender reputation against repeated hard bounces?",
+                "How did Jordan stop undeliverable customer addresses from getting shipping notifications flagged as spam?"
             ),
             (
                 new Project("rate-limit-token-bucket", "Public API edge protection", "contoso",
@@ -213,7 +227,8 @@ internal static class ScaledPortfolio
                     ## Burst control
                     - Implemented a per-key sliding-window token bucket with a local in-memory fallback when the shared cache was unreachable, returning standard Retry-After headers.
                     """),
-                "How did Jordan handle API rate limiting when the shared cache went down?"
+                "How did Jordan handle API rate limiting when the shared cache went down?",
+                "What kept traffic throttling working during flash sales if the central Redis cluster became unreachable?"
             ),
             (
                 new Project("schema-blue-green-cutover", "Orders table partitioning upgrade", "contoso",
@@ -225,7 +240,8 @@ internal static class ScaledPortfolio
                     ## Zero-downtime migration
                     - Used dual-write shadow tables with background backfill verification and a reversible view swap so cutover completed with zero dropped orders.
                     """),
-                "How did Jordan partition a huge orders table with dual-write shadow tables?"
+                "How did Jordan partition a huge orders table with dual-write shadow tables?",
+                "How did Jordan restructure a massive live database table without pausing incoming checkout traffic?"
             ),
             (
                 new Project("support-export-redactor", "Customer diagnostics bundler", "fabrikam",
@@ -237,44 +253,95 @@ internal static class ScaledPortfolio
                     ## Privacy scrubbing
                     - Built a deterministic redaction filter that masked payment card numbers, phone numbers, and email addresses before zipping diagnostic exports.
                     """),
-                "How did Jordan strip payment card numbers and emails from support diagnostic logs?"
+                "How did Jordan strip payment card numbers and emails from support diagnostic logs?",
+                "How did Jordan ensure sensitive customer details stayed out of troubleshooting files attached to helpdesk tickets?"
             ),
         };
 
         var projects = new List<Project>(totalProjects);
         projects.AddRange(targets.Select(t => t.Project));
 
-        // Add realistic overlapping distractor projects (using fictional Contoso/Fabrikam/Northwind domains).
-        string[] domains = ["Order", "Invoice", "Warehouse", "Reporting", "Partner", "Catalog", "Billing", "Compliance", "Shipping", "Portal"];
-        string[] actions = ["modernization", "health monitor", "dashboard feed", "sync adapter", "archival job", "notification worker", "metrics collector", "export scheduler", "validation service", "cleanup daemon"];
+        // Varied, realistic near-match distractors covering adjacent work (other PDF jobs, queues, auth, billing, CSVs, etc.).
+        var distractorArchetypes = new (string Prefix, string Title, string Summary, string Story)[]
+        {
+            ("pdf-packing-slip", "Warehouse packing slip generator",
+                "Produces printable shipping labels and barcode slips for fulfillment stations.",
+                "Rendered thermal-printer packing slips from order manifests. Added barcode sizing checks and paper-tray routing for regional distribution desks."),
+            ("queue-metrics-bridge", "Message queue telemetry bridge",
+                "Collects queue depth and consumer lag metrics for operations dashboards.",
+                "Polled broker partitions every thirty seconds to emit latency histograms and alert on slow consumers during holiday promotions."),
+            ("partner-api-keys", "External partner credential portal",
+                "Self-service dashboard for logistics partners to view API usage and request new keys.",
+                "Provided key expiration emails, IP allowlists, and per-partner request logs without modifying outbound event signing."),
+            ("inventory-cycle-count", "Quarterly stock reconciliation job",
+                "Compares nightly ERP ledger totals against physical warehouse shelf audits.",
+                "Generated variance spreadsheets for operations managers and flagged missing SKU adjustments after scheduled warehouse counts."),
+            ("storefront-theme-loader", "Multi-brand storefront branding service",
+                "Loads per-customer logos, CSS palettes, and email footers for white-label shops.",
+                "Cached brand assets on CDN edge nodes and validated uploaded SVG icons during merchant onboarding."),
+            ("invoice-tax-calculator", "Regional sales tax lookup adapter",
+                "Integrates third-party tax rate tables into storefront shopping carts.",
+                "Cached postal-code tax schedules with daily refreshes and logged tax-exemption certificates for wholesale buyers."),
+            ("security-access-review", "Quarterly employee permission export",
+                "Compiles active internal staff roles for SOC 2 access recertification.",
+                "Exported manager approval sheets from directory groups and tracked revoked accounts in a ticketing workflow."),
+            ("catalog-image-resizer", "Product thumbnail processing worker",
+                "Generates WebP and JPEG responsive thumbnails when merchants upload product photos.",
+                "Resized hero images asynchronously, stripped EXIF metadata, and published cache-busted URLs to the storefront CDN."),
+            ("deploy-smoke-runner", "Post-deployment synthetic health checker",
+                "Runs read-only endpoint probes after container image rollouts finish.",
+                "Verified HTTP 200 responses on landing and health routes across staging rings and posted release summaries to chat."),
+            ("finance-ledger-archive", "Historical accounting cold-storage archive",
+                "Moves closed fiscal-year journal entries older than seven years to archive storage.",
+                "Compressed annual accounting snapshots into Parquet files with checksum manifests for long-term statutory retention."),
+            ("vendor-sftp-poller", "Partner SFTP dropbox collector",
+                "Monitors external SFTP folders and copies new shipment manifests into blob storage.",
+                "Verified file-size stability before transfer and emailed partner contacts when daily drops arrived past cutoff."),
+            ("portal-session-cleaner", "Expired login session sweeper",
+                "Purges stale server-side cookie sessions and temporary password-reset tokens nightly.",
+                "Scheduled a lightweight SQL cleanup job to keep authentication tables compact and prevent index fragmentation."),
+            ("campaign-newsletter-sync", "Marketing list preference synchronizer",
+                "Synchronizes customer unsubscribe flags between storefront profiles and marketing campaigns.",
+                "Reconciled opt-in consent timestamps hourly so promotional mailings respected regional privacy preferences."),
+            ("edge-cors-manager", "Storefront domain routing config",
+                "Manages custom merchant hostnames, TLS certificates, and CORS allowlists at the ingress.",
+                "Automated certificate renewal alerts and validated DNS CNAME records before activating new custom domains."),
+            ("order-archival-mover", "Closed order history compression",
+                "Compresses fulfilled orders older than three years into read-only lookup tables.",
+                "Moved legacy order receipts off hot SSD tiers in nightly batches to lower database storage spend."),
+            ("ticket-attachment-scanner", "Helpdesk upload antivirus gateway",
+                "Scans customer-uploaded screenshots and PDFs for malware before attaching to support cases.",
+                "Quarantined infected attachments automatically and notified support agents with sanitized scan summaries."),
+        };
+
         string[] roleIds = ["contoso", "northwind", "fabrikam"];
+        string[] regions = ["North America", "EMEA", "APAC", "LATAM", "Nordic", "DACH"];
 
         for (var i = targets.Length; i < totalProjects; i++)
         {
-            var d = domains[i % domains.Length];
-            var a = actions[(i / domains.Length) % actions.Length];
+            var arch = distractorArchetypes[(i - targets.Length) % distractorArchetypes.Length];
+            var cohort = (i - targets.Length) / distractorArchetypes.Length;
+            var region = regions[cohort % regions.Length];
             var roleId = roleIds[i % roleIds.Length];
             var year = 2017 + (i % 9);
             var month = 1 + (i % 12);
-            var id = $"{d.ToLowerInvariant()}-{a.Replace(' ', '-')}-{i:D3}";
+            var id = $"{arch.Prefix}-{i:D3}";
             projects.Add(new Project(
                 id,
-                $"{d} {a} v{(i % 4) + 1}",
+                cohort == 0 ? arch.Title : $"{arch.Title} ({region} phase {cohort + 1})",
                 roleId,
                 new MonthYear(year, month),
                 new MonthYear(year, Math.Min(12, month + 2)),
                 ["C#", "SQL Server", "Azure"],
-                $"Internal backend {d.ToLowerInvariant()} {a} supporting routine operations and telemetry.",
+                arch.Summary,
                 $"""
-                Maintained the {d.ToLowerInvariant()} {a} for routine enterprise workflows across regional teams.
+                {arch.Story}
 
-                ## Operations
-                - Added structured logging, health-check endpoints, and automated deployment pipelines.
-                - Standardized retry policies and configuration validation across staging and production environments.
+                ## Regional operations ({region})
+                - Maintained monitoring alerts, retry backoff settings, and automated staging verification for {region} traffic.
                 """));
         }
 
-        // Link projects back to roles and skills cleanly.
         var rolesWithProjects = roles.Select(r => r with
         {
             ProjectIds = projects.Where(p => p.RoleId == r.Id).Select(p => p.Id).ToList(),
@@ -310,7 +377,8 @@ internal static class ScaledPortfolio
         var cases = new List<ScaledCase>();
         for (var i = 0; i < targets.Length; i++)
         {
-            cases.Add(new($"P{i + 1:D2}", "buried-detail", targets[i].Project.Id, targets[i].Question));
+            cases.Add(new($"D{i + 1:D2}", "direct-detail", targets[i].Project.Id, targets[i].DirectQuestion));
+            cases.Add(new($"P{i + 1:D2}", "paraphrased-detail", targets[i].Project.Id, targets[i].ParaphrasedQuestion));
         }
 
         string[] negatives =

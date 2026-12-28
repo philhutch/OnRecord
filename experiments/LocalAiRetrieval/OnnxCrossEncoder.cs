@@ -37,7 +37,7 @@ internal sealed class OnnxCrossEncoder : IDisposable
         {
             return new OnnxCrossEncoder(spec);
         }
-        catch (Exception ex) when (ex is IOException or OnnxRuntimeException or DllNotFoundException)
+        catch (Exception ex) when (ex is IOException or ArgumentException or InvalidDataException or OnnxRuntimeException or DllNotFoundException)
         {
             Console.Error.WriteLine($"Falling back after cross-encoder load failure ({spec.Name}): {ex.GetType().Name}");
             return null;

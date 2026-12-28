@@ -4,40 +4,62 @@ using OnRecord.Domain.Knowledge;
 namespace OnRecord.LocalAi;
 
 /// <summary>
-/// Builds context-enriched, token-budget-safe passages from a <see cref="KnowledgeBase"/>.
-/// Prepends role, employer, and skill context to each project paragraph/bullet and splits long passages with
-/// overlap so local encoders never crash or silently truncate long real-world stories.
+/// Builds passages from a <see cref="KnowledgeBase"/> using actual tokenizer token budgets when a counter is provided,
+/// so long passages (including long skill lists) are split cleanly with overlap instead of being silently truncated
+/// at an encoder's token limit.
 /// </summary>
-internal static class ContextualChunker
+internal static class PassageBuilder
 {
-    public const int DefaultMaxWordsPerChunk = 80;
-    public const int DefaultOverlapWords = 16;
+    /// <summary>Default token budget leaving headroom for <c>[CLS]</c> and <c>[SEP]</c> inside MiniLM's 128-token cap.</summary>
+    public const int DefaultMaxTokens = 120;
+    public const int DefaultOverlapTokens = 20;
 
     /// <summary>
-    /// Codex-style raw passages (kept as a control so we can measure contextual chunking independently).
+    /// Plain passages matching the #137 baseline layout (title + paragraph/bullet, no repeated employer/skill prefix),
+    /// with token-budget-safe splitting for long passages.
     /// </summary>
-    public static RecordPassage[] BuildCodexPassages(KnowledgeBase record)
+    public static RecordPassage[] BuildPlainPassages(
+        KnowledgeBase record,
+        Func<string, int>? countTokens = null,
+        int maxTokens = DefaultMaxTokens,
+        int overlapTokens = DefaultOverlapTokens)
     {
+        var counter = countTokens ?? ApproximateTokens;
         var list = new List<RecordPassage>();
+
         foreach (var skill in record.Skills)
         {
-            list.Add(new(LeadKind.Skill, skill.Name,
-                $"{skill.Category}: {string.Join(", ", skill.Names)}. {skill.Note}".Trim()));
+            var text = $"{skill.Category}: {string.Join(", ", skill.Names)}. {skill.Note}".Trim();
+            foreach (var slice in SplitByTokenBudget("", text, counter, maxTokens, overlapTokens))
+            {
+                list.Add(new(LeadKind.Skill, skill.Name, slice));
+            }
         }
 
         foreach (var role in record.Roles)
         {
-            list.Add(new(LeadKind.Role, role.Id, $"{role.Title}, {role.Employer}. {role.Summary}"));
+            var text = $"{role.Title}, {role.Employer}. {role.Summary}";
+            foreach (var slice in SplitByTokenBudget("", text, counter, maxTokens, overlapTokens))
+            {
+                list.Add(new(LeadKind.Role, role.Id, slice));
+            }
         }
 
         foreach (var project in record.Projects)
         {
-            list.Add(new(LeadKind.Project, project.Id, $"{project.Title}. {project.Summary}"));
+            foreach (var slice in SplitByTokenBudget($"{project.Title}. ", project.Summary, counter, maxTokens, overlapTokens))
+            {
+                list.Add(new(LeadKind.Project, project.Id, slice));
+            }
+
             var body = project.Story.ReplaceLineEndings("\n");
             foreach (var item in body.Split(["\n\n", "\n- "], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
                          .Where(item => !item.StartsWith('#')))
             {
-                list.Add(new(LeadKind.Project, project.Id, $"{project.Title}. {item.TrimStart('-', ' ')}"));
+                foreach (var slice in SplitByTokenBudget($"{project.Title}. ", item.TrimStart('-', ' '), counter, maxTokens, overlapTokens))
+                {
+                    list.Add(new(LeadKind.Project, project.Id, slice));
+                }
             }
         }
 
@@ -45,13 +67,16 @@ internal static class ContextualChunker
     }
 
     /// <summary>
-    /// Contextual, section-aware, sliding-window passages for two-stage hybrid + cross-encoder retrieval.
+    /// Contextual passages prepending role, employer, and skill metadata (kept for ablation comparison against plain passages).
+    /// Uses actual token counts so a project with many skills never overflows MiniLM's 128-token limit.
     /// </summary>
     public static RecordPassage[] BuildContextualPassages(
         KnowledgeBase record,
-        int maxWordsPerChunk = DefaultMaxWordsPerChunk,
-        int overlapWords = DefaultOverlapWords)
+        Func<string, int>? countTokens = null,
+        int maxTokens = DefaultMaxTokens,
+        int overlapTokens = DefaultOverlapTokens)
     {
+        var counter = countTokens ?? ApproximateTokens;
         var rolesById = record.Roles.ToDictionary(r => r.Id, StringComparer.Ordinal);
         var list = new List<RecordPassage>();
 
@@ -60,16 +85,19 @@ internal static class ContextualChunker
             var aliases = skill.Aliases.Count > 0 ? $" Also known as: {string.Join(", ", skill.Aliases)}." : "";
             var note = string.IsNullOrWhiteSpace(skill.Note) ? "" : $" {skill.Note.Trim()}";
             var text = $"Skill: {skill.Name} ({skill.Category}).{aliases}{note}";
-            list.Add(new(LeadKind.Skill, skill.Name, text, "skill"));
+            foreach (var slice in SplitByTokenBudget("", text, counter, maxTokens, overlapTokens))
+            {
+                list.Add(new(LeadKind.Skill, skill.Name, slice));
+            }
         }
 
         foreach (var role in record.Roles)
         {
             var period = role.End is { } end ? $"{role.Start} to {end}" : $"{role.Start} to present";
             var text = $"Role: {role.Title} at {role.Employer} ({period}). {role.Summary}";
-            foreach (var chunk in SplitWithOverlap(text, maxWordsPerChunk, overlapWords))
+            foreach (var slice in SplitByTokenBudget("", text, counter, maxTokens, overlapTokens))
             {
-                list.Add(new(LeadKind.Role, role.Id, chunk, "role"));
+                list.Add(new(LeadKind.Role, role.Id, slice));
             }
         }
 
@@ -79,12 +107,20 @@ internal static class ContextualChunker
                 ? $"{role.Title} at {role.Employer}"
                 : project.RoleId;
             var skills = project.Skills.Count > 0 ? $"; skills: {string.Join(", ", project.Skills)}" : "";
-            var header = $"Project: {project.Title} ({roleContext}{skills}).";
+            var header = $"Project: {project.Title} ({roleContext}{skills}). ";
 
-            list.Add(new(LeadKind.Project, project.Id, $"{header} {project.Summary}", "summary"));
+            // Cap prefix to at most half the token budget so a long skill list cannot starve the body text.
+            if (counter(header) > maxTokens / 2)
+            {
+                header = $"Project: {project.Title} ({roleContext}). ";
+            }
+
+            foreach (var slice in SplitByTokenBudget(header, project.Summary, counter, maxTokens, overlapTokens))
+            {
+                list.Add(new(LeadKind.Project, project.Id, slice));
+            }
 
             var body = project.Story.ReplaceLineEndings("\n");
-            string? activeHeading = null;
             var currentParagraph = new StringBuilder();
 
             void FlushParagraph()
@@ -96,28 +132,18 @@ internal static class ContextualChunker
                     return;
                 }
 
-                var sectionLabel = activeHeading is not null ? $" [{activeHeading}]" : "";
-                var prefix = $"{header}{sectionLabel} ";
-                var budget = Math.Max(24, maxWordsPerChunk - CountWords(prefix));
-                foreach (var slice in SplitWithOverlap(raw, budget, Math.Min(overlapWords, budget / 3)))
+                foreach (var slice in SplitByTokenBudget(header, raw, counter, maxTokens, overlapTokens))
                 {
-                    list.Add(new(LeadKind.Project, project.Id, prefix + slice, activeHeading ?? "story"));
+                    list.Add(new(LeadKind.Project, project.Id, slice));
                 }
             }
 
             foreach (var rawLine in body.Split('\n'))
             {
                 var line = rawLine.Trim();
-                if (line.Length == 0)
+                if (line.Length == 0 || line.StartsWith('#'))
                 {
                     FlushParagraph();
-                    continue;
-                }
-
-                if (line.StartsWith('#'))
-                {
-                    FlushParagraph();
-                    activeHeading = line.TrimStart('#', ' ');
                     continue;
                 }
 
@@ -143,27 +169,69 @@ internal static class ContextualChunker
         return [.. list];
     }
 
-    internal static IEnumerable<string> SplitWithOverlap(string text, int maxWords, int overlapWords)
+    internal static IEnumerable<string> SplitByTokenBudget(
+        string prefix,
+        string body,
+        Func<string, int> countTokens,
+        int maxTokens,
+        int overlapTokens)
     {
-        var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length <= maxWords)
+        var words = body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0)
         {
-            yield return string.Join(' ', words);
             yield break;
         }
 
-        var step = Math.Max(1, maxWords - overlapWords);
-        for (var start = 0; start < words.Length; start += step)
+        var full = prefix + string.Join(' ', words);
+        if (countTokens(full) <= maxTokens)
         {
-            var length = Math.Min(maxWords, words.Length - start);
-            yield return string.Join(' ', words, start, length);
-            if (start + length >= words.Length)
+            yield return full;
+            yield break;
+        }
+
+        int start = 0;
+        while (start < words.Length)
+        {
+            int end = start + 1;
+            while (end < words.Length)
+            {
+                var candidate = prefix + string.Join(' ', words, start, end - start + 1);
+                if (countTokens(candidate) > maxTokens)
+                {
+                    break;
+                }
+
+                end++;
+            }
+
+            yield return prefix + string.Join(' ', words, start, end - start);
+            if (end >= words.Length)
             {
                 break;
             }
+
+            // Walk backward from `end` until overlap tokens are covered, guaranteeing forward progress.
+            int nextStart = end;
+            int overlapCount = 0;
+            while (nextStart > start + 1 && overlapCount < overlapTokens)
+            {
+                nextStart--;
+                overlapCount += Math.Max(1, countTokens(words[nextStart]));
+            }
+
+            start = Math.Max(start + 1, nextStart);
         }
     }
 
-    private static int CountWords(string text) =>
-        text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+    /// <summary>Conservative offline fallback when no BERT tokenizer is loaded (~1.5 subword tokens per word).</summary>
+    internal static int ApproximateTokens(string text)
+    {
+        int total = 0;
+        foreach (var word in text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            total += Math.Max(1, (word.Length + 3) / 4);
+        }
+
+        return total;
+    }
 }

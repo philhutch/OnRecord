@@ -52,8 +52,9 @@ internal sealed record CaseTrial(CaseRow Case, CombinedRetrieval Result)
 internal static class Calibrator
 {
     /// <summary>
-    /// Fits (Show, Related, MarginRatio) strictly on the <c>dev</c> split, using the exact same false-positive ceiling
-    /// as Codex (≤20% on <c>none</c>) while also tuning relative margin pruning to cut trailing noise.
+    /// Fits (Show, Related, MarginRatio) strictly on the <c>dev</c> split, using the #137 ≤20% false-positive ceiling
+    /// on <c>none</c> cases. Run with identical <paramref name="allowMarginPruning"/> across all compared methods
+    /// so pruning gains are separated cleanly from retrieval-model gains.
     /// </summary>
     public static LeadFilter Fit(IEnumerable<CaseTrial> trials, bool allowMarginPruning)
     {
@@ -61,14 +62,12 @@ internal static class Calibrator
         var none = dev.Where(t => t.Case.Kind == "none").ToArray();
         var near = dev.Where(t => t.Case.Kind == "closest").ToArray();
 
-        // Build adaptive candidate thresholds spanning the observed score distribution (works for both cosine and BM25/sigmoid).
         var maxScore = dev.SelectMany(t => t.Result.Leads).Select(l => l.Score).DefaultIfEmpty(1f).Max();
         var grid = maxScore <= 1.05f
             ? Enumerable.Range(0, 102).Select(i => i / 100f).ToArray()
             : Enumerable.Range(0, 102).Select(i => (i / 100f) * maxScore).ToArray();
 
         var margins = allowMarginPruning ? new[] { 0.0f, 0.35f, 0.50f, 0.65f, 0.75f } : new[] { 0.0f };
-
         var bestShow = (Show: grid[^1], Margin: 0f, Found: -1, Extra: int.MaxValue, NoneFp: int.MaxValue);
 
         foreach (var c in grid)
@@ -112,7 +111,7 @@ internal static class Calibrator
 
 internal static class BenchmarkSuite
 {
-    internal sealed record MethodSetup(string Name, IRecordRetriever? Retriever, bool AllowMarginPruning, float ModelDiskMb);
+    internal sealed record MethodSetup(string Name, IRecordRetriever? Retriever, float ModelDiskMb);
 
     public static async Task RunAllAsync(string baseDir)
     {
@@ -130,89 +129,106 @@ internal static class BenchmarkSuite
         string Art(string file) => Path.Combine(baseDir, "artifacts", file);
         float SizeMb(params string[] files) => files.Sum(f => File.Exists(Art(f)) ? new FileInfo(Art(f)).Length / (1024f * 1024f) : 0f);
 
-        var codexPassages = ContextualChunker.BuildCodexPassages(knowledge);
-        var contextualPassages = ContextualChunker.BuildContextualPassages(knowledge);
-
-        using var miniFp32 = new OnnxBiEncoder(new("Codex MiniLM FP32", Art("mini-fp32.onnx"), Art("mini-fp32.vocab.txt"), PoolingMode.Mean, 128));
-        using var bgeFp32 = new OnnxBiEncoder(new("Codex BGE FP32", Art("bge-fp32.onnx"), Art("bge-fp32.vocab.txt"), PoolingMode.Cls, 512, "Represent this sentence for searching relevant passages: "));
+        using var miniFp32 = new OnnxBiEncoder(new("MiniLM FP32", Art("mini-fp32.onnx"), Art("mini-fp32.vocab.txt"), PoolingMode.Mean, 128));
+        using var bgeFp32 = new OnnxBiEncoder(new("BGE FP32", Art("bge-fp32.onnx"), Art("bge-fp32.vocab.txt"), PoolingMode.Cls, 512, "Represent this sentence for searching relevant passages: "));
         using var miniInt8 = new OnnxBiEncoder(new("MiniLM INT8", Art("mini-int8.onnx"), Art("mini-int8.vocab.txt"), PoolingMode.Mean, 128));
         using var bgeInt8 = new OnnxBiEncoder(new("BGE INT8", Art("bge-int8.onnx"), Art("bge-int8.vocab.txt"), PoolingMode.Cls, 512, "Represent this sentence for searching relevant passages: "));
         using var rerankL6 = new OnnxCrossEncoder(new("ms-marco-MiniLM-L-6-v2 INT8", Art("rerank-l6-int8.onnx"), Art("rerank-l6-int8.vocab.txt"), 256));
         using var rerankL12 = new OnnxCrossEncoder(new("ms-marco-MiniLM-L-12-v2 INT8", Art("rerank-l12-int8.onnx"), Art("rerank-l12-int8.vocab.txt"), 256));
 
-        var bm25 = new Bm25Index(contextualPassages, "Contextual BM25");
-        var codexWord = new CodexWordOverlapIndex(codexPassages);
-        var denseMiniFp32 = new DensePassageIndex(codexPassages, miniFp32, "Codex MiniLM FP32");
-        var denseBgeFp32 = new DensePassageIndex(codexPassages, bgeFp32, "Codex BGE FP32");
-        var denseMiniInt8 = new DensePassageIndex(contextualPassages, miniInt8, "Contextual MiniLM INT8");
-        var denseBgeInt8 = new DensePassageIndex(contextualPassages, bgeInt8, "Contextual BGE INT8");
+        // Build BOTH plain token-split passages and contextual token-split passages using MiniLM's real tokenizer.
+        var plainPassages = PassageBuilder.BuildPlainPassages(knowledge, miniInt8.CountTokens, maxTokens: 120);
+        var contextualPassages = PassageBuilder.BuildContextualPassages(knowledge, miniInt8.CountTokens, maxTokens: 120);
 
-        var scoreHybrid = new ScoreHybridRetriever(contextualPassages, bm25, denseMiniInt8, "Hybrid (BM25+MiniLM-INT8)");
-        var scoreHybridBge = new ScoreHybridRetriever(contextualPassages, bm25, denseBgeInt8, "Hybrid (BM25+BGE-INT8)");
-        var twoStageL6Pure = new TwoStageRetriever(contextualPassages, scoreHybrid, rerankL6, "2-Stage Rerank-L6 Pure", rerankCandidates: 6, stage1Blend: 0.0f);
-        var twoStageL6 = new TwoStageRetriever(contextualPassages, scoreHybrid, rerankL6, "2-Stage MiniLM-INT8 + Rerank-L6", rerankCandidates: 6, stage1Blend: 0.45f);
-        var twoStageL12 = new TwoStageRetriever(contextualPassages, scoreHybrid, rerankL12, "2-Stage MiniLM-INT8 + Rerank-L12", rerankCandidates: 6, stage1Blend: 0.45f);
-        var twoStageBgeL6 = new TwoStageRetriever(contextualPassages, scoreHybridBge, rerankL6, "2-Stage BGE-INT8 + Rerank-L6", rerankCandidates: 6, stage1Blend: 0.45f);
+        var wordOverlap = new WordOverlapIndex(plainPassages);
+        var bm25Plain = new Bm25Index(plainPassages, knowledge.Profile.Name, "BM25 (plain)");
+        var bm25Ctx = new Bm25Index(contextualPassages, knowledge.Profile.Name, "BM25 (contextual)");
+
+        var denseMiniFp32Plain = new DensePassageIndex(plainPassages, miniFp32, "MiniLM FP32 (plain)");
+        var denseMiniFp32Ctx = new DensePassageIndex(contextualPassages, miniFp32, "MiniLM FP32 (contextual)");
+        var denseBgeFp32Plain = new DensePassageIndex(plainPassages, bgeFp32, "BGE FP32 (plain)");
+        var denseMiniInt8Plain = new DensePassageIndex(plainPassages, miniInt8, "MiniLM INT8 (plain)");
+        var denseMiniInt8Ctx = new DensePassageIndex(contextualPassages, miniInt8, "MiniLM INT8 (contextual)");
+        var denseBgeInt8Plain = new DensePassageIndex(plainPassages, bgeInt8, "BGE INT8 (plain)");
+
+        var hybridPlain = new ScoreHybridRetriever(plainPassages, bm25Plain, denseMiniInt8Plain, "Hybrid INT8 (plain)");
+        var hybridCtx = new ScoreHybridRetriever(contextualPassages, bm25Ctx, denseMiniInt8Ctx, "Hybrid INT8 (contextual)");
+        var hybridBgePlain = new ScoreHybridRetriever(plainPassages, bm25Plain, denseBgeInt8Plain, "Hybrid BGE-INT8 (plain)");
+
+        var rerankL6PurePlain = new TwoStageRetriever(plainPassages, hybridPlain, rerankL6, "2-Stage Rerank-L6 Pure (plain)", rerankCandidates: 6, stage1Blend: 0.0f);
+        var twoStageL6Plain = new TwoStageRetriever(plainPassages, hybridPlain, rerankL6, "2-Stage MiniLM-INT8 + L6 (plain)", rerankCandidates: 6, stage1Blend: 0.45f);
+        var twoStageL6Ctx = new TwoStageRetriever(contextualPassages, hybridCtx, rerankL6, "2-Stage MiniLM-INT8 + L6 (contextual)", rerankCandidates: 6, stage1Blend: 0.45f);
+        var twoStageL12Plain = new TwoStageRetriever(plainPassages, hybridPlain, rerankL12, "2-Stage MiniLM-INT8 + L12 (plain)", rerankCandidates: 6, stage1Blend: 0.45f);
+        var twoStageBgeL6Plain = new TwoStageRetriever(plainPassages, hybridBgePlain, rerankL6, "2-Stage BGE-INT8 + L6 (plain)", rerankCandidates: 6, stage1Blend: 0.45f);
 
         MethodSetup[] methods =
         [
-            new("Direct (RecordQueries)", null, false, 0f),
-            new("Codex Word Overlap", codexWord, false, 0f),
-            new("Codex MiniLM FP32", denseMiniFp32, false, SizeMb("mini-fp32.onnx")),
-            new("Codex BGE FP32", denseBgeFp32, false, SizeMb("bge-fp32.onnx")),
-            new("Contextual BM25", bm25, true, 0f),
-            new("Contextual MiniLM INT8", denseMiniInt8, true, SizeMb("mini-int8.onnx")),
-            new("Hybrid (BM25+MiniLM-INT8)", scoreHybrid, true, SizeMb("mini-int8.onnx")),
-            new("2-Stage Rerank-L6 Pure", twoStageL6Pure, true, SizeMb("mini-int8.onnx", "rerank-l6-int8.onnx")),
-            new("2-Stage MiniLM-INT8 + Rerank-L6", twoStageL6, true, SizeMb("mini-int8.onnx", "rerank-l6-int8.onnx")),
-            new("2-Stage MiniLM-INT8 + Rerank-L12", twoStageL12, true, SizeMb("mini-int8.onnx", "rerank-l12-int8.onnx")),
-            new("2-Stage BGE-INT8 + Rerank-L6", twoStageBgeL6, true, SizeMb("bge-int8.onnx", "rerank-l6-int8.onnx")),
+            new("Direct (RecordQueries)", null, 0f),
+            new("Word Overlap (plain)", wordOverlap, 0f),
+            new("BM25 (plain)", bm25Plain, 0f),
+            new("BM25 (contextual)", bm25Ctx, 0f),
+            new("MiniLM FP32 (plain)", denseMiniFp32Plain, SizeMb("mini-fp32.onnx")),
+            new("MiniLM FP32 (contextual)", denseMiniFp32Ctx, SizeMb("mini-fp32.onnx")),
+            new("BGE FP32 (plain)", denseBgeFp32Plain, SizeMb("bge-fp32.onnx")),
+            new("MiniLM INT8 (plain)", denseMiniInt8Plain, SizeMb("mini-int8.onnx")),
+            new("MiniLM INT8 (contextual)", denseMiniInt8Ctx, SizeMb("mini-int8.onnx")),
+            new("Hybrid INT8 (plain)", hybridPlain, SizeMb("mini-int8.onnx")),
+            new("Hybrid INT8 (contextual)", hybridCtx, SizeMb("mini-int8.onnx")),
+            new("2-Stage Rerank-L6 Pure (plain)", rerankL6PurePlain, SizeMb("mini-int8.onnx", "rerank-l6-int8.onnx")),
+            new("2-Stage MiniLM-INT8 + L6 (plain)", twoStageL6Plain, SizeMb("mini-int8.onnx", "rerank-l6-int8.onnx")),
+            new("2-Stage MiniLM-INT8 + L6 (contextual)", twoStageL6Ctx, SizeMb("mini-int8.onnx", "rerank-l6-int8.onnx")),
+            new("2-Stage MiniLM-INT8 + L12 (plain)", twoStageL12Plain, SizeMb("mini-int8.onnx", "rerank-l12-int8.onnx")),
+            new("2-Stage BGE-INT8 + L6 (plain)", twoStageBgeL6Plain, SizeMb("bge-int8.onnx", "rerank-l6-int8.onnx")),
         ];
 
-        Console.WriteLine("====================================================================================");
-        Console.WriteLine("SUITE 1: Codex's Exact Frozen 102-Case Benchmark (68 dev fit -> 34 held-out test)");
-        Console.WriteLine("====================================================================================");
-        Console.WriteLine("| Method | Disk MB | Cutoff / Margin | Exact | Rel | Close | None FP | Top-1 (20 pos) | Raw Top-3 (20 pos) | Avg Extra |");
-        Console.WriteLine("| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
+        // Evaluate EVERY method under BOTH equal flat-cutoff (no margin) and equal margin-pruning regimes.
+        var flatFilters = new Dictionary<string, LeadFilter>();
+        var prunedFilters = new Dictionary<string, LeadFilter>();
 
-        var fittedFilters = new Dictionary<string, LeadFilter>();
-        foreach (var m in methods)
+        foreach (var pruning in new[] { false, true })
         {
-            var coord = new RecordSearchCoordinator(queries, m.Retriever);
-            var allTrials = cases.Select(c => new CaseTrial(c, coord.Find(c.Text))).ToArray();
-            var filter = m.Retriever is null ? new LeadFilter(1f, 1f, 0f) : Calibrator.Fit(allTrials, m.AllowMarginPruning);
-            fittedFilters[m.Name] = filter;
+            Console.WriteLine("====================================================================================");
+            Console.WriteLine(pruning
+                ? "SUITE 1B: Published 102-Case Benchmark — ALL methods WITH equal margin pruning"
+                : "SUITE 1A: Published 102-Case Benchmark — ALL methods WITHOUT margin pruning (flat cutoff)");
+            Console.WriteLine("====================================================================================");
+            Console.WriteLine("| Method | Disk MB | Cutoff / Margin | Exact | Rel | Close | None FP | Top-1 (20 pos) | Raw Top-3 (20 pos) | Avg Extra |");
+            Console.WriteLine("| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
 
-            var test = allTrials.Where(t => t.Case.Split == "test").ToArray();
-            int exact = test.Count(t => t.Case.Kind == "exact" && t.Found(filter));
-            int rel = test.Count(t => t.Case.Kind == "related" && t.Found(filter));
-            int close = test.Count(t => t.Case.Kind == "closest" && t.Found(filter));
-            int noneFp = test.Count(t => t.Case.Kind == "none" && t.Suggested(filter));
-            var pos = test.Where(t => t.Case.Kind is "related" or "closest").ToArray();
-            int top1 = pos.Count(t => t.Top1(filter));
-            int rawTop3 = pos.Count(t => t.FoundRaw(3));
-            double avgExtra = test.Average(t => t.Extra(filter));
+            foreach (var m in methods)
+            {
+                var coord = new RecordSearchCoordinator(queries, m.Retriever);
+                var allTrials = cases.Select(c => new CaseTrial(c, coord.Find(c.Text))).ToArray();
+                var filter = m.Retriever is null ? new LeadFilter(1f, 1f, 0f) : Calibrator.Fit(allTrials, pruning);
+                if (pruning)
+                {
+                    prunedFilters[m.Name] = filter;
+                }
+                else
+                {
+                    flatFilters[m.Name] = filter;
+                }
 
-            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"| {m.Name} | {m.ModelDiskMb:F0} | {filter.Show:F2} / {filter.MarginRatio:F2} | {exact}/4 | {rel}/10 | {close}/10 | {noneFp}/10 | {top1}/20 | {rawTop3}/20 | {avgExtra:F2} |"));
+                var test = allTrials.Where(t => t.Case.Split == "test").ToArray();
+                int exact = test.Count(t => t.Case.Kind == "exact" && t.Found(filter));
+                int rel = test.Count(t => t.Case.Kind == "related" && t.Found(filter));
+                int close = test.Count(t => t.Case.Kind == "closest" && t.Found(filter));
+                int noneFp = test.Count(t => t.Case.Kind == "none" && t.Suggested(filter));
+                var pos = test.Where(t => t.Case.Kind is "related" or "closest").ToArray();
+                int top1 = pos.Count(t => t.Top1(filter));
+                int rawTop3 = pos.Count(t => t.FoundRaw(3));
+                double avgExtra = test.Average(t => t.Extra(filter));
+
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"| {m.Name} | {m.ModelDiskMb:F0} | {filter.Show:F2} / {filter.MarginRatio:F2} | {exact}/4 | {rel}/10 | {close}/10 | {noneFp}/10 | {top1}/20 | {rawTop3}/20 | {avgExtra:F2} |"));
+            }
+
+            Console.WriteLine();
         }
 
-        Console.WriteLine();
-        Console.WriteLine("Held-out failure check on Codex's tricky negative cases (car factory dashboards, RabbitMQ, tax returns):");
-        string[] trickyNegs = ["Building dashboards in a car factory", "RabbitMQ", "Preparing tax returns for tenants", "Conversational German"];
-        foreach (var q in trickyNegs)
-        {
-            var miniOut = fittedFilters["Codex MiniLM FP32"].Select(new RecordSearchCoordinator(queries, denseMiniFp32).Find(q).Leads);
-            var l6Out = fittedFilters["2-Stage MiniLM-INT8 + Rerank-L6"].Select(new RecordSearchCoordinator(queries, twoStageL6).Find(q).Leads);
-            var l12Out = fittedFilters["2-Stage MiniLM-INT8 + Rerank-L12"].Select(new RecordSearchCoordinator(queries, twoStageL12).Find(q).Leads);
-            Console.WriteLine($"  \"{q}\" -> MiniLM-FP32: [{FormatLeads(miniOut)}] | 2-Stage-L6: [{FormatLeads(l6Out)}] | 2-Stage-L12: [{FormatLeads(l12Out)}]");
-        }
-
-        Console.WriteLine();
         Console.WriteLine("====================================================================================");
-        Console.WriteLine("SUITE 2: Codex's Exact 60 Chat Questions (phase2.psv) - Project Discovery & Precision");
+        Console.WriteLine("SUITE 2: Published 60 Chat Questions (phase2.psv) — Equal Margin Pruning vs Flat");
         Console.WriteLine("====================================================================================");
-        // Ground-truth expected project for the 10 project questions (Q21-Q30) and Q18 (feature flags) from phase2.psv.
         var projectTruth = new Dictionary<string, string>
         {
             ["Q18"] = "order-platform-migration",
@@ -228,136 +244,148 @@ internal static class BenchmarkSuite
             ["Q30"] = "order-platform-migration",
         };
 
-        Console.WriteLine("| Method | Q21-30 Top-1 | Q21-30 In Leads | Q18 (Flags) | Avg Leads/Q (Q21-30) | Unsupported FP (Q51-60) | Total Leads (60Q) |");
-        Console.WriteLine("| --- | ---: | ---: | --- | ---: | ---: | ---: |");
+        Console.WriteLine("| Method | Flat Q21-30 Top-1/In | Pruned Q21-30 Top-1/In | Q18 (Flags) | Flat/Pruned Leads/Q | Pruned Unsup FP (Q51-60) |");
+        Console.WriteLine("| --- | --- | --- | --- | --- | ---: |");
 
         foreach (var m in methods.Where(x => x.Retriever is not null))
         {
-            var router = new DetailChatRouter(knowledge, m.Retriever, fittedFilters[m.Name]);
-            int top1 = 0, inLeads = 0, q21Leads = 0, unsupFp = 0, totalLeads = 0;
-            bool q18Hit = false;
-
-            foreach (var row in phase2Rows)
-            {
-                var leads = router.GetLeads(row.Question);
-                totalLeads += leads.Length;
-
-                if (row.Id == "Q18")
-                {
-                    q18Hit = leads.Any(l => l.Kind == LeadKind.Project && l.Id == projectTruth["Q18"]);
-                }
-
-                if (row.Group == "project")
-                {
-                    q21Leads += leads.Length;
-                    var expected = projectTruth[row.Id];
-                    var projLeads = leads.Where(l => l.Kind == LeadKind.Project).ToArray();
-                    if (projLeads.Length > 0 && projLeads[0].Id == expected)
-                    {
-                        top1++;
-                    }
-
-                    if (projLeads.Any(l => l.Id == expected))
-                    {
-                        inLeads++;
-                    }
-                }
-                else if (row.Group == "unsupported" && leads.Length > 0)
-                {
-                    unsupFp++;
-                }
-            }
-
+            var rFlat = EvalPhase2(knowledge, m.Retriever!, flatFilters[m.Name], phase2Rows, projectTruth);
+            var rPruned = EvalPhase2(knowledge, m.Retriever!, prunedFilters[m.Name], phase2Rows, projectTruth);
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"| {m.Name} | {top1}/10 | {inLeads}/10 | {(q18Hit ? "HIT" : "miss")} | {q21Leads / 10.0:F2} | {unsupFp}/10 | {totalLeads} |"));
+                $"| {m.Name} | {rFlat.Top1}/10 · {rFlat.InLeads}/10 | {rPruned.Top1}/10 · {rPruned.InLeads}/10 | {(rPruned.Q18Hit ? "HIT" : "miss")} | {rFlat.AvgLeads:F2} / {rPruned.AvgLeads:F2} | {rPruned.UnsupFp}/10 |"));
         }
 
         Console.WriteLine();
         Console.WriteLine("====================================================================================");
-        Console.WriteLine("SUITE 3: Scaled Fictional Portfolios (18 Projects vs 100 Projects - Buried Details)");
+        Console.WriteLine("SUITE 3: Scaled Fictional Portfolios (18 & 100 Projects, Varied Distractors + Paraphrases)");
         Console.WriteLine("====================================================================================");
 
         foreach (var size in new[] { 18, 100 })
         {
             var (scaledKb, scaledCases) = ScaledPortfolio.Build(size);
-            var scaledQueries = new RecordQueries(scaledKb);
-            var scaledCodexPassages = ContextualChunker.BuildCodexPassages(scaledKb);
-            var scaledCtxPassages = ContextualChunker.BuildContextualPassages(scaledKb);
+            var sPlain = PassageBuilder.BuildPlainPassages(scaledKb, miniInt8.CountTokens, maxTokens: 120);
 
-            var sCodexWord = new CodexWordOverlapIndex(scaledCodexPassages);
-            var sMiniFp32 = new DensePassageIndex(scaledCodexPassages, miniFp32, "Codex MiniLM FP32");
-            var sBm25 = new Bm25Index(scaledCtxPassages, "Contextual BM25");
-            var sMiniInt8 = new DensePassageIndex(scaledCtxPassages, miniInt8, "Contextual MiniLM INT8");
-            var sHybrid = new ScoreHybridRetriever(scaledCtxPassages, sBm25, sMiniInt8, "Hybrid (BM25+MiniLM-INT8)");
-            var sTwoL6 = new TwoStageRetriever(scaledCtxPassages, sHybrid, rerankL6, "2-Stage MiniLM-INT8 + Rerank-L6", rerankCandidates: 6, stage1Blend: 0.45f);
-            var sTwoL12 = new TwoStageRetriever(scaledCtxPassages, sHybrid, rerankL12, "2-Stage MiniLM-INT8 + Rerank-L12", rerankCandidates: 6, stage1Blend: 0.45f);
+            var sWord = new WordOverlapIndex(sPlain);
+            var sBm25 = new Bm25Index(sPlain, scaledKb.Profile.Name, "BM25 (plain)");
+            var sMiniFp32 = new DensePassageIndex(sPlain, miniFp32, "MiniLM FP32 (plain)");
+            var sMiniInt8 = new DensePassageIndex(sPlain, miniInt8, "MiniLM INT8 (plain)");
+            var sHybrid = new ScoreHybridRetriever(sPlain, sBm25, sMiniInt8, "Hybrid INT8 (plain)");
+            var sTwoL6 = new TwoStageRetriever(sPlain, sHybrid, rerankL6, "2-Stage MiniLM-INT8 + L6 (plain)", rerankCandidates: 6, stage1Blend: 0.45f);
+            var sTwoL12 = new TwoStageRetriever(sPlain, sHybrid, rerankL12, "2-Stage MiniLM-INT8 + L12 (plain)", rerankCandidates: 6, stage1Blend: 0.45f);
 
-            (string Name, IRecordRetriever Retriever, LeadFilter Filter)[] scaledMethods =
+            (string Name, IRecordRetriever Retriever)[] scaledMethods =
             [
-                ("Codex Word Overlap", sCodexWord, fittedFilters["Codex Word Overlap"]),
-                ("Codex MiniLM FP32", sMiniFp32, fittedFilters["Codex MiniLM FP32"]),
-                ("Contextual BM25", sBm25, fittedFilters["Contextual BM25"]),
-                ("Hybrid (BM25+MiniLM-INT8)", sHybrid, fittedFilters["Hybrid (BM25+MiniLM-INT8)"]),
-                ("2-Stage MiniLM-INT8 + Rerank-L6", sTwoL6, fittedFilters["2-Stage MiniLM-INT8 + Rerank-L6"]),
-                ("2-Stage MiniLM-INT8 + Rerank-L12", sTwoL12, fittedFilters["2-Stage MiniLM-INT8 + Rerank-L12"]),
+                ("Word Overlap (plain)", sWord),
+                ("BM25 (plain)", sBm25),
+                ("MiniLM FP32 (plain)", sMiniFp32),
+                ("MiniLM INT8 (plain)", sMiniInt8),
+                ("Hybrid INT8 (plain)", sHybrid),
+                ("2-Stage MiniLM-INT8 + L6 (plain)", sTwoL6),
+                ("2-Stage MiniLM-INT8 + L12 (plain)", sTwoL12),
             ];
 
-            Console.WriteLine($"--- Portfolio Size: {size} Projects ({scaledCtxPassages.Length} contextual passages) ---");
-            Console.WriteLine("| Method | Top-1 (16 buried) | In Leads (16 buried) | Avg Extra Leads | Negative FP (10) | Query p50 / p95 (ms) |");
-            Console.WriteLine("| --- | ---: | ---: | ---: | ---: | ---: |");
+            Console.WriteLine($"--- Portfolio Size: {size} Projects ({sPlain.Length} plain token-split passages) ---");
+            Console.WriteLine("| Method | Direct Top-1/In (/16) | Paraphrased Top-1/In (/16) | Extra Flat / Pruned | Neg FP Flat / Pruned (/10) | Query p50/p95 (ms) |");
+            Console.WriteLine("| --- | --- | --- | --- | --- | ---: |");
 
-            var detailCases = scaledCases.Where(c => c.Kind == "buried-detail").ToArray();
+            var directCases = scaledCases.Where(c => c.Kind == "direct-detail").ToArray();
+            var paraCases = scaledCases.Where(c => c.Kind == "paraphrased-detail").ToArray();
             var negCases = scaledCases.Where(c => c.Kind == "unsupported").ToArray();
 
-            foreach (var (name, retriever, filter) in scaledMethods)
+            foreach (var (name, retriever) in scaledMethods)
             {
-                // Warm up
-                _ = retriever.Search(detailCases[0].Question, 3);
+                var fFlat = flatFilters[name];
+                var fPruned = prunedFilters[name];
+                _ = retriever.Search(directCases[0].Question, 3);
 
                 var latencies = new List<double>();
-                int top1 = 0, inLeads = 0, extra = 0, negFp = 0;
+                int dTop1 = 0, dIn = 0, pTop1 = 0, pIn = 0;
+                int extraFlat = 0, extraPruned = 0, negFlat = 0, negPruned = 0;
 
-                foreach (var c in detailCases)
+                foreach (var c in directCases)
                 {
                     var sw = Stopwatch.StartNew();
                     var raw = retriever.Search(c.Question, 3);
-                    var selected = filter.Select(raw, 3);
                     sw.Stop();
                     latencies.Add(sw.Elapsed.TotalMilliseconds);
 
-                    var projIds = selected.Where(l => l.Kind == LeadKind.Project).Select(l => l.Id).ToArray();
-                    if (projIds.Length > 0 && projIds[0] == c.ExpectedProjectId)
-                    {
-                        top1++;
-                    }
+                    var selPruned = fPruned.Select(raw, 3);
+                    var selFlat = fFlat.Select(raw, 3);
+                    var projIds = selPruned.Where(l => l.Kind == LeadKind.Project).Select(l => l.Id).ToArray();
+                    if (projIds.Length > 0 && projIds[0] == c.ExpectedProjectId) dTop1++;
+                    if (projIds.Contains(c.ExpectedProjectId, StringComparer.Ordinal)) dIn++;
+                    extraFlat += selFlat.Count(l => l.Kind != LeadKind.Project || l.Id != c.ExpectedProjectId);
+                    extraPruned += selPruned.Count(l => l.Kind != LeadKind.Project || l.Id != c.ExpectedProjectId);
+                }
 
-                    if (projIds.Contains(c.ExpectedProjectId, StringComparer.Ordinal))
-                    {
-                        inLeads++;
-                    }
+                foreach (var c in paraCases)
+                {
+                    var sw = Stopwatch.StartNew();
+                    var raw = retriever.Search(c.Question, 3);
+                    sw.Stop();
+                    latencies.Add(sw.Elapsed.TotalMilliseconds);
 
-                    extra += selected.Count(l => l.Kind != LeadKind.Project || l.Id != c.ExpectedProjectId);
+                    var selPruned = fPruned.Select(raw, 3);
+                    var selFlat = fFlat.Select(raw, 3);
+                    var projIds = selPruned.Where(l => l.Kind == LeadKind.Project).Select(l => l.Id).ToArray();
+                    if (projIds.Length > 0 && projIds[0] == c.ExpectedProjectId) pTop1++;
+                    if (projIds.Contains(c.ExpectedProjectId, StringComparer.Ordinal)) pIn++;
+                    extraFlat += selFlat.Count(l => l.Kind != LeadKind.Project || l.Id != c.ExpectedProjectId);
+                    extraPruned += selPruned.Count(l => l.Kind != LeadKind.Project || l.Id != c.ExpectedProjectId);
                 }
 
                 foreach (var c in negCases)
                 {
                     var sw = Stopwatch.StartNew();
-                    var selected = filter.Select(retriever.Search(c.Question, 3), 3);
+                    var raw = retriever.Search(c.Question, 3);
                     sw.Stop();
                     latencies.Add(sw.Elapsed.TotalMilliseconds);
-                    if (selected.Length > 0)
-                    {
-                        negFp++;
-                    }
+
+                    if (fFlat.Select(raw, 3).Length > 0) negFlat++;
+                    if (fPruned.Select(raw, 3).Length > 0) negPruned++;
                 }
 
                 latencies.Sort();
-                double p50 = Percentile(latencies, 0.50);
-                double p95 = Percentile(latencies, 0.95);
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                    $"| {name} | {top1}/16 | {inLeads}/16 | {extra / 16.0:F2} | {negFp}/10 | {p50:F2} / {p95:F2} |"));
+                    $"| {name} | {dTop1}/16 · {dIn}/16 | {pTop1}/16 · {pIn}/16 | {extraFlat / 32.0:F2} / {extraPruned / 32.0:F2} | {negFlat}/10 / {negPruned}/10 | {Percentile(latencies, 0.50):F2} / {Percentile(latencies, 0.95):F2} |"));
             }
         }
+    }
+
+    private static (int Top1, int InLeads, bool Q18Hit, double AvgLeads, int UnsupFp) EvalPhase2(
+        KnowledgeBase knowledge,
+        IRecordRetriever retriever,
+        LeadFilter filter,
+        (string Id, string Group, string Question, string Minimum)[] rows,
+        Dictionary<string, string> truth)
+    {
+        var router = new DetailChatRouter(knowledge, retriever, filter);
+        int top1 = 0, inLeads = 0, q21Leads = 0, unsupFp = 0;
+        bool q18Hit = false;
+
+        foreach (var row in rows)
+        {
+            var leads = router.GetLeads(row.Question);
+            if (row.Id == "Q18")
+            {
+                q18Hit = leads.Any(l => l.Kind == LeadKind.Project && l.Id == truth["Q18"]);
+            }
+
+            if (row.Group == "project")
+            {
+                q21Leads += leads.Length;
+                var expected = truth[row.Id];
+                var projLeads = leads.Where(l => l.Kind == LeadKind.Project).ToArray();
+                if (projLeads.Length > 0 && projLeads[0].Id == expected) top1++;
+                if (projLeads.Any(l => l.Id == expected)) inLeads++;
+            }
+            else if (row.Group == "unsupported" && leads.Length > 0)
+            {
+                unsupFp++;
+            }
+        }
+
+        return (top1, inLeads, q18Hit, q21Leads / 10.0, unsupFp);
     }
 
     public static async Task RunResourceBenchAsync(string baseDir, string mode)
@@ -374,31 +402,41 @@ internal static class BenchmarkSuite
 
         switch (mode)
         {
-            case "codex-mini-fp32":
-            {
-                var enc = new OnnxBiEncoder(new("Codex MiniLM FP32", Art("mini-fp32.onnx"), Art("mini-fp32.vocab.txt"), PoolingMode.Mean, 128));
-                d1 = enc;
-                swLoad.Stop();
-                swIndex.Start();
-                retriever = new DensePassageIndex(ContextualChunker.BuildCodexPassages(knowledge), enc);
-                swIndex.Stop();
-                break;
-            }
-            case "codex-bge-fp32":
-            {
-                var enc = new OnnxBiEncoder(new("Codex BGE FP32", Art("bge-fp32.onnx"), Art("bge-fp32.vocab.txt"), PoolingMode.Cls, 512, "Represent this sentence for searching relevant passages: "));
-                d1 = enc;
-                swLoad.Stop();
-                swIndex.Start();
-                retriever = new DensePassageIndex(ContextualChunker.BuildCodexPassages(knowledge), enc);
-                swIndex.Stop();
-                break;
-            }
             case "bm25":
             {
                 swLoad.Stop();
                 swIndex.Start();
-                retriever = new Bm25Index(ContextualChunker.BuildContextualPassages(knowledge));
+                retriever = new Bm25Index(PassageBuilder.BuildPlainPassages(knowledge), knowledge.Profile.Name);
+                swIndex.Stop();
+                break;
+            }
+            case "mini-fp32":
+            {
+                var enc = new OnnxBiEncoder(new("MiniLM FP32", Art("mini-fp32.onnx"), Art("mini-fp32.vocab.txt"), PoolingMode.Mean, 128));
+                d1 = enc;
+                swLoad.Stop();
+                swIndex.Start();
+                retriever = new DensePassageIndex(PassageBuilder.BuildPlainPassages(knowledge, enc.CountTokens, 120), enc);
+                swIndex.Stop();
+                break;
+            }
+            case "bge-fp32":
+            {
+                var enc = new OnnxBiEncoder(new("BGE FP32", Art("bge-fp32.onnx"), Art("bge-fp32.vocab.txt"), PoolingMode.Cls, 512, "Represent this sentence for searching relevant passages: "));
+                d1 = enc;
+                swLoad.Stop();
+                swIndex.Start();
+                retriever = new DensePassageIndex(PassageBuilder.BuildPlainPassages(knowledge, enc.CountTokens, 120), enc);
+                swIndex.Stop();
+                break;
+            }
+            case "mini-int8":
+            {
+                var enc = new OnnxBiEncoder(new("MiniLM INT8", Art("mini-int8.onnx"), Art("mini-int8.vocab.txt"), PoolingMode.Mean, 128));
+                d1 = enc;
+                swLoad.Stop();
+                swIndex.Start();
+                retriever = new DensePassageIndex(PassageBuilder.BuildPlainPassages(knowledge, enc.CountTokens, 120), enc);
                 swIndex.Stop();
                 break;
             }
@@ -408,8 +446,8 @@ internal static class BenchmarkSuite
                 d1 = enc;
                 swLoad.Stop();
                 swIndex.Start();
-                var passages = ContextualChunker.BuildContextualPassages(knowledge);
-                retriever = new ScoreHybridRetriever(passages, new Bm25Index(passages), new DensePassageIndex(passages, enc), "Hybrid INT8");
+                var passages = PassageBuilder.BuildPlainPassages(knowledge, enc.CountTokens, 120);
+                retriever = new ScoreHybridRetriever(passages, new Bm25Index(passages, knowledge.Profile.Name), new DensePassageIndex(passages, enc), "Hybrid INT8");
                 swIndex.Stop();
                 break;
             }
@@ -421,8 +459,8 @@ internal static class BenchmarkSuite
                 d2 = rerank;
                 swLoad.Stop();
                 swIndex.Start();
-                var passages = ContextualChunker.BuildContextualPassages(knowledge);
-                var hybrid = new ScoreHybridRetriever(passages, new Bm25Index(passages), new DensePassageIndex(passages, enc), "Hybrid INT8");
+                var passages = PassageBuilder.BuildPlainPassages(knowledge, enc.CountTokens, 120);
+                var hybrid = new ScoreHybridRetriever(passages, new Bm25Index(passages, knowledge.Profile.Name), new DensePassageIndex(passages, enc), "Hybrid INT8");
                 retriever = new TwoStageRetriever(passages, hybrid, rerank, "2-Stage L6 INT8", rerankCandidates: 6, stage1Blend: 0.45f);
                 swIndex.Stop();
                 break;
@@ -435,8 +473,8 @@ internal static class BenchmarkSuite
                 d2 = rerank;
                 swLoad.Stop();
                 swIndex.Start();
-                var passages = ContextualChunker.BuildContextualPassages(knowledge);
-                var hybrid = new ScoreHybridRetriever(passages, new Bm25Index(passages), new DensePassageIndex(passages, enc), "Hybrid INT8");
+                var passages = PassageBuilder.BuildPlainPassages(knowledge, enc.CountTokens, 120);
+                var hybrid = new ScoreHybridRetriever(passages, new Bm25Index(passages, knowledge.Profile.Name), new DensePassageIndex(passages, enc), "Hybrid INT8");
                 retriever = new TwoStageRetriever(passages, hybrid, rerank, "2-Stage L12 INT8", rerankCandidates: 6, stage1Blend: 0.45f);
                 swIndex.Stop();
                 break;
@@ -461,7 +499,6 @@ internal static class BenchmarkSuite
                 "Terraform",
             ];
 
-            // Warm-up
             _ = retriever.Search(singleQuery, 3);
 
             var singleTimes = new List<double>(50);
@@ -501,9 +538,6 @@ internal static class BenchmarkSuite
             d2?.Dispose();
         }
     }
-
-    private static string FormatLeads(IReadOnlyList<RetrievalLead> leads) =>
-        leads.Count == 0 ? "none" : string.Join(", ", leads.Select(l => $"{l.Id} ({l.Score:F2})"));
 
     private static double Percentile(List<double> sorted, double p)
     {

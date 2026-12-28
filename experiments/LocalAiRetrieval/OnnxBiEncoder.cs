@@ -44,7 +44,7 @@ internal sealed class OnnxBiEncoder : IDisposable
         {
             return new OnnxBiEncoder(spec);
         }
-        catch (Exception ex) when (ex is IOException or OnnxRuntimeException or DllNotFoundException)
+        catch (Exception ex) when (ex is IOException or ArgumentException or InvalidDataException or OnnxRuntimeException or DllNotFoundException)
         {
             Console.Error.WriteLine($"Falling back after bi-encoder load failure ({spec.Name}): {ex.GetType().Name}");
             return null;
@@ -65,6 +65,10 @@ internal sealed class OnnxBiEncoder : IDisposable
         _outputName = _session.OutputMetadata.Keys.First();
         _needsTokenTypeIds = _session.InputMetadata.ContainsKey("token_type_ids");
     }
+
+    /// <summary>Exact BERT WordPiece token count including <c>[CLS]</c> and <c>[SEP]</c>.</summary>
+    public int CountTokens(string text) =>
+        _tokenizer.EncodeToIds(text, addSpecialTokens: true, considerPreTokenization: true, considerNormalization: true).Count;
 
     public float[] Encode(string text, bool isQuery)
     {
@@ -197,7 +201,7 @@ internal sealed class DensePassageIndex : IRecordRetriever
 
     public IReadOnlyList<RetrievalLead> Search(string query, int limit) =>
         SearchPassages(query, _passages.Length)
-            .Select(x => new RetrievalLead(_passages[x.PassageIndex].Kind, _passages[x.PassageIndex].Id, x.Score, _passages[x.PassageIndex].SectionHint))
+            .Select(x => new RetrievalLead(_passages[x.PassageIndex].Kind, _passages[x.PassageIndex].Id, x.Score))
             .DistinctBy(h => (h.Kind, h.Id))
             .Take(limit)
             .ToArray();

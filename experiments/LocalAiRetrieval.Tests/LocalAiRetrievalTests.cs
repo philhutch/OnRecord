@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.ML.OnnxRuntime;
 using OnRecord.Application.Chat;
 using OnRecord.Application.Ports;
 using OnRecord.Application.Queries;
@@ -17,35 +18,101 @@ public sealed class LocalAiRetrievalTests
         new FileKnowledgeStore(Path.Combine(AppContext.BaseDirectory, "sample")).LoadAsync();
 
     [Fact]
-    public async Task ContextualChunker_EnrichesPassagesAndSplitsLongStoriesWithoutError()
+    public void PassageBuilder_RespectsTokenBudgetEvenWithLongSkillList()
     {
-        var sample = await LoadSampleAsync();
-        var passages = ContextualChunker.BuildContextualPassages(sample);
+        var (kb, _) = ScaledPortfolio.Build(18);
+        var manySkills = Enumerable.Range(1, 14).Select(i => $"Distributed.Framework.{i:D2}").ToList();
+        var longStory = string.Join(' ', Enumerable.Range(1, 90).Select(i => $"component{i}/sub-module-{i}"));
+        var heavyProject = new Project(
+            "heavy-skill-project",
+            "Enterprise integration platform",
+            kb.Roles[0].Id,
+            new MonthYear(2024, 1),
+            new MonthYear(2024, 6),
+            manySkills,
+            "Coordinates enterprise event workflows across fourteen frameworks.",
+            longStory);
 
-        Assert.Contains(passages, p => p.Kind == LeadKind.Project
-            && p.Id == "order-platform-migration"
-            && p.Text.Contains("Contoso", StringComparison.OrdinalIgnoreCase)
-            && p.Text.Contains("Azure SQL", StringComparison.OrdinalIgnoreCase));
+        var extended = kb with { Projects = [.. kb.Projects, heavyProject] };
 
-        var longParagraph = string.Join(' ', Enumerable.Range(1, 220).Select(i => $"token{i}"));
-        var slices = ContextualChunker.SplitWithOverlap(longParagraph, maxWords: 60, overlapWords: 12).ToArray();
-        Assert.True(slices.Length >= 4);
-        Assert.Contains("token60", slices[0]);
-        Assert.Contains("token60", slices[1]); // Overlap preserved across boundary.
+        // Simulate subword expansion (>1 token per word, like WordPiece on dotted/hyphenated technical terms).
+        static int SubwordCounter(string text) =>
+            text.Split([' ', '.', '-', '/', ',', ';', '(', ')'], StringSplitOptions.RemoveEmptyEntries).Length + 2;
+
+        var plain = PassageBuilder.BuildPlainPassages(extended, SubwordCounter, maxTokens: 120, overlapTokens: 15);
+        var contextual = PassageBuilder.BuildContextualPassages(extended, SubwordCounter, maxTokens: 120, overlapTokens: 15);
+
+        var heavyPlain = plain.Where(p => p.Id == "heavy-skill-project").ToArray();
+        var heavyCtx = contextual.Where(p => p.Id == "heavy-skill-project").ToArray();
+
+        Assert.True(heavyPlain.Length >= 3);
+        Assert.True(heavyCtx.Length >= 3);
+        Assert.All(heavyPlain, p => Assert.True(SubwordCounter(p.Text) <= 120));
+        Assert.All(heavyCtx, p => Assert.True(SubwordCounter(p.Text) <= 120));
+        // Tail token must survive in the final slice instead of being truncated.
+        Assert.Contains(heavyPlain, p => p.Text.Contains("component90/sub-module-90"));
+        Assert.Contains(heavyCtx, p => p.Text.Contains("component90/sub-module-90"));
+    }
+
+    [Theory]
+    [InlineData("database", "databases")]
+    [InlineData("service", "services")]
+    [InlineData("message", "messages")]
+    [InlineData("release", "releases")]
+    [InlineData("pipeline", "pipelines")]
+    [InlineData("queue", "queues")]
+    [InlineData("process", "processes")]
+    [InlineData("box", "boxes")]
+    [InlineData("match", "matches")]
+    public void Bm25Index_MatchesCommonPluralPairs(string singular, string plural)
+    {
+        var passages = new RecordPassage[]
+        {
+            new(LeadKind.Project, "p1", $"Split one {singular} per customer"),
+            new(LeadKind.Project, "p2", "Unrelated marketing brochure layout"),
+        };
+        var bm25 = new Bm25Index(passages);
+
+        var hitsFromPlural = bm25.Search(plural, 2);
+        Assert.NotEmpty(hitsFromPlural);
+        Assert.Equal("p1", hitsFromPlural[0].Id);
+
+        var reversePassages = new RecordPassage[]
+        {
+            new(LeadKind.Project, "p1", $"Managed multiple {plural} across regions"),
+            new(LeadKind.Project, "p2", "Unrelated marketing brochure layout"),
+        };
+        var hitsFromSingular = new Bm25Index(reversePassages).Search(singular, 2);
+        Assert.NotEmpty(hitsFromSingular);
+        Assert.Equal("p1", hitsFromSingular[0].Id);
     }
 
     [Fact]
-    public void Bm25Index_PreservesTechnicalTokensAndFindsBuriedDetailsIn100Projects()
+    public void Bm25Index_MatchesHyphenatedAndSplitFormsAndHandlesOwnerNameDynamically()
     {
-        var (kb, cases) = ScaledPortfolio.Build(100);
-        var passages = ContextualChunker.BuildContextualPassages(kb);
-        var bm25 = new Bm25Index(passages);
+        var passages = new RecordPassage[]
+        {
+            new(LeadKind.Project, "p1", "Rolled out changes behind a feature-flag toggle with sample payloads"),
+            new(LeadKind.Project, "p2", "Maintained office printer supplies"),
+        };
 
-        var greek = cases.Single(c => c.ExpectedProjectId == "invoice-pdf-rendering");
-        var hits = bm25.Search(greek.Question, 3);
-        Assert.NotEmpty(hits);
-        Assert.Equal("invoice-pdf-rendering", hits[0].Id);
-        Assert.Equal("Typography and localization", hits[0].SectionHint);
+        // Owner name is "Alex Rivera" — "sample" must remain searchable as an ordinary word!
+        var bm25 = new Bm25Index(passages, profileName: "Alex Rivera");
+
+        var flagHits = bm25.Search("feature flags", 2);
+        Assert.NotEmpty(flagHits);
+        Assert.Equal("p1", flagHits[0].Id);
+
+        var sampleHits = bm25.Search("sample payloads", 2);
+        Assert.NotEmpty(sampleHits);
+        Assert.Equal("p1", sampleHits[0].Id);
+
+        // Asking with the owner's own name doesn't match unrelated passages just on the name.
+        var nameTokens = Bm25Index.Tokenize("What did Alex Rivera build with feature flags?", "Alex Rivera", "Alex");
+        Assert.DoesNotContain("alex", nameTokens);
+        Assert.DoesNotContain("rivera", nameTokens);
+        Assert.Contains("feature", nameTokens);
+        Assert.Contains("flag", nameTokens);
     }
 
     [Fact]
@@ -53,7 +120,6 @@ public sealed class LocalAiRetrievalTests
     {
         var filter = new LeadFilter(Show: 0.30f, Related: 0.70f, MarginRatio: 0.65f);
 
-        // One strong hit + two weak trailing hits -> keep only #1.
         var single = filter.Select([
             new(LeadKind.Project, "order-platform-migration", 0.92f),
             new(LeadKind.Project, "reporting-api", 0.38f),
@@ -62,7 +128,6 @@ public sealed class LocalAiRetrievalTests
         Assert.Single(single);
         Assert.Equal("order-platform-migration", single[0].Id);
 
-        // Two genuinely strong hits -> keep both.
         var multi = filter.Select([
             new(LeadKind.Project, "order-platform-migration", 0.90f),
             new(LeadKind.Project, "tenant-authorization", 0.72f),
@@ -77,7 +142,7 @@ public sealed class LocalAiRetrievalTests
     {
         var sample = await LoadSampleAsync();
         var queries = new RecordQueries(sample);
-        var bm25 = new Bm25Index(ContextualChunker.BuildContextualPassages(sample));
+        var bm25 = new Bm25Index(PassageBuilder.BuildPlainPassages(sample), sample.Profile.Name);
         var coord = new RecordSearchCoordinator(queries, bm25);
 
         const string query = "C# and identity and access management";
@@ -89,38 +154,44 @@ public sealed class LocalAiRetrievalTests
     }
 
     [Fact]
-    public async Task DetailChatRouter_OmitsBodyFactsAndSkipsPolicyAndSmallTalk()
+    public async Task DetailChatRouter_EmitsIdsOnlyNoAuthorHeadingsAndSkipsPolicyAndSmallTalk()
     {
-        var sample = await LoadSampleAsync();
-        var bm25 = new Bm25Index(ContextualChunker.BuildContextualPassages(sample));
-        var router = new DetailChatRouter(sample, bm25, new LeadFilter(0.1f, 0.5f, 0.5f));
+        var (kb, _) = ScaledPortfolio.Build(18);
+        var factHeadingProject = kb.Projects[0] with
+        {
+            Story = "## Cut invoice errors by 40% for Fabrikam\n\nAdded deterministic Greek fallback font chains.",
+        };
+        var customKb = kb with { Projects = [factHeadingProject, .. kb.Projects.Skip(1)] };
 
-        var directory = router.BuildCachedProjectDirectory();
-        Assert.Contains("order-platform-migration: Live migration of the order platform to Azure SQL", directory);
-        Assert.DoesNotContain("feature flags", directory, StringComparison.OrdinalIgnoreCase);
+        var bm25 = new Bm25Index(PassageBuilder.BuildPlainPassages(customKb), customKb.Profile.Name);
+        var router = new DetailChatRouter(customKb, bm25, new LeadFilter(0.5f, 2.0f, 0.5f));
 
-        // Small talk and FAQ/policy candidates must not receive retrieval leads.
-        Assert.Empty(router.GetLeads("Hi!"));
-        Assert.Null(router.BuildPostCacheLeadBlock("What salary does Jordan expect?"));
-
-        // Non-policy question receives verified IDs and section hint only (no raw body excerpts).
-        var leadBlock = router.BuildPostCacheLeadBlock("How did Jordan cache slow finance reports?");
+        var leadBlock = router.BuildLeadBlock("How was the Greek font issue fixed?");
         Assert.NotNull(leadBlock);
-        Assert.Contains("reporting-api", leadBlock);
-        Assert.DoesNotContain("parameterised", leadBlock, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("invoice-pdf-rendering", leadBlock);
+        // Neither author headings nor body facts may leak into the lead block.
+        Assert.DoesNotContain("Cut invoice errors by 40%", leadBlock, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("fallback font", leadBlock, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"section\"", leadBlock, StringComparison.OrdinalIgnoreCase);
+
+        var sample = await LoadSampleAsync();
+        var sampleRouter = new DetailChatRouter(sample, new Bm25Index(PassageBuilder.BuildPlainPassages(sample), sample.Profile.Name), new LeadFilter(0.1f, 0.5f, 0.5f));
+        Assert.Empty(sampleRouter.GetLeads("Hi!"));
+        Assert.Null(sampleRouter.BuildLeadBlock("What salary does Jordan expect?"));
     }
 
     [Fact]
-    public async Task AnswerVisitorQuestion_WithDetailLeads_EnforcesEvidenceGateAndLinksVerifiedProject()
+    public async Task AnswerVisitorQuestion_WithDetailLeads_EnforcesEvidenceGateAndFallsBackOnSearchError()
     {
         var (kb, _) = ScaledPortfolio.Build(18);
-        var bm25 = new Bm25Index(ContextualChunker.BuildContextualPassages(kb));
+        var bm25 = new Bm25Index(PassageBuilder.BuildPlainPassages(kb), kb.Profile.Name);
         var router = new DetailChatRouter(kb, bm25, new LeadFilter(1.0f, 3.0f, 0.5f));
 
         const string question = "How was the Greek font rendering issue fixed in customer documents?";
-        var extra = router.BuildCachedProjectDirectory() + "\n\n" + router.BuildPostCacheLeadBlock(question);
+        var leadOnly = router.BuildLeadBlock(question);
+        Assert.NotNull(leadOnly);
 
-        // 1. A model that tries to answer from the hint without calling get_project is still rejected by EvidenceCheck.
+        // 1. Model answering without calling get_project is still rejected by #140's EvidenceCheck.
         var unbackedModel = new ScriptedModel(
             new ChatModelReply(
                 [new ToolCallContent("c1", RecordToolText.CheckQuestion, JsonDocument.Parse($"{{\"question\":\"{question}\"}}").RootElement)],
@@ -131,11 +202,11 @@ public sealed class LocalAiRetrievalTests
                 ChatStopReason.Finished,
                 ChatUsage.None));
 
-        var unbackedAnswer = await RunChatAsync(kb, unbackedModel, extra, question);
+        var unbackedAnswer = await RunChatAsync(kb, unbackedModel, leadOnly, question);
         Assert.Equal(kb.Policy.UnknownAnswer, unbackedAnswer.Answer);
         Assert.Empty(unbackedAnswer.Sources);
 
-        // 2. A model that follows the lead to get_project("invoice-pdf-rendering") returns the full detail and links it.
+        // 2. Model following the lead to get_project returns full detail and cites the project.
         var backedModel = new ScriptedModel(
             new ChatModelReply(
                 [
@@ -145,20 +216,59 @@ public sealed class LocalAiRetrievalTests
                 ChatStopReason.ToolCalls,
                 ChatUsage.None),
             new ChatModelReply(
-                [new TextContent("Jordan fixed the missing Greek glyphs on VAT summaries by adding a deterministic Greek fallback font chain in the rendering worker, automated glyph-coverage checks in CI, and embedded font-subset caching that cut tail latency from 1.8 s to 290 ms.")],
+                [new TextContent("Jordan fixed missing Greek glyphs on VAT summaries by adding a deterministic Greek fallback font chain in the rendering worker, automated glyph-coverage checks in CI, and embedded font-subset caching.")],
                 ChatStopReason.Finished,
                 ChatUsage.None));
 
-        var backedAnswer = await RunChatAsync(kb, backedModel, extra, question);
+        var backedAnswer = await RunChatAsync(kb, backedModel, leadOnly, question);
         Assert.Contains("Greek fallback font chain", backedAnswer.Answer);
         Assert.Contains(backedAnswer.Sources, s => s.Anchor == "project-invoice-pdf-rendering");
+
+        // 3. Runtime search failure falls back to no leads and still lets chat answer normally.
+        var failingRouter = new DetailChatRouter(kb, new ThrowingRetriever(), new LeadFilter(0.1f, 0.5f, 0.5f));
+        var fallbackLead = failingRouter.BuildLeadBlock(question);
+        Assert.Null(fallbackLead);
+
+        var recoveredModel = new ScriptedModel(
+            new ChatModelReply(
+                [
+                    new ToolCallContent("c1", RecordToolText.CheckQuestion, JsonDocument.Parse($"{{\"question\":\"{question}\"}}").RootElement),
+                    new ToolCallContent("c2", RecordToolText.GetProject, JsonDocument.Parse("{\"idOrTitle\":\"invoice-pdf-rendering\"}").RootElement),
+                ],
+                ChatStopReason.ToolCalls,
+                ChatUsage.None),
+            new ChatModelReply(
+                [new TextContent("Jordan added a deterministic Greek fallback font chain in the rendering worker.")],
+                ChatStopReason.Finished,
+                ChatUsage.None));
+
+        var fallbackAnswer = await RunChatAsync(kb, recoveredModel, fallbackLead, question);
+        Assert.Contains("Greek fallback font chain", fallbackAnswer.Answer);
     }
 
     [Fact]
-    public void MissingOnnxFiles_GracefullyReturnNullInsteadOfThrowing()
+    public void TryLoad_HandlesMissingAndDamagedFilesGracefully()
     {
         Assert.Null(OnnxBiEncoder.TryLoad(new("missing", "artifacts/does-not-exist.onnx", "artifacts/missing.txt", PoolingMode.Mean, 128)));
         Assert.Null(OnnxCrossEncoder.TryLoad(new("missing", "artifacts/does-not-exist.onnx", "artifacts/missing.txt", 256)));
+
+        // Damaged vocabulary file triggers ArgumentException inside BertTokenizer.Create; TryLoad must return null.
+        var tempDir = Path.Combine(Path.GetTempPath(), $"onrecord-bad-vocab-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var badOnnx = Path.Combine(tempDir, "bad.onnx");
+            var badVocab = Path.Combine(tempDir, "bad.vocab.txt");
+            File.WriteAllText(badOnnx, "not-an-onnx-model");
+            File.WriteAllText(badVocab, "not\na\nvalid\nbert\nvocab\n");
+
+            Assert.Null(OnnxBiEncoder.TryLoad(new("damaged", badOnnx, badVocab, PoolingMode.Mean, 128)));
+            Assert.Null(OnnxCrossEncoder.TryLoad(new("damaged", badOnnx, badVocab, 256)));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
     }
 
     [Theory]
@@ -170,10 +280,10 @@ public sealed class LocalAiRetrievalTests
         var errors = KnowledgeValidator.Validate(kb);
         Assert.Empty(errors);
         Assert.Equal(totalProjects, kb.Projects.Count);
-        Assert.Equal(26, cases.Length);
+        Assert.Equal(42, cases.Length); // 16 direct + 16 paraphrased + 10 unsupported
     }
 
-    private static Task<ChatAnswer> RunChatAsync(KnowledgeBase kb, IChatModel model, string extraInstructions, string question)
+    private static Task<ChatAnswer> RunChatAsync(KnowledgeBase kb, IChatModel model, string? extraInstructions, string question)
     {
         var queries = new RecordQueries(kb);
         var toolbox = new RecordToolbox(queries, kb);
@@ -185,6 +295,13 @@ public sealed class LocalAiRetrievalTests
             kb,
             new ChatOptions { ExtraInstructions = extraInstructions });
         return chat.AskAsync(new VisitorQuestion(question, null, "test-client"));
+    }
+
+    private sealed class ThrowingRetriever : IRecordRetriever
+    {
+        public string Name => "Throwing";
+        public IReadOnlyList<RetrievalLead> Search(string query, int limit) =>
+            throw new TimeoutException("Simulated inference timeout");
     }
 
     private sealed class ScriptedModel(params ChatModelReply[] replies) : IChatModel

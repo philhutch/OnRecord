@@ -3,8 +3,10 @@ using System.Text.RegularExpressions;
 namespace OnRecord.LocalAi;
 
 /// <summary>
-/// Technical-token-aware Okapi BM25 retriever over passages. Preserves symbols like <c>c#</c>, <c>.net</c>,
-/// <c>t-sql</c>, <c>asp.net</c>, drops common English stop words, and applies lightweight suffix normalization.
+/// Technical-token-aware Okapi BM25 retriever over passages.
+/// Preserves symbols like <c>c#</c>, <c>.net</c>, <c>t-sql</c>, <c>asp.net</c>, splits hyphenated words so
+/// <c>feature-flag</c> matches <c>feature flags</c>, strips plural suffixes accurately (<c>databases</c> -> <c>database</c>,
+/// <c>processes</c> -> <c>process</c>), and ignores the record owner's name dynamically from <c>Profile.Name</c>.
 /// </summary>
 internal sealed partial class Bm25Index : IRecordRetriever
 {
@@ -17,8 +19,8 @@ internal sealed partial class Bm25Index : IRecordRetriever
         "for", "from", "had", "has", "have", "how", "i", "in", "into", "is", "it", "its", "me", "of",
         "on", "or", "our", "out", "she", "he", "so", "that", "the", "their", "them", "they", "this",
         "to", "up", "was", "we", "were", "what", "when", "where", "which", "who", "why", "will",
-        "with", "would", "you", "your", "jordan", "sample", "experience", "work", "worked", "using",
-        "used", "use", "any", "about", "there", "some", "one", "project", "projects", "skill", "role",
+        "with", "would", "you", "your", "experience", "work", "worked", "using", "used", "use",
+        "any", "about", "there", "some", "one", "project", "projects", "skill", "role",
     };
 
     private readonly RecordPassage[] _passages;
@@ -26,13 +28,18 @@ internal sealed partial class Bm25Index : IRecordRetriever
     private readonly int[] _docLengths;
     private readonly float _avgDocLength;
     private readonly Dictionary<string, float> _idf;
+    private readonly string? _profileName;
+    private readonly string? _firstName;
 
     public string Name { get; }
 
-    public Bm25Index(RecordPassage[] passages, string name = "Contextual BM25")
+    public Bm25Index(RecordPassage[] passages, string? profileName = null, string name = "BM25")
     {
         Name = name;
         _passages = passages;
+        _profileName = string.IsNullOrWhiteSpace(profileName) ? null : profileName.Trim();
+        _firstName = _profileName?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+
         _termFreqs = new Dictionary<string, int>[passages.Length];
         _docLengths = new int[passages.Length];
         var docFreq = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -40,7 +47,7 @@ internal sealed partial class Bm25Index : IRecordRetriever
 
         for (var i = 0; i < passages.Length; i++)
         {
-            var tokens = Tokenize(passages[i].Text);
+            var tokens = Tokenize(passages[i].Text, _profileName, _firstName);
             _docLengths[i] = tokens.Count;
             totalLen += tokens.Count;
             var tf = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -67,7 +74,7 @@ internal sealed partial class Bm25Index : IRecordRetriever
 
     public IReadOnlyList<(int PassageIndex, float Score)> SearchPassages(string query, int limit)
     {
-        var queryTokens = Tokenize(query).Distinct(StringComparer.Ordinal).ToArray();
+        var queryTokens = Tokenize(query, _profileName, _firstName).Distinct(StringComparer.Ordinal).ToArray();
         if (queryTokens.Length == 0)
         {
             return [];
@@ -104,15 +111,27 @@ internal sealed partial class Bm25Index : IRecordRetriever
 
     public IReadOnlyList<RetrievalLead> Search(string query, int limit) =>
         SearchPassages(query, _passages.Length)
-            .Select(x => new RetrievalLead(_passages[x.PassageIndex].Kind, _passages[x.PassageIndex].Id, x.Score, _passages[x.PassageIndex].SectionHint))
+            .Select(x => new RetrievalLead(_passages[x.PassageIndex].Kind, _passages[x.PassageIndex].Id, x.Score))
             .DistinctBy(h => (h.Kind, h.Id))
             .Take(limit)
             .ToArray();
 
-    internal static List<string> Tokenize(string text)
+    internal static List<string> Tokenize(string text, string? profileName = null, string? firstName = null)
     {
+        var cleaned = text;
+        if (!string.IsNullOrWhiteSpace(profileName))
+        {
+            // Strip the full owner name (and possessive form) dynamically without dropping ordinary words like "sample".
+            cleaned = Regex.Replace(cleaned, $@"\b{Regex.Escape(profileName)}(?:'s|’s)?\b", " ", RegexOptions.IgnoreCase);
+        }
+
+        if (!string.IsNullOrWhiteSpace(firstName) && firstName.Length >= 3)
+        {
+            cleaned = Regex.Replace(cleaned, $@"\b{Regex.Escape(firstName)}(?:'s|’s)?\b", " ", RegexOptions.IgnoreCase);
+        }
+
         var result = new List<string>();
-        foreach (Match match in TokenPattern().Matches(text.ToLowerInvariant()))
+        foreach (Match match in TokenPattern().Matches(cleaned.ToLowerInvariant()))
         {
             var raw = match.Value.Trim('.');
             if (raw.Length == 0 || StopWords.Contains(raw))
@@ -120,13 +139,28 @@ internal sealed partial class Bm25Index : IRecordRetriever
                 continue;
             }
 
-            result.Add(Stem(raw));
+            if (raw.Contains('-'))
+            {
+                // Keep exact compound (e.g. "t-sql") AND emit hyphen-split parts (e.g. "feature-flag" -> "feature", "flag").
+                result.Add(raw);
+                foreach (var part in raw.Split('-', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (part.Length >= 2 && !StopWords.Contains(part))
+                    {
+                        result.Add(Stem(part));
+                    }
+                }
+            }
+            else
+            {
+                result.Add(Stem(raw));
+            }
         }
 
         return result;
     }
 
-    private static string Stem(string token)
+    internal static string Stem(string token)
     {
         if (token.Length <= 3 || token.Contains('#') || token.Contains('+') || token.Contains('.'))
         {
@@ -148,9 +182,21 @@ internal sealed partial class Bm25Index : IRecordRetriever
             return token[..^2];
         }
 
+        // Only strip "es" after sibilants where English adds -es (processes -> process, boxes -> box, matches -> match).
+        // Otherwise strip just trailing "s" (databases -> database, services -> service, messages -> message).
         if (token.EndsWith("es", StringComparison.Ordinal) && token.Length > 4)
         {
-            return token[..^2];
+            var stemWithoutEs = token[..^2];
+            if (stemWithoutEs.EndsWith("ss", StringComparison.Ordinal)
+                || stemWithoutEs.EndsWith("sh", StringComparison.Ordinal)
+                || stemWithoutEs.EndsWith("ch", StringComparison.Ordinal)
+                || stemWithoutEs.EndsWith('x')
+                || stemWithoutEs.EndsWith('z'))
+            {
+                return stemWithoutEs;
+            }
+
+            return token[..^1];
         }
 
         if (token.EndsWith('s') && !token.EndsWith("ss", StringComparison.Ordinal) && token.Length > 3)
@@ -166,16 +212,16 @@ internal sealed partial class Bm25Index : IRecordRetriever
 }
 
 /// <summary>
-/// Exact reproduction of Codex's binary-vector word-overlap control from PR #137 for apples-to-apples benchmarking.
+/// Exact reproduction of the #137 binary-vector word-overlap control for apples-to-apples benchmarking.
 /// </summary>
-internal sealed partial class CodexWordOverlapIndex : IRecordRetriever
+internal sealed partial class WordOverlapIndex : IRecordRetriever
 {
     private readonly (RecordPassage Passage, float[] Vector)[] _index;
     private readonly Dictionary<string, int> _vocab;
 
-    public string Name => "Codex Word Overlap";
+    public string Name => "Word Overlap baseline";
 
-    public CodexWordOverlapIndex(RecordPassage[] passages)
+    public WordOverlapIndex(RecordPassage[] passages)
     {
         _vocab = passages.SelectMany(s => Words(s.Text)).Distinct().Index()
             .ToDictionary(pair => pair.Item, pair => pair.Index);
@@ -186,7 +232,7 @@ internal sealed partial class CodexWordOverlapIndex : IRecordRetriever
     {
         var q = Encode(query);
         return _index
-            .Select(row => new RetrievalLead(row.Passage.Kind, row.Passage.Id, Dot(q, row.Vector), row.Passage.SectionHint))
+            .Select(row => new RetrievalLead(row.Passage.Kind, row.Passage.Id, Dot(q, row.Vector)))
             .Where(hit => hit.Score > 0)
             .OrderByDescending(hit => hit.Score)
             .ThenBy(hit => hit.Id, StringComparer.Ordinal)

@@ -62,7 +62,7 @@ internal sealed class ScoreHybridRetriever : IRecordRetriever
 
     public IReadOnlyList<RetrievalLead> Search(string query, int limit) =>
         SearchPassages(query, _passages.Length)
-            .Select(x => new RetrievalLead(_passages[x.PassageIndex].Kind, _passages[x.PassageIndex].Id, x.Score, _passages[x.PassageIndex].SectionHint))
+            .Select(x => new RetrievalLead(_passages[x.PassageIndex].Kind, _passages[x.PassageIndex].Id, x.Score))
             .DistinctBy(h => (h.Kind, h.Id))
             .Take(limit)
             .ToArray();
@@ -142,8 +142,7 @@ internal sealed class TwoStageRetriever : IRecordRetriever
                 return new RetrievalLead(
                     _passages[c.Index].Kind,
                     _passages[c.Index].Id,
-                    blended,
-                    _passages[c.Index].SectionHint);
+                    blended);
             })
             .OrderByDescending(h => h.Score)
             .ThenBy(h => h.Id, StringComparer.Ordinal)
