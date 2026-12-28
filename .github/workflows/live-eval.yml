@@ -27,6 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         projects: [18, 100]
+        pass: [1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -49,7 +50,6 @@ jobs:
           ONLY: ${{ inputs.only }}
           TOKEN_BUDGET: ${{ inputs.token-budget }}
           PROJECTS: ${{ matrix.projects }}
+          PASS: ${{ matrix.pass }}
         run: |
-          passes=2
-          if [ -n "$ONLY" ]; then passes=1; fi
-          dotnet run --project experiments/CombinedSearchChatTest -c Release -- "$PWD" "$PROJECTS" "$passes" "$TOKEN_BUDGET" "$ONLY"
+          dotnet run --project experiments/CombinedSearchChatTest -c Release -- "$PWD" "$PROJECTS" "$PASS" "$TOKEN_BUDGET" "$ONLY"

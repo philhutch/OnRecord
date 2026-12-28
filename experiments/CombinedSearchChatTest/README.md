@@ -37,3 +37,7 @@ Combined search **clearly beats** word search only if all of these hold over the
 4. It has at most two more answers with unsupported claims.
 
 If not, prefer word search, which needs no model file.
+
+## Changes after the rules were fixed
+
+- Q06 and Q07 had an unescaped `|` in their patterns, so the file split in the wrong place and the first full run stopped with an error. Only the escaping changed. That run printed no answers, and all its chats were run again.

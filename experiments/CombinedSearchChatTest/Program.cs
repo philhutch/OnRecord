@@ -13,11 +13,11 @@ using OnRecord.Infrastructure.Evaluation;
 using OnRecord.Infrastructure.Knowledge;
 using OnRecord.LocalAi;
 
-// Usage: CombinedSearchChatTest <repository root> <projects: 18 or 100> <passes> <token budget> [only these ids, comma separated]
+// Usage: CombinedSearchChatTest <repository root> <projects: 18 or 100> <passes, such as 1,2> <token budget> [only these ids, comma separated]
 // With DRY_RUN set, prints the leads each method gives and calls no model.
 var root = Path.GetFullPath(args[0]);
 var size = int.Parse(args[1]);
-var passes = int.Parse(args[2]);
+var passes = args[2].Split(',').Select(int.Parse).ToArray();
 var budget = long.Parse(args[3]);
 var only = args.Length > 4 ? args[4].Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet() : [];
 var lab = Path.Combine(root, "experiments/LocalAiRetrieval");
@@ -28,6 +28,10 @@ var questions = File.ReadLines(Path.Combine(root, "experiments/CombinedSearchCha
         p[3].Replace("\\|", "|").Split(";;", StringSplitOptions.RemoveEmptyEntries), p[4]))
     .Where(q => only.Count == 0 || only.Contains(q.Id))
     .ToArray();
+foreach (var fact in questions.SelectMany(q => q.Facts))
+{
+    _ = new Regex(fact); // A broken pattern must stop the run before it spends anything.
+}
 
 using var encoder = new OnnxBiEncoder(new("MiniLM INT8", Path.Combine(lab, "artifacts/mini-int8.onnx"),
     Path.Combine(lab, "artifacts/mini-int8.vocab.txt"), PoolingMode.Mean, 128));
@@ -62,23 +66,19 @@ if (Environment.GetEnvironmentVariable("DRY_RUN") is not null)
 var guard = new RunTokenBudget(budget);
 var model = EvalCommand.AnthropicModel(new LiveModelSettings("claude-haiku-5-5", null, new AnthropicChatModelOptions().MaxOutputTokens));
 var rows = new ConcurrentBag<Row>();
-for (var pass = 1; pass <= passes; pass++)
+foreach (var thisPass in passes)
 {
-    var thisPass = pass;
     await Parallel.ForEachAsync(questions.Index(), new ParallelOptions { MaxDegreeOfParallelism = 6 }, async (item, _) =>
     {
         // Rotate which method goes first, and reverse the order on the second pass.
         var order = Enumerable.Range(0, methods.Length).Select(i => methods[(i + item.Index) % methods.Length]);
         foreach (var method in thisPass % 2 == 0 ? order.Reverse() : order)
         {
-            rows.Add(await AskAsync(item.Item, method, thisPass));
+            var row = await AskAsync(item.Item, method, thisPass);
+            rows.Add(row);
+            Console.WriteLine("ROW " + JsonSerializer.Serialize(row));
         }
     });
-}
-
-foreach (var row in rows.OrderBy(r => r.Id).ThenBy(r => r.Pass).ThenBy(r => r.Method, StringComparer.Ordinal))
-{
-    Console.WriteLine("ROW " + JsonSerializer.Serialize(row));
 }
 
 var failed = rows.Count(r => r.Outcome != nameof(ChatOutcome.Answered));

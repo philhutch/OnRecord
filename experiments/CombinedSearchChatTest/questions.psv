@@ -4,8 +4,8 @@ Q02|plain|order-dead-letter-replay|failure reason|How did Jordan help operations
 Q03|plain|webhook-hmac-signing|24.?hour|How long is the overlap window when a partner rotates a shared secret?
 Q04|plain|audit-log-tamper-chain|hour;;immutable|How often is the audit hash chain anchored, and where?
 Q05|plain|search-synonym-pipeline|31|By how much did the catalog search work cut zero-result searches?
-Q06|plain|feature-flag-canary|(ten|10) seconds|How fast does checkout traffic revert when payment errors spike?
-Q07|plain|report-query-governor|time.?out;;row (cap|limit)|What limits apply to the queries Jordan sent to a read-only replica?
+Q06|plain|feature-flag-canary|(ten\|10) seconds|How fast does checkout traffic revert when payment errors spike?
+Q07|plain|report-query-governor|time.?out;;row (cap\|limit)|What limits apply to the queries Jordan sent to a read-only replica?
 Q08|plain|oauth-broker-migration|forty\|40|How many enterprise partners moved to federated login?
 Q09|plain|email-bounce-suppression|99\.4|What deliverability did the transactional mail service keep?
 Q10|plain|schema-blue-green-cutover|swap|How did Jordan make the orders table cutover reversible?
