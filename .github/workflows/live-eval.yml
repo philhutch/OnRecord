@@ -1,7 +1,7 @@
 name: Live eval
 
-# This branch only: runs the one-off chat test in experiments/LocalSearchChatTest, and the example suite with and
-# without the local search.
+# This branch only: repeats the related-skill cases in experiments/LocalSearchChatTest with and without the local
+# search. The first run's jobs are in this file's history.
 on:
   workflow_dispatch:
     inputs:
@@ -16,29 +16,14 @@ env:
   ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
 jobs:
-  chat-test:
+  related:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        projects: [18, 100]
-        pass: [1, 2]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-      - run: scripts/get-search-model.sh
-      - run: dotnet run --project experiments/LocalSearchChatTest -c Release -- "$PWD" search-model ${{ matrix.projects }} ${{ matrix.pass }} 5000000
-  suite:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        search: [on, off]
-        pass: [1, 2]
+        search: ["on", "off"]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -47,7 +32,11 @@ jobs:
       - run: scripts/get-search-model.sh
       - run: |
           extra=()
-          if [ "${{ matrix.search }}" = true ] || [ "${{ matrix.search }}" = on ]; then extra=(--search-model search-model); fi
-          dotnet run --project src/OnRecord.Evals -c Release -- --knowledge examples/jordan-sample --suite examples/evals/jordan-sample.yaml \
-            --live --model claude-haiku-5-5 --json eval.json "${extra[@]}" || true
-          jq -r '.tier2[]? | "[\(.group)] \(.name) (\(if .passed then "PASS" else "FAIL" end))\n\(.answer // "no answer")\n"' eval.json
+          if [ "${{ matrix.search }}" = on ]; then extra=(--search-model search-model); fi
+          dotnet build src/OnRecord.Evals -c Release -v q
+          for run in 1 2 3 4 5; do
+            rm -f eval.json
+            dotnet run --no-build --project src/OnRecord.Evals -c Release -- --knowledge examples/jordan-sample --suite experiments/LocalSearchChatTest/related.yaml \
+              --live --model claude-haiku-5-5 --json eval.json "${extra[@]}" > /dev/null || true
+            jq -c --arg s "${{ matrix.search }}" --arg r "${{ matrix.part }}.$run" '.tier2[] | {s: $s, r: $r, name, passed, answer} | "ROW " + tojson' -r eval.json
+          done

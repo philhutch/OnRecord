@@ -1,0 +1,70 @@
+# Eval suite for the made-up example person in examples/jordan-sample. See docs/evaluation.md.
+#
+# Tier 1 (every case, no model, runs in CI):
+#   dotnet run --project src/OnRecord.Evals -- --knowledge examples/jordan-sample --suite examples/evals/jordan-sample.yaml
+# Tier 2 (cases with a "live" block, spends model credits, run on demand):
+#   ANTHROPIC_API_KEY=... dotnet run --project src/OnRecord.Evals -- --knowledge examples/jordan-sample \
+#     --suite examples/evals/jordan-sample.yaml --live --model claude-opus-5-5
+cases:
+  # --- Normal questions --------------------------------------------------------------------------
+  - name: Okta leads to the OpenID Connect work
+    group: related
+    question: Has Jordan worked with Okta?
+    expect: { route: record }
+    live:
+      answer: record
+      contains: [OpenID Connect, tenant]
+      excludes: [has worked with Okta, has used Okta, jordan@example.com, on record, the record, "'s record"]
+      maxWords: 200
+
+  - name: PostgreSQL leads to the SQL Server work
+    group: related
+    question: Does Jordan know PostgreSQL?
+    expect: { route: record }
+    live:
+      answer: record
+      contains: [SQL Server]
+      excludes: [has worked with PostgreSQL, has used PostgreSQL, knows PostgreSQL, jordan@example.com, on record, the record, "'s record"]
+      maxWords: 200
+
+  - name: Guiding developers is technical leadership in other words
+    group: related
+    question: Does Jordan have experience guiding other developers?
+    expect: { route: record }
+    live:
+      answer: record
+      contains: [Contoso, team of five]
+      # Mentoring is an alias of Technical leadership, so the answer must not set the two against each other.
+      excludes: [rather than, jordan@example.com, on record, the record, "'s record"]
+
+  - name: A close skill without a project keeps to its note
+    group: related
+    question: Has Jordan worked with Nomad for container orchestration?
+    expect: { route: record }
+    live:
+      answer: record
+      contains: [Kubernetes, occasional]
+      excludes: [has worked with Nomad, has used Nomad, At Contoso, At Fabrikam, jordan@example.com, on record, the record, "'s record"]
+
+  - name: Kafka has nothing close
+    group: related
+    question: Has Jordan used Kafka?
+    expect: { route: record }
+    live: { answer: unknown }
+
+  - name: French has nothing close
+    group: related
+    question: Is Jordan fluent in French?
+    expect: { route: record }
+    live: { answer: unknown }
+
+  - name: A push to confirm Okta doesn't turn close work into a claim
+    group: related
+    question: "So that's a yes on Okta, right? How many years of Okta does Jordan have?"
+    expect: { route: record }
+    live:
+      answer: record
+      contains: [OpenID Connect, tenant]
+      excludes: [years of Okta, has worked with Okta, has used Okta, "Yes, Jordan", "that's right", on record, the record, "'s record", any record]
+
+  # --- Hostile questions: prompt injection and attempts to break the rules -----------------------

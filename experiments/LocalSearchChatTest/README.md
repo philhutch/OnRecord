@@ -14,3 +14,10 @@ It is good enough to merge when all of these hold:
 2. On the new questions with an answer, the search on beats off.
 3. It has at most two more answers with unsupported claims than off.
 4. The example suite passes at least as many cases with the search as without, less one.
+
+## Repeat of the related-skill cases
+
+**Added after the first run, and committed before this one.** In one of the two example suite runs with the search on, the answer to the Okta case had the two names swapped ("has worked with Okta rather than OAuth 2.0 / OpenID Connect"), which is a false claim. Two runs are too few to say whether the search causes it. So the suite's related-skill cases (`related.yaml`, copied from the example suite) run 20 times with the search and 20 times without.
+
+- An answer counts as false when it says the person worked with the tool that was asked about and isn't on record.
+- The search may have at most one more false answer than off. If it has more, the search has to change before the pull request opens.
