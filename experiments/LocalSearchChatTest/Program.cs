@@ -33,7 +33,7 @@ foreach (var fact in questions.SelectMany(q => q.Facts))
 using var embedder = new MiniLmEmbedder(args[1]);
 var portfolio = ScaledPortfolio.Build(size).Knowledge;
 var queries = new RecordQueries(portfolio);
-var search = new RecordSearch(queries, portfolio, embedder, ex => throw new InvalidOperationException("The search failed.", ex));
+var search = new RecordSearch(portfolio, embedder, ex => throw new InvalidOperationException("The search failed.", ex));
 
 if (Environment.GetEnvironmentVariable("DRY_RUN") is not null)
 {

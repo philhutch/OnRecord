@@ -53,3 +53,7 @@ Per new question, the search on used 3.4 model calls (off 5.0), 17.9k input toke
 It passes when the trial questions have at least 122 of 152 useful answers, the new ones at least 72 of 80, and the example suite at least 30 of 32 each time.
 
 **Result: passed.** [288 chats and two suite runs](https://github.com/philhutch/OnRecord/actions/runs/52366173035): trial questions 129 of 152, new questions 77 of 80, example suite 30 and 31 of 32. The new rule sent back no draft. Two drafts were sent back by the older check for credited work, both on F03. The suite failures are the known "people leader" case in both runs and one Kafka answer.
+
+## Repeat after the second review
+
+**Committed before the run.** The second review found two more ways for a name from a hint to reach the visitor. Hints now name only projects and roles, never a skill, and each word an id gives away needs its own lookup. Offline, the right project or role is among the hints for as many questions as before. This run is the same as the last one, with the same limits: at least 122 of 152 trial questions, 72 of 80 new ones, and 30 of 32 in the example suite each time.
