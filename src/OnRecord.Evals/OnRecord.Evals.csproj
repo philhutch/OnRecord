@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\OnRecord.Infrastructure\OnRecord.Infrastructure.csproj" />
+    <ProjectReference Include="..\OnRecord.Infrastructure.LocalSearch\OnRecord.Infrastructure.LocalSearch.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OnRecord.Evals.Tests" />

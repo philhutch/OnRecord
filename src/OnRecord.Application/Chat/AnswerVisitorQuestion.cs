@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using OnRecord.Application.Ports;
 using OnRecord.Application.Queries;
+using OnRecord.Application.Search;
 using OnRecord.Application.Telemetry;
 using OnRecord.Application.Tools;
 using OnRecord.Domain.Knowledge;
@@ -65,6 +66,7 @@ public sealed class AnswerVisitorQuestion
     private readonly ChatOptions _options;
     private readonly TimeProvider _time;
     private readonly OnRecordMetrics? _metrics;
+    private readonly RecordSearch? _search;
     private readonly string _instructions;
     private readonly RecordWording _wording;
     private readonly string _unknownAnswer;
@@ -81,7 +83,8 @@ public sealed class AnswerVisitorQuestion
         KnowledgeBase knowledge,
         ChatOptions options,
         TimeProvider? time = null,
-        OnRecordMetrics? metrics = null)
+        OnRecordMetrics? metrics = null,
+        RecordSearch? search = null)
     {
         _model = model ?? throw new ArgumentNullException(nameof(model));
         _toolbox = toolbox ?? throw new ArgumentNullException(nameof(toolbox));
@@ -92,6 +95,7 @@ public sealed class AnswerVisitorQuestion
         options.Validate();
         _time = time ?? TimeProvider.System;
         _metrics = metrics;
+        _search = search;
         _instructions = ChatInstructions.For(knowledge, options.ExtraInstructions, options.MaxSuggestions);
         _unknownAnswer = knowledge.Policy.UnknownAnswer;
         _wording = new RecordWording(knowledge);
@@ -169,7 +173,8 @@ public sealed class AnswerVisitorQuestion
             stats.ReservedTokens,
             stats.InputTokens,
             stats.OutputTokens,
-            stats.FallbackReason);
+            stats.FallbackReason,
+            stats.SearchHints);
 
     private async Task<ChatAnswer> AskSerializedAsync(
         VisitorQuestion question, string text, AskStats stats, CancellationToken cancellationToken)
@@ -228,7 +233,12 @@ public sealed class AnswerVisitorQuestion
             messages.Add(ChatMessage.Assistant(turn.Answer));
         }
 
-        messages.Add(ChatMessage.User(text));
+        // The hints follow the question, so the instructions, tools and history stay the same and can be cached.
+        var hints = SearchHints(text);
+        stats.SearchHints = hints.Count;
+        messages.Add(RecordSearch.Note(hints) is { } note
+            ? new ChatMessage(ChatRole.User, [new TextContent(text), new TextContent(note)])
+            : ChatMessage.User(text));
 
         var sources = new AnswerSources(_knowledge, _wording);
         var loop = await RunToolLoopAsync(usageRequest, messages, new EvidenceCheck(_toolbox, _wording, _unknownAnswer, text), sources, stats, cancellationToken).ConfigureAwait(false);
@@ -257,6 +267,13 @@ public sealed class AnswerVisitorQuestion
         return new ChatAnswer(ChatOutcome.Answered, id, answer, suggestions) { Sources = cited };
     }
 
+    /// <summary>
+    /// Where to look for this question. A question that may have an approved or declined answer gets no hints, so
+    /// nothing pulls the model away from that answer.
+    /// </summary>
+    private IReadOnlyList<SearchHint> SearchHints(string question) =>
+        _search is null || _toolbox.CheckQuestion(question).Candidates.Count > 0 ? [] : _search.Find(question);
+
     private SourceTag? ApprovedSource(string? text) =>
         SourceTag.TryParse(text, out var tag) && _sourceTags.Contains(tag.Value.Value) ? tag : null;
 
@@ -268,6 +285,7 @@ public sealed class AnswerVisitorQuestion
         public long InputTokens;
         public long OutputTokens;
         public string? FallbackReason;
+        public int SearchHints;
     }
 
     /// <summary><see cref="Backed"/> is true when <see cref="Text"/> is the model's own answer and passed the evidence check.</summary>

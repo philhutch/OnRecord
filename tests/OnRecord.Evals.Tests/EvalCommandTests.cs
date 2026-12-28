@@ -34,6 +34,15 @@ public sealed class EvalCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Live_stops_when_the_search_model_is_missing()
+    {
+        var code = await Run("--knowledge", Knowledge, "--suite", Suite, "--live", "--model", "claude-test", "--search-model", _scratch);
+
+        Assert.Equal(EvalCommand.UsageError, code);
+        Assert.Contains("get-search-model.sh", _error.ToString());
+    }
+
+    [Fact]
     public async Task Live_runs_the_live_cases_and_writes_json()
     {
         var json = Path.Combine(_scratch, "report.json");

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using OnRecord.Application.Chat;
 using OnRecord.Application.Ports;
 using OnRecord.Application.Queries;
+using OnRecord.Application.Search;
 using OnRecord.Application.Tools;
 using OnRecord.Domain.Knowledge;
 
@@ -30,13 +31,14 @@ public sealed class LiveEvaluator
         KnowledgeBase knowledge,
         IUsageGuard usageGuard,
         IConversationLog log,
-        ChatOptions options)
+        ChatOptions options,
+        RecordSearch? search = null)
     {
         ArgumentNullException.ThrowIfNull(model);
         _knowledge = knowledge ?? throw new ArgumentNullException(nameof(knowledge));
         _queries = new RecordQueries(knowledge);
         _model = new CountingChatModel(model);
-        _chat = new AnswerVisitorQuestion(_model, new RecordToolbox(_queries, knowledge), usageGuard, log, knowledge, options);
+        _chat = new AnswerVisitorQuestion(_model, new RecordToolbox(_queries, knowledge), usageGuard, log, knowledge, options, search: search);
         _approvedReplies = knowledge.Faq.Select(f => f.Answer)
             .Concat(knowledge.Policy.SmallTalk.Select(s => s.Reply))
             .Select(EvalLookups.Normalize)
