@@ -43,6 +43,8 @@
 /* Similar, not the same: said in words. The dashed edge only repeats it. */
 .onrecord-match-rows .onrecord-related[data-link="closest"]::before { content: "Closest on record, picked by AI:"; content: "Closest on record, picked by AI:" / ""; }
 .onrecord-related[data-link="closest"] .onrecord-source { border-style: dashed; }
+/* One sentence from the record, word for word: why the row is there. */
+.onrecord-match-rows .onrecord-match-quote { margin: -2px 0 10px; font-size: 0.9375rem; }
 .onrecord-match mark {
   padding: 1px 4px;
   border-radius: 4px;

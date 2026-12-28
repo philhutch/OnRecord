@@ -15,6 +15,8 @@ What you'll bring
 - Identity and access management for a C# web application
 - C# services running on Kubernetes
 - Guiding other developers and setting technical direction
+- Gradual releases with feature flags
+- Experience with multi-tenant SaaS products
 - Kafka or another message broker
 - Clear written communication
 
