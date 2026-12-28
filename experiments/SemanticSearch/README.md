@@ -58,3 +58,9 @@ python3 phase2.py score artifacts/phase2.jsonl artifacts/grades.txt
 ```
 
 The live evaluator reports broad routing or completion failures. The grades determine factual usefulness separately. Search time includes candidate generation and hint formatting. Elapsed time runs from the start of retrieval through the full chat answer, excluding the initial index build. Percentiles use nearest rank.
+
+## Last lookup and project scope
+
+See [the paired replay and live results](lookup-policy.md) for #134. After fetching the models, run
+`dotnet run -c Release -- lookup-policy` here. This local diagnostic needs only MiniLM and the
+fictional pairs in this folder. It makes no chat API calls.

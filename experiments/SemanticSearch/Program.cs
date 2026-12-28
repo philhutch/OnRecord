@@ -11,6 +11,12 @@ using OnRecord.Infrastructure.SemanticSearch;
 using SemanticSearch;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+if (args is ["lookup-policy"])
+{
+    LookupPolicyReplay.Run();
+    return;
+}
+
 if (args is ["phase2"] or ["phase2", "--live", _, _])
 {
     await FourWay.RunAsync(args);
