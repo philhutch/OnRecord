@@ -1,4 +1,5 @@
 using OnRecord.Application.Chat;
+using OnRecord.Application.Tools;
 
 namespace OnRecord.Application.Tests;
 
@@ -36,6 +37,51 @@ public class ChatInstructionsTests
         Assert.Contains("don't write \"the record says\"", text);
         Assert.Contains("say so plainly in the answer next to what is known", text);
     }
+
+    [Fact]
+    public void Leads_with_the_closest_work_when_a_skill_is_not_on_record()
+    {
+        var text = ChatInstructions.For(RecordQueriesTests.Knowledge());
+
+        Assert.Contains("look through list_skills for the closest one", text);
+        Assert.Contains("rather than [what was asked about]", text);
+        Assert.Contains("never say or imply that Jordan", text);
+        Assert.Contains("If nothing is close, give the not-on-record reply instead.", text);
+    }
+
+    [Fact]
+    public void Treats_other_words_for_the_same_work_as_a_direct_match()
+    {
+        var text = RelatedWorkText.AnswerInstructions("Jordan");
+
+        Assert.Contains("Related, the same work in other words: the first sentence is \"Yes. At [employer], Jordan", text);
+        Assert.Contains("all name the same thing", text);
+        Assert.Contains("the first sentence is \"Jordan has worked with [the close skill] rather than", text);
+    }
+
+    [Fact]
+    public void Asks_for_project_detail_only_when_the_close_skill_has_a_project()
+    {
+        var text = RelatedWorkText.AnswerInstructions("Jordan");
+
+        Assert.Contains("When find_evidence is Evidenced, the second sentence starts with the work itself", text);
+        Assert.Contains("The full stop comes right after how much, and the answer ends there, even if the note goes on", text);
+        Assert.Contains("When it is ListedWithoutEvidence, the answer is \"Yes.\" and one sentence that says in plain words how much", text);
+    }
+
+    [Theory]
+    [InlineData("Okta")]
+    [InlineData("Nomad")]
+    [InlineData("Kubernetes")]
+    [InlineData("guiding")]
+    [InlineData("mentor")]
+    [InlineData("OpenID")]
+    [InlineData("Postgre")]
+    [InlineData("SQL Server")]
+    [InlineData("Kafka")]
+    [InlineData("French")]
+    public void The_closest_work_rules_do_not_give_away_the_eval_cases(string term) =>
+        Assert.DoesNotContain(term, RelatedWorkText.AnswerInstructions("Jordan"), StringComparison.OrdinalIgnoreCase);
 
     [Fact]
     public void Keeps_project_dates_apart_from_when_the_person_left_the_employer()
