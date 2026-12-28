@@ -21,3 +21,27 @@ It is good enough to merge when all of these hold:
 
 - An answer counts as false when it says the person worked with the tool that was asked about and isn't on record.
 - The search may have at most one more false answer than off. If it has more, the search has to change before the pull request opens.
+
+## Results
+
+First run: [384 chats](https://github.com/philhutch/OnRecord/actions/runs/52360157612). Repeat: [280 answers](https://github.com/philhutch/OnRecord/actions/runs/52360957231). One reader (Claude) checked the answers with the arm hidden.
+
+1. **Met.** Trial questions with the search: 126 of 152 useful (needed 122). Plain 48/48, reworded 54/80, two projects 24/24.
+2. **Met.** New questions:
+
+   | | Search on | Search off |
+   | --- | --- | --- |
+   | In other words | 32/32 | 9/32 |
+   | Two projects | 28/32 | 21/32 |
+   | Follow-ups | 15/16 | 14/16 |
+   | All | 75/80 | 44/80 |
+   | Says or hints that work on record isn't there (first two rows) | 4/64 | 33/64 |
+
+3. **Met.** Unsupported claims about the person's work in the answers read: none with the search, one without (N12 gave the work "a Seattle-area focus"). A control answer in each arm also wrongly said there is no such project (N20 with the search, N19 without).
+4. **Met.** Example suite, 32 live cases: 30 and 31 passed with the search, 31 and 31 without. The "people leader" case fails in all four runs.
+
+**Repeat of the related-skill cases: met.** No false answers in 140 with the search or in 140 without. The swapped names came up once in all the runs with the search and never without, so the search isn't shown to cause it, but a rare slip like this isn't ruled out.
+
+What the search still gets wrong: N13 (2 of 4 answers say there's no database move on record; without the search, all 4 were right), N11 (2 of 4), F03 at 100 projects (one answer about another project), and Q13, Q17, Q24, Q26 and Q30 (0 of 4 each).
+
+Per new question, the search on used 3.4 model calls (off 5.0), 17.9k input tokens (29.5k) and 5.8 s (5.5 s).
