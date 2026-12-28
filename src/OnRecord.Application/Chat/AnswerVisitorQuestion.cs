@@ -241,7 +241,8 @@ public sealed class AnswerVisitorQuestion
             : ChatMessage.User(text));
 
         var sources = new AnswerSources(_knowledge, _wording);
-        var loop = await RunToolLoopAsync(usageRequest, messages, new EvidenceCheck(_toolbox, _wording, new HintedNames(_knowledge, hints), _unknownAnswer, text), sources, stats, cancellationToken).ConfigureAwait(false);
+        var hinted = new HintedNames(_knowledge, hints);
+        var loop = await RunToolLoopAsync(usageRequest, messages, new EvidenceCheck(_toolbox, _wording, hinted, _unknownAnswer, text), sources, stats, cancellationToken).ConfigureAwait(false);
         if (loop.BudgetSpent)
         {
             stats.FallbackReason = "budget_spent";
@@ -249,6 +250,7 @@ public sealed class AnswerVisitorQuestion
         }
 
         var (answer, suggestions) = ChatInstructions.SplitSuggestions(loop.Text, _options.MaxSuggestions);
+        suggestions = [.. suggestions.Where(s => hinted.OnlyHinted(s).Count == 0)];
         if (answer.Length == 0)
         {
             stats.FallbackReason ??= "empty_answer";

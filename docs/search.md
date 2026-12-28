@@ -6,16 +6,16 @@ The local search closes that gap. It runs a small AI model inside the chat API a
 
 ## What happens to a question
 
-1. **At startup**, the chat API splits every skill, role and project into short passages, each project passage starting with its title, and turns each into a vector with [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2). Texts with a similar meaning get similar vectors.
+1. **At startup**, the chat API splits every role and project into short passages, each project passage starting with its title, and turns each into a vector with [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2). Texts with a similar meaning get similar vectors.
 2. **For each question**, `RecordSearch` scores every passage: 80% for how close it is in meaning, 20% for the words it shares with the question (BM25, which counts a rare word for more than a common one).
-3. The best three skills, roles or projects become **hints**, if they score at least 0.29 and at least 65% of the best one. Often there are fewer, or none.
-4. The hints go to the chat model in a note after the question. A hint is only a kind and an id or skill name, such as `{"kind":"project","id":"tenant-authorization"}`.
+3. The best three roles or projects become **hints**, if they score at least 0.29 and at least 65% of the best one. Often there are fewer, or none.
+4. The hints go to the chat model in a note after the question. A hint is only a kind and an id, such as `{"kind":"project","id":"tenant-authorization"}`.
 5. The chat model looks the work up with the usual tools, and answers from what they return.
 
 ## Rules it keeps
 
-- **A hint is not evidence.** Only a lookup is. An answer that rests on a hint alone is replaced by the not-on-record reply. So is one that names a skill, employer or project only a hint mentioned, after one chance to look it up: a lookup of something else doesn't count.
-- **No facts in a hint.** The note holds no text from the record, and the visitor never sees it. It isn't kept in the conversation.
+- **A hint is not evidence.** Only a lookup is. An answer that rests on a hint alone is replaced by the not-on-record reply. So is one that uses a name only a hint gave, such as "the Atlas rollout" from `atlas-rollout`, after one chance to look it up. A lookup of something else doesn't count. A follow-up suggestion with such a name is left out.
+- **No facts in a hint.** The note holds ids and no text from the record. It never names a skill, because the name alone would be a claim. The visitor never sees it. It isn't kept in the conversation.
 - **Approved answers come first.** Trigger words, small talk, and questions that may have an approved or declined answer get no hints.
 - **It can't stop an answer.** If the search fails on a question, the error is logged and the chat answers without hints.
 - **Nothing leaves the process.** The search model runs on the CPU, with ONNX Runtime. It makes no network calls.

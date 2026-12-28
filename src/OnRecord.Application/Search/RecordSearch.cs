@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.Json;
 using OnRecord.Application.Ports;
-using OnRecord.Application.Queries;
 using OnRecord.Domain.Knowledge;
 
 namespace OnRecord.Application.Search;
@@ -21,7 +20,6 @@ public sealed class RecordSearch
     private const double MinScore = 0.29;
     private const double MinShareOfBest = 0.65;
 
-    private readonly RecordQueries _queries;
     private readonly ITextEmbedder _embedder;
     private readonly Action<Exception>? _onFailure;
     private readonly IReadOnlyList<RecordPassage> _passages;
@@ -30,10 +28,9 @@ public sealed class RecordSearch
 
     /// <summary>Reads the whole record, so make one per knowledge folder and keep it.</summary>
     /// <param name="onFailure">Called when a search fails. The question is then answered without hints.</param>
-    public RecordSearch(RecordQueries queries, KnowledgeBase knowledge, ITextEmbedder embedder, Action<Exception>? onFailure = null)
+    public RecordSearch(KnowledgeBase knowledge, ITextEmbedder embedder, Action<Exception>? onFailure = null)
     {
         ArgumentNullException.ThrowIfNull(knowledge);
-        _queries = queries ?? throw new ArgumentNullException(nameof(queries));
         _embedder = embedder ?? throw new ArgumentNullException(nameof(embedder));
         _onFailure = onFailure;
         _passages = RecordPassages.Split(knowledge, embedder.CountTokens, embedder.MaxTokens);
@@ -66,12 +63,8 @@ public sealed class RecordSearch
         var asked = _embedder.Embed(question);
         var words = _words.Score(question);
 
-        // The lookups already find a skill the question names, so it doesn't need a hint.
-        var named = _queries.MatchRequirements([question]).Requirements.Single().Skills.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
-
         var best = _passages
             .Select((passage, i) => (passage.Source, Score: ((1 - WordShare) * Math.Max(0, Dot(asked, _vectors[i]))) + (WordShare * Math.Tanh(words[i] / 5))))
-            .Where(x => x.Source.Kind != SearchHintKind.Skill || !named.Contains(x.Source.Id))
             .GroupBy(x => x.Source, x => x.Score)
             .Select(g => (Source: g.Key, Score: g.Max()))
             .OrderByDescending(x => x.Score)
