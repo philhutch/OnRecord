@@ -59,3 +59,7 @@ It passes when the trial questions have at least 122 of 152 useful answers, the 
 **Committed before the run.** The second review found two more ways for a name from a hint to reach the visitor. Hints now name only projects and roles, never a skill, and each word an id gives away needs its own lookup. Offline, the right project or role is among the hints for as many questions as before. This run is the same as the last one, with the same limits: at least 122 of 152 trial questions, 72 of 80 new ones, and 30 of 32 in the example suite each time.
 
 **Result: passed** ([run 52374941261](https://github.com/philhutch/OnRecord/actions/runs/52374941261)). Trial questions 128 of 152, new ones 78 of 80, example suite 31 and 31 of 32. The evidence check sent back 2 of 288 drafts, and both questions still got a useful answer.
+
+## Repeat after the third review
+
+**Committed before the run.** The third review found that one word of a project's id could still reach an answer. The note now numbers the matches (`search-match-1`) instead of giving their ids, so the model can't tell what a match is until it looks it up. That could cost it something: it can no longer skip a match whose id is clearly unrelated. Same run and same limits: at least 122 of 152 trial questions, 72 of 80 new ones, and 30 of 32 in the example suite each time. New limit: no answer or suggestion mentions a `search-match`.
