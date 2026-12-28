@@ -30,6 +30,7 @@ WORKDIR /app
 RUN mkdir -p /data /knowledge && chown "$APP_UID:$APP_UID" /data
 COPY --from=build /app .
 COPY --from=build /search-model /search-model
+COPY src/OnRecord.Infrastructure.LocalSearch/licenses/all-MiniLM-L6-v2.LICENSE.txt /search-model/LICENSE.txt
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     Knowledge__Path=/knowledge \
     Chat__Store__Sqlite__Path=/data/onrecord.db \

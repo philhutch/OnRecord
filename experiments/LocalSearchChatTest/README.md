@@ -45,3 +45,9 @@ First run: [384 chats](https://github.com/philhutch/OnRecord/actions/runs/523601
 What the search still gets wrong: N13 (2 of 4 answers say there's no database move on record; without the search, all 4 were right), N11 (2 of 4), F03 at 100 projects (one answer about another project), and Q13, Q17, Q24, Q26 and Q30 (0 of 4 each).
 
 Per new question, the search on used 3.4 model calls (off 5.0), 17.9k input tokens (29.5k) and 5.8 s (5.5 s).
+
+## Repeat after the first review
+
+**Committed before the run.** The review of #144 found that a skill named only in a hint could reach the visitor after an unrelated lookup. The chat now asks for that lookup, and falls back when it doesn't come. This run checks that the stricter rule doesn't cost good answers: all 72 questions with the search on, twice on each portfolio, and the example suite twice. Every draft that was sent back is printed.
+
+It passes when the trial questions have at least 122 of 152 useful answers, the new ones at least 72 of 80, and the example suite at least 30 of 32 each time.

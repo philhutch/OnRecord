@@ -14,11 +14,16 @@ public sealed class MiniLmEmbedder : ITextEmbedder, IDisposable
     public const string VocabularyFile = "vocab.txt";
 
     private const int TokenLimit = 128;
+    private const string Output = "last_hidden_state";
+
+    private static readonly string[] Inputs = ["input_ids", "attention_mask", "token_type_ids"];
 
     private readonly BertTokenizer _tokenizer;
     private readonly InferenceSession _session;
 
     /// <param name="folder">The folder that holds <see cref="ModelFile"/> and <see cref="VocabularyFile"/>.</param>
+    /// <exception cref="FileNotFoundException">One of the files is missing.</exception>
+    /// <exception cref="InvalidDataException">One of the files is damaged, or isn't the expected model.</exception>
     public MiniLmEmbedder(string folder)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
@@ -32,12 +37,18 @@ public sealed class MiniLmEmbedder : ITextEmbedder, IDisposable
             }
         }
 
-        _tokenizer = BertTokenizer.Create(vocabulary, new BertOptions { LowerCaseBeforeTokenization = true, RemoveNonSpacingMarks = true });
+        _tokenizer = Load(vocabulary, file =>
+            BertTokenizer.Create(file, new BertOptions { LowerCaseBeforeTokenization = true, RemoveNonSpacingMarks = true }));
 
         // One thread, because hosts are small and a question takes a few milliseconds. Without the arena, memory used for a
         // long text is given back.
         using var options = new SessionOptions { IntraOpNumThreads = 1, InterOpNumThreads = 1, EnableCpuMemArena = false };
-        _session = new InferenceSession(model, options);
+        _session = Load(model, file => new InferenceSession(file, options));
+        if (!Inputs.All(_session.InputMetadata.ContainsKey) || !_session.OutputMetadata.ContainsKey(Output))
+        {
+            _session.Dispose();
+            throw Unusable(model, null);
+        }
     }
 
     /// <summary>A little under the model's limit, so a passage that fits always keeps its last word.</summary>
@@ -64,11 +75,28 @@ public sealed class MiniLmEmbedder : ITextEmbedder, IDisposable
         using var types = OrtValue.CreateTensorValueFromMemory(new long[count], shape);
         using var run = new RunOptions();
         using var output = _session.Run(
-            run, ["input_ids", "attention_mask", "token_type_ids"], [idValues, mask, types], ["last_hidden_state"]);
+            run, Inputs, [idValues, mask, types], [Output]);
         return Pool(output[0].GetTensorDataAsSpan<float>(), count);
     }
 
     public void Dispose() => _session.Dispose();
+
+    private static T Load<T>(string file, Func<string, T> load)
+    {
+        try
+        {
+            return load(file);
+        }
+
+        // Each library has its own errors for a file it can't read, and the caller needs to know which file it is.
+        catch (Exception ex) when (ex is not (OutOfMemoryException or DllNotFoundException or TypeInitializationException))
+        {
+            throw Unusable(file, ex);
+        }
+    }
+
+    private static InvalidDataException Unusable(string file, Exception? cause) =>
+        new($"The search model file '{file}' is damaged or isn't the expected one. Delete it and get it again with scripts/get-search-model.sh.", cause);
 
     private IReadOnlyList<int> Tokens(string text) =>
         _tokenizer.EncodeToIds(text, addSpecialTokens: true, considerPreTokenization: true, considerNormalization: true);

@@ -198,7 +198,7 @@ internal static class EvalCommand
                     : new RecordSearch(new RecordQueries(knowledge), knowledge, new MiniLmEmbedder(searchModelPath),
                         onFailure: ex => throw new InvalidOperationException("The local search failed.", ex));
             }
-            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FileNotFoundException)
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FileNotFoundException or InvalidDataException)
             {
                 return await UsageErrorAsync(error, ex.Message);
             }

@@ -30,6 +30,41 @@ public sealed class MiniLmSearchTests
         Assert.Contains("get-search-model.sh", error.Message);
     }
 
+    [Fact]
+    public void Says_which_file_is_damaged()
+    {
+        var folder = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, MiniLmEmbedder.VocabularyFile), "[PAD]\n[UNK]\n[CLS]\n[SEP]\n[MASK]\ntenant\n");
+            File.WriteAllText(Path.Combine(folder, MiniLmEmbedder.ModelFile), "not a model");
+
+            var model = Assert.Throws<InvalidDataException>(() => new MiniLmEmbedder(folder));
+            Assert.Contains(MiniLmEmbedder.ModelFile, model.Message);
+            Assert.Contains("get-search-model.sh", model.Message);
+
+            File.WriteAllText(Path.Combine(folder, MiniLmEmbedder.VocabularyFile), "");
+            var vocabulary = Assert.Throws<InvalidDataException>(() => new MiniLmEmbedder(folder));
+            Assert.Contains(MiniLmEmbedder.VocabularyFile, vocabulary.Message);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [ModelFact]
+    public async Task Reads_the_text_of_a_project_with_a_very_long_title()
+    {
+        using var embedder = Embedder();
+        var knowledge = await new FileKnowledgeStore(Path.Combine(AppContext.BaseDirectory, "examples", "jordan-sample")).LoadAsync();
+        var project = knowledge.Projects.Single(p => p.Id == "tenant-authorization");
+        knowledge = knowledge with { Projects = [project with { Title = string.Join(' ', Enumerable.Repeat("Quarterly programme", 100)) }] };
+        var search = new RecordSearch(new RecordQueries(knowledge), knowledge, embedder, onFailure: ex => Assert.Fail(ex.ToString()));
+
+        Assert.Contains(new SearchHint(SearchHintKind.Project, project.Id), search.Find("Multi-tenant sign-in and authorization checks"));
+    }
+
     [ModelFact]
     public async Task Finds_example_projects_described_in_other_words()
     {

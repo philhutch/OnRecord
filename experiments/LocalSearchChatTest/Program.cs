@@ -48,7 +48,7 @@ if (Environment.GetEnvironmentVariable("DRY_RUN") is not null)
 var guard = new RunTokenBudget(budget);
 var model = EvalCommand.AnthropicModel(new LiveModelSettings("claude-haiku-5-5", null, new AnthropicChatModelOptions().MaxOutputTokens));
 var rows = new ConcurrentBag<Row>();
-var chats = questions.SelectMany(q => q.Id[0] is 'Q' or 'C' ? new[] { (q, On: true) } : [(q, On: pass == 1), (q, On: pass != 1)]);
+var chats = questions.SelectMany(q => new[] { (q, On: true) });
 await Parallel.ForEachAsync(chats, new ParallelOptions { MaxDegreeOfParallelism = 6 }, async (chat, _) =>
 {
     var row = await AskAsync(chat.q, chat.On);
@@ -80,7 +80,7 @@ async Task<Row> AskAsync(Question q, bool on)
             var hints = on ? search.Find(q.Text.Split(" >> ")[^1]).Select(h => h.Id).ToArray() : [];
             return new Row(size, pass, q.Id, q.Kind, on ? "on" : "off", hints, q.Facts.All(f => Regex.IsMatch(answer.Answer, f, RegexOptions.IgnoreCase)),
                 q.Projects.All(links.Contains), links, [.. meter.Tools], meter.Calls, meter.Usage.InputTokens, meter.Usage.OutputTokens,
-                meter.Usage.CacheReadTokens, watch.Elapsed.TotalSeconds, answer.Outcome.ToString(), answer.Answer);
+                meter.Usage.CacheReadTokens, watch.Elapsed.TotalSeconds, answer.Outcome.ToString(), answer.Answer, [.. meter.Checks]);
         }
         catch (Exception ex) when (attempt < 4)
         {
@@ -93,11 +93,14 @@ async Task<Row> AskAsync(Question q, bool on)
 internal sealed record Question(string Id, string Kind, string[] Projects, string[] Facts, string Text);
 
 internal sealed record Row(int Size, int Pass, string Id, string Kind, string Method, string[] Hints, bool Facts, bool Linked, string[] Links,
-    string[] Tools, int Calls, long Input, long Output, long CacheRead, double Seconds, string Outcome, string Answer);
+    string[] Tools, int Calls, long Input, long Output, long CacheRead, double Seconds, string Outcome, string Answer, string[] Checks);
 
 internal sealed class Meter(IChatModel inner) : IChatModel
 {
     public List<string> Tools { get; } = [];
+
+    /// <summary>What the engine sent back about a draft, and the draft.</summary>
+    public List<string> Checks { get; } = [];
 
     public int Calls { get; private set; }
 
@@ -107,6 +110,11 @@ internal sealed class Meter(IChatModel inner) : IChatModel
 
     public async Task<ChatModelReply> CompleteAsync(ChatRequest request, CancellationToken cancellationToken = default)
     {
+        if (request.Messages[^1].Content is [TextContent { Text: var note }] && note.StartsWith("This is an automatic check", StringComparison.Ordinal))
+        {
+            Checks.Add(note + " DRAFT: " + string.Concat(request.Messages[^2].Content.OfType<TextContent>().Select(t => t.Text)));
+        }
+
         var reply = await inner.CompleteAsync(request, cancellationToken);
         Calls++;
         Usage += reply.Usage;

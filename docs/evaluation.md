@@ -26,7 +26,7 @@ dotnet run --project src/OnRecord.Evals -- --knowledge <folder> --suite <file>
 
 # Both tiers
 ANTHROPIC_API_KEY=... dotnet run --project src/OnRecord.Evals -- --knowledge <folder> --suite <file> \
-  --live --model claude-opus-5-5 [--effort low] [--instructions style.txt] [--token-budget 500000]
+  --live --model claude-opus-5-5 [--effort low] [--search-model search-model] [--instructions style.txt] [--token-budget 500000]
 ```
 
 | Option | What it does |
@@ -36,6 +36,7 @@ ANTHROPIC_API_KEY=... dotnet run --project src/OnRecord.Evals -- --knowledge <fo
 | `--json <file>` | Also write every result as JSON, for a dashboard or a diff between runs. |
 | `--live` | Run tier 2 as well. Needs `--model`. |
 | `--model`, `--effort`, `--max-output-tokens` | The same model settings as the chat API's `Chat:Model:*`. Use the site's own. |
+| `--search-model <folder>` | Use the chat's local search too, with the model in this folder. Use it when the site does. See [search.md](search.md). |
 | `--instructions <file>` | The site's `Chat:ExtraInstructions`, so the answers follow the same style rules as the live site. |
 | `--token-budget <n>` | Stop calling the model once the run has used this many tokens (default 1,000,000). Later cases then fail with `LimitReached`. |
 

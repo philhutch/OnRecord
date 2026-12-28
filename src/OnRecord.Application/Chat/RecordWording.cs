@@ -214,21 +214,21 @@ internal sealed partial class RecordWording
     }
 
     /// <summary>
-    /// The words a lookup's result object holds, in the form the model was sent. The text the model itself put in the
+    /// The texts a lookup's result object holds, in the form the model was sent. The text the model itself put in the
     /// call and the result repeats (the skill it asked for, the requirements it listed) is left out: that isn't on record.
     /// </summary>
-    public static HashSet<string> WordsReturned(object result)
+    public static IReadOnlyList<string> TextsReturned(object result)
     {
-        var words = new HashSet<string>(StringComparer.Ordinal);
+        var texts = new List<string>();
         Collect(JsonSerializer.SerializeToElement(WithoutEcho(result), RecordJson.Options));
-        return words;
+        return texts;
 
         void Collect(JsonElement element)
         {
             switch (element.ValueKind)
             {
                 case JsonValueKind.String:
-                    words.UnionWith(Words(element.GetString()!));
+                    texts.Add(element.GetString()!);
                     break;
                 case JsonValueKind.Array:
                     foreach (var item in element.EnumerateArray())
