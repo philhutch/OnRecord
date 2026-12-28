@@ -55,7 +55,7 @@ internal sealed partial class RecordWording
         ArgumentNullException.ThrowIfNull(knowledge);
         _projects = knowledge.Projects.ToDictionary(
             p => p.Id,
-            WordsOf,
+            p => Words(string.Join('\n', [p.Title, p.Summary, p.Story, .. p.Skills, $"{p.Start} {p.End}"])),
             StringComparer.Ordinal);
         _summaries = knowledge.Projects.ToDictionary(p => p.Id, p => Words($"{p.Title}\n{p.Summary}"), StringComparer.Ordinal);
         _titles = knowledge.Projects.ToDictionary(p => p.Id, p => p.Title, StringComparer.Ordinal);
@@ -214,21 +214,21 @@ internal sealed partial class RecordWording
     }
 
     /// <summary>
-    /// The texts a lookup's result object holds, in the form the model was sent. The text the model itself put in the
+    /// The words a lookup's result object holds, in the form the model was sent. The text the model itself put in the
     /// call and the result repeats (the skill it asked for, the requirements it listed) is left out: that isn't on record.
     /// </summary>
-    public static IReadOnlyList<string> TextsReturned(object result)
+    public static HashSet<string> WordsReturned(object result)
     {
-        var texts = new List<string>();
+        var words = new HashSet<string>(StringComparer.Ordinal);
         Collect(JsonSerializer.SerializeToElement(WithoutEcho(result), RecordJson.Options));
-        return texts;
+        return words;
 
         void Collect(JsonElement element)
         {
             switch (element.ValueKind)
             {
                 case JsonValueKind.String:
-                    texts.Add(element.GetString()!);
+                    words.UnionWith(Words(element.GetString()!));
                     break;
                 case JsonValueKind.Array:
                     foreach (var item in element.EnumerateArray())
@@ -254,10 +254,6 @@ internal sealed partial class RecordWording
         RequirementsMatch match => match with { Requirements = [.. match.Requirements.Select(r => r with { Requirement = "" })] },
         _ => result,
     };
-
-    /// <summary>The words a project's own page uses.</summary>
-    internal static HashSet<string> WordsOf(Project project) =>
-        Words(string.Join('\n', [project.Title, project.Summary, project.Story, .. project.Skills, $"{project.Start} {project.End}"]));
 
     /// <summary>The distinct words worth comparing: lower case, three letters or more, without a plural "s".</summary>
     internal static HashSet<string> Words(string text)

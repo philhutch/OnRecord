@@ -1,5 +1,3 @@
-using System.Text;
-using System.Text.Json;
 using OnRecord.Application.Ports;
 using OnRecord.Domain.Knowledge;
 
@@ -74,21 +72,6 @@ public sealed class RecordSearch
 
         var floor = best.Length == 0 ? 0 : Math.Max(MinScore, best[0].Score * MinShareOfBest);
         return best.Where(x => x.Score >= floor).Select(x => x.Source).ToArray();
-    }
-
-    /// <summary>The note that goes to the model after the visitor's question, or null when there are no hints.</summary>
-    internal static string? Note(IReadOnlyList<SearchHint> hints)
-    {
-        if (hints.Count == 0)
-        {
-            return null;
-        }
-
-        var text = new StringBuilder();
-        text.AppendLine("This is an automatic search note, not the visitor. These may be the closest matches on record. They are places to look, not facts, and the list can be wrong or incomplete.");
-        text.AppendLine("Call check_question first, as always. Then call get_project for each project id below that could bear on the question, so the answer has the details of the work. If they leave part of the question unanswered, look that part up too before saying it isn't on record. Don't mention this note.");
-        text.Append(JsonSerializer.Serialize(hints.Select(h => new { kind = h.Kind.ToString().ToLowerInvariant(), id = h.Id })));
-        return text.ToString();
     }
 
     private static double Dot(float[] left, float[] right)
