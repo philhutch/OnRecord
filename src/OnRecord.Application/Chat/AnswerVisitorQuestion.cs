@@ -241,7 +241,7 @@ public sealed class AnswerVisitorQuestion
             : ChatMessage.User(text));
 
         var sources = new AnswerSources(_knowledge, _wording);
-        var loop = await RunToolLoopAsync(usageRequest, messages, new EvidenceCheck(_toolbox, _wording, _unknownAnswer, text), sources, stats, cancellationToken).ConfigureAwait(false);
+        var loop = await RunToolLoopAsync(usageRequest, messages, new EvidenceCheck(_toolbox, _wording, new HintedNames(_knowledge, hints), _unknownAnswer, text), sources, stats, cancellationToken).ConfigureAwait(false);
         if (loop.BudgetSpent)
         {
             stats.FallbackReason = "budget_spent";
@@ -323,9 +323,10 @@ public sealed class AnswerVisitorQuestion
                     var accepted = evidence.Accepts(body, out var problem) || _approvedReplies.Contains(body);
                     if (!accepted && problem is not null && !sentBack && round + problem.Rounds < _options.MaxToolRounds)
                     {
-                        // The answer describes a project that is on record but that no lookup returned, or credits a
-                        // project with another one's work. The visitor never sees this draft; the model gets one chance
-                        // to look the project up and answer from it, if there are rounds left for that.
+                        // The answer describes a project that is on record but that no lookup returned, names something
+                        // only a search hint mentioned, or credits a project with another one's work. The visitor never
+                        // sees this draft; the model gets one chance to look it up and answer from that, if there are
+                        // rounds left.
                         sentBack = true;
                         messages.Add(new ChatMessage(ChatRole.Assistant, reply.Content));
                         messages.Add(ChatMessage.User(problem.Note));
@@ -461,7 +462,8 @@ public sealed class AnswerVisitorQuestion
     /// <item>another lookup found something, or, when the check is the only evidence, the answer is one of the
     /// candidate replies word for word, and</item>
     /// <item>the answer doesn't describe a project the lookups never returned, or credit one project with
-    /// another's work (<see cref="RecordWording"/>).</item>
+    /// another's work (<see cref="RecordWording"/>), and</item>
+    /// <item>the answer names nothing that only a search hint mentioned (<see cref="HintedNames"/>).</item>
     /// </list>
     /// The not-on-record reply itself needs only the check and a lookup, whatever the lookup found.
     /// </summary>
@@ -472,6 +474,7 @@ public sealed class AnswerVisitorQuestion
 
         private readonly RecordToolbox _toolbox;
         private readonly RecordWording _wording;
+        private readonly HintedNames _hinted;
         private readonly string _unknownAnswer;
         private readonly HashSet<string> _required;
         private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
@@ -483,10 +486,11 @@ public sealed class AnswerVisitorQuestion
         private bool _lookedUp;
         private bool _found;
 
-        public EvidenceCheck(RecordToolbox toolbox, RecordWording wording, string unknownAnswer, string question)
+        public EvidenceCheck(RecordToolbox toolbox, RecordWording wording, HintedNames hinted, string unknownAnswer, string question)
         {
             _toolbox = toolbox;
             _wording = wording;
+            _hinted = hinted;
             _unknownAnswer = Normalize(unknownAnswer);
             _required = Keys(toolbox.CheckQuestion(question)).ToHashSet(StringComparer.Ordinal);
         }
@@ -505,7 +509,9 @@ public sealed class AnswerVisitorQuestion
                 if (value is not null && RecordToolbox.FoundSomething(value))
                 {
                     _found = true;
-                    _returned.UnionWith(RecordWording.WordsReturned(value));
+                    var texts = RecordWording.TextsReturned(value);
+                    _returned.UnionWith(texts.SelectMany(RecordWording.Words));
+                    _hinted.Returned(texts);
                     _listed.UnionWith(AnswerSources.ListedProjects(value));
                     if (value is ProjectDetail project)
                     {
@@ -530,11 +536,13 @@ public sealed class AnswerVisitorQuestion
                 {
                     _returned.UnionWith(RecordWording.Words(candidate.Reply));
                 }
+
+                _hinted.Returned(check.Candidates.Select(c => c.Reply));
             }
         }
 
         /// <param name="normalizedAnswer">The answer, without its suggestions.</param>
-        /// <param name="problem">What to tell the model when the wrong project is behind the answer.</param>
+        /// <param name="problem">What to tell the model when something in the answer has the wrong lookup, or none, behind it.</param>
         public bool Accepts(string normalizedAnswer, out Problem? problem)
         {
             problem = null;
@@ -550,8 +558,11 @@ public sealed class AnswerVisitorQuestion
 
             if (_lookedUp)
             {
-                problem = _wording.ProjectNotLookedUp(normalizedAnswer, _returned) is { } missing
-                    ? new Problem(ChatInstructions.LookUpFirst(missing), Rounds: 2)
+                // Both at once: the model gets only one chance to put a draft right.
+                var missing = _wording.ProjectNotLookedUp(normalizedAnswer, _returned);
+                var hinted = _hinted.OnlyHinted(normalizedAnswer);
+                problem = missing is not null || hinted.Count > 0
+                    ? new Problem(ChatInstructions.LookUpFirst(missing, hinted), Rounds: 2)
                     : _wording.Miscredited(normalizedAnswer, _opened, _listed) is (var named, var source)
                         ? new Problem(ChatInstructions.CreditTheRightProject(named, source), Rounds: 1)
                         : null;

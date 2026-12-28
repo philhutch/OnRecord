@@ -34,7 +34,7 @@ internal static partial class RecordPassages
         foreach (var project in knowledge.Projects)
         {
             // Every passage starts with the project's title, so a detail is still tied to the work it belongs to.
-            var prefix = $"{project.Title}. ";
+            var prefix = Prefix(project.Title, countTokens, maxTokens);
             Add(SearchHintKind.Project, project.Id, prefix, project.Summary);
             foreach (var part in Break().Split(Heading().Replace(project.Story.ReplaceLineEndings("\n"), "\n")))
             {
@@ -45,9 +45,56 @@ internal static partial class RecordPassages
         return passages;
     }
 
+    /// <summary>
+    /// As much of the title as takes up at most a quarter of a passage, so a long one can't crowd out the text itself. Nothing
+    /// when not even its first word fits.
+    /// </summary>
+    private static string Prefix(string title, Func<string, int> countTokens, int maxTokens)
+    {
+        var words = title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        for (var count = words.Length; count > 0; count--)
+        {
+            var prefix = string.Join(' ', words[..count]) + ". ";
+            if (countTokens(prefix.TrimEnd()) <= maxTokens / 4)
+            {
+                return prefix;
+            }
+        }
+
+        return "";
+    }
+
+    /// <summary>
+    /// The words of a text. One that doesn't fit in a passage, such as a long web address or a sentence in a language
+    /// written without spaces, is cut into pieces that do.
+    /// </summary>
+    private static IEnumerable<string> Words(string prefix, string text, Func<string, int> countTokens, int maxTokens)
+    {
+        foreach (var word in text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            for (var start = 0; start < word.Length;)
+            {
+                var length = word.Length - start;
+                while (length > 1 && countTokens(prefix + word.Substring(start, length)) > maxTokens)
+                {
+                    length /= 2;
+                }
+
+                // Don't cut a character that takes two chars, such as an emoji, in half.
+                if (start + length < word.Length && char.IsSurrogatePair(word, start + length - 1))
+                {
+                    length += length > 1 ? -1 : 1;
+                }
+
+                yield return word.Substring(start, length);
+                start += length;
+            }
+        }
+    }
+
     private static IEnumerable<string> Fit(string prefix, string text, Func<string, int> countTokens, int maxTokens)
     {
-        var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var words = Words(prefix, text, countTokens, maxTokens).ToArray();
         var start = 0;
         while (start < words.Length)
         {

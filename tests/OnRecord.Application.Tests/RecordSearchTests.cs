@@ -156,6 +156,49 @@ public class RecordSearchTests
         Assert.Equal(words, passages.SelectMany(p => p.Split(' ').Skip(1)).Distinct());
     }
 
+    [Fact]
+    public void A_long_title_leaves_room_for_the_text()
+    {
+        var words = Enumerable.Range(1, 9).Select(i => $"w{i}").ToArray();
+
+        var passages = SplitProject("A four word title", string.Join(' ', words), maxTokens: 4);
+
+        Assert.All(passages, p => Assert.InRange(CountWords(p), 1, 4));
+        Assert.All(passages, p => Assert.StartsWith("A. ", p));
+        Assert.Equal(words, passages.SelectMany(p => p.Split(' ').Skip(1)).Distinct());
+    }
+
+    [Fact]
+    public void A_title_that_does_not_fit_is_left_out()
+    {
+        var passages = SplitProject("Title", "One thing.", maxTokens: 1);
+
+        Assert.Equal(["One", "thing."], passages);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/a/very/long/address/without/any/spaces/in/it")]
+    [InlineData("数据库迁移期间客户一直在使用产品没有停机时间")]
+    [InlineData("🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂")]
+    public void A_word_longer_than_a_passage_is_cut_into_pieces(string word)
+    {
+        // Here every character is a token, as in a language written without spaces.
+        var passages = SplitProject("", word, maxTokens: 11, text => text.Length);
+
+        Assert.All(passages, p => Assert.InRange(p.Length, 1, 11));
+        Assert.All(passages, p => Assert.False(char.IsLowSurrogate(p[0]) || char.IsHighSurrogate(p[^1])));
+        Assert.Equal(word, string.Concat(passages));
+    }
+
+    private static int CountWords(string text) => text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+
+    /// <summary>The passages of a record that holds one project and nothing else.</summary>
+    private static string[] SplitProject(string title, string story, int maxTokens, Func<string, int>? countTokens = null)
+    {
+        var knowledge = Knowledge() with { Skills = [], Roles = [], Projects = [new Project("p", title, "contoso", null, null, [], "", story)] };
+        return RecordPassages.Split(knowledge, countTokens ?? CountWords, maxTokens).Select(p => p.Text).ToArray();
+    }
+
     [Theory]
     [InlineData("databases", "database")]
     [InlineData("processes", "process")]
@@ -213,6 +256,87 @@ public class RecordSearchTests
 
         Assert.Equal(Knowledge().Policy.UnknownAnswer, answer.Answer);
         Assert.Empty(answer.Sources);
+    }
+
+    [Theory]
+    [InlineData("Jordan ran Kubernetes in production.")]
+    [InlineData("Jordan ran kubernetes in production.")]
+    public async Task A_skill_only_a_hint_named_is_not_sent_after_an_unrelated_lookup(string claim)
+    {
+        const string question = "Has Jordan run container orchestration in production?";
+        var (chat, model) = Chat(
+            Search(Knowledge(), new TopicEmbedder("Kubernetes", "container orchestration")),
+            ScriptedModel.CheckAnd(question, "get_overview", new { }),
+            ScriptedModel.Say(claim),
+            ScriptedModel.Say(claim));
+
+        var answer = await chat.AskAsync(new VisitorQuestion(question, null, "client"));
+
+        Assert.Equal(Knowledge().Policy.UnknownAnswer, answer.Answer);
+        Assert.Contains("find_evidence with \"Kubernetes\"", Assert.IsType<TextContent>(Assert.Single(model.Requests[^1].Messages[^1].Content)).Text);
+    }
+
+    [Fact]
+    public async Task A_hinted_skill_can_be_named_once_a_lookup_returned_it()
+    {
+        const string question = "Has Jordan run container orchestration in production?";
+        var (chat, _) = Chat(
+            Search(Knowledge(), new TopicEmbedder("Kubernetes", "container orchestration")),
+            ScriptedModel.CheckAnd(question, "get_overview", new { }),
+            ScriptedModel.Say("Jordan ran Kubernetes in production."),
+            ScriptedModel.Call("again", "find_evidence", new { skill = "Kubernetes" }),
+            ScriptedModel.Say("Jordan has used Kubernetes a little."));
+
+        var answer = await chat.AskAsync(new VisitorQuestion(question, null, "client"));
+
+        Assert.Equal("Jordan has used Kubernetes a little.", answer.Answer);
+    }
+
+    [Fact]
+    public async Task Asking_a_lookup_about_a_hinted_skill_is_not_the_same_as_finding_it()
+    {
+        // find_evidence repeats what it was asked for, also when it finds nothing.
+        const string question = "Has Jordan run container orchestration in production?";
+        var (chat, _) = Chat(
+            Search(Knowledge(), new TopicEmbedder("Kubernetes", "container orchestration")),
+            ScriptedModel.Calls(
+                ("check", "check_question", new { question }),
+                ("one", "get_overview", new { }),
+                ("two", "find_evidence", new { skill = "Kubernetes clusters at scale" })),
+            ScriptedModel.Say("Jordan ran Kubernetes in production."),
+            ScriptedModel.Say("Jordan ran Kubernetes in production."));
+
+        var answer = await chat.AskAsync(new VisitorQuestion(question, null, "client"));
+
+        Assert.Equal(Knowledge().Policy.UnknownAnswer, answer.Answer);
+    }
+
+    [Theory]
+    [InlineData(SearchHintKind.Skill, "OAuth 2.0 / OpenID Connect", "Jordan set up OpenID Connect.", true)]
+    [InlineData(SearchHintKind.Skill, "Go", "Jordan wrote it in Go.", true)]
+    [InlineData(SearchHintKind.Skill, "Go", "Jordan let the release go out in stages.", false)]
+    [InlineData(SearchHintKind.Role, "fabrikam", "Jordan worked at Fabrikam, Inc.", true)]
+    [InlineData(SearchHintKind.Role, "fabrikam", "Jordan worked at Fabrikam.", true)]
+    [InlineData(SearchHintKind.Role, "fabrikam", "Jordan worked at Contoso.", false)]
+    public void Knows_which_names_came_from_a_hint(SearchHintKind kind, string id, string answer, bool named)
+    {
+        var hint = new SearchHint(kind, id);
+        var names = new HintedNames(Knowledge(), [hint]);
+
+        Assert.Equal(named ? [hint] : [], names.OnlyHinted(answer));
+
+        names.Returned([answer.Replace(' ', '\n')]);
+        Assert.Empty(names.OnlyHinted(answer));
+    }
+
+    [Fact]
+    public void A_hinted_project_named_by_its_title_needs_a_lookup_too()
+    {
+        var project = Knowledge().Projects[0];
+        var names = new HintedNames(Knowledge(), [new SearchHint(SearchHintKind.Project, project.Id)]);
+
+        Assert.Single(names.OnlyHinted($"Jordan worked on {project.Title}."));
+        Assert.Empty(names.OnlyHinted("Jordan worked on something else."));
     }
 
     [Fact]
