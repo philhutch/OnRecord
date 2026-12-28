@@ -195,7 +195,7 @@ internal static class EvalCommand
                 // A search that fails has to stop the eval here: a run without hints would measure something else.
                 search = searchModelPath is null
                     ? null
-                    : new RecordSearch(new RecordQueries(knowledge), knowledge, new MiniLmEmbedder(searchModelPath),
+                    : new RecordSearch(knowledge, new MiniLmEmbedder(searchModelPath),
                         onFailure: ex => throw new InvalidOperationException("The local search failed.", ex));
             }
             catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FileNotFoundException or InvalidDataException)

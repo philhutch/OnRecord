@@ -185,7 +185,6 @@ if (!string.IsNullOrWhiteSpace(searchModelPath))
         var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("OnRecord.ChatApi.Search");
         var started = Stopwatch.GetTimestamp();
         var search = new RecordSearch(
-            services.GetRequiredService<RecordQueries>(),
             services.GetRequiredService<KnowledgeBase>(),
             services.GetRequiredService<ITextEmbedder>(),
             ex => logger.LogError(ex, "The local search failed. This question is answered without search hints."));

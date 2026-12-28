@@ -15,7 +15,7 @@ public class RecordSearchTests
     private readonly FakeGuard _guard = new();
     private readonly FakeLog _log = new();
 
-    /// <summary>Three projects, a skill and a role. Only the tenant project is close in meaning to <see cref="OtherWords"/>.</summary>
+    /// <summary>Three projects, skills and roles. Only the tenant project is close in meaning to <see cref="OtherWords"/>.</summary>
     private static KnowledgeBase Knowledge()
     {
         var knowledge = RecordQueriesTests.Knowledge();
@@ -31,7 +31,7 @@ public class RecordSearchTests
     }
 
     private static RecordSearch Search(KnowledgeBase knowledge, ITextEmbedder embedder, Action<Exception>? onFailure = null) =>
-        new(new RecordQueries(knowledge), knowledge, embedder, onFailure);
+        new(knowledge, embedder, onFailure);
 
     private (AnswerVisitorQuestion Chat, ScriptedModel Model) Chat(RecordSearch? search, params ChatModelReply[] replies)
     {
@@ -97,14 +97,12 @@ public class RecordSearchTests
     }
 
     [Fact]
-    public void Leaves_out_a_skill_the_question_names()
+    public void Never_suggests_a_skill()
     {
-        // find_evidence already finds it; the hint would only take the place of something less obvious.
-        var search = Search(Knowledge(), new TopicEmbedder("Azure SQL", "relational database"));
+        // The name alone would be a claim that nobody looked up.
+        var knowledge = Knowledge() with { Projects = [], Roles = [] };
 
-        var hint = new SearchHint(SearchHintKind.Skill, "Azure SQL");
-        Assert.DoesNotContain(hint, search.Find("Azure SQL experience?"));
-        Assert.Contains(hint, search.Find("Any relational database?"));
+        Assert.Empty(Search(knowledge, new TopicEmbedder("Kubernetes", "container orchestration")).Find("Any container orchestration?"));
     }
 
     [Fact]
@@ -258,85 +256,95 @@ public class RecordSearchTests
         Assert.Empty(answer.Sources);
     }
 
-    [Theory]
-    [InlineData("Jordan ran Kubernetes in production.")]
-    [InlineData("Jordan ran kubernetes in production.")]
-    public async Task A_skill_only_a_hint_named_is_not_sent_after_an_unrelated_lookup(string claim)
+    private const string AtlasQuestion = "Who rebuilt the invoices?";
+
+    /// <summary>A chat about a record with one project whose id has a word that is nowhere else on record.</summary>
+    private (AnswerVisitorQuestion Chat, ScriptedModel Model) AtlasChat(string id, params ChatModelReply[] replies)
     {
-        const string question = "Has Jordan run container orchestration in production?";
-        var (chat, model) = Chat(
-            Search(Knowledge(), new TopicEmbedder("Kubernetes", "container orchestration")),
-            ScriptedModel.CheckAnd(question, "get_overview", new { }),
+        var knowledge = Knowledge() with
+        {
+            Projects = [new Project(id, "Billing overhaul", "contoso", null, null, [], "New invoices for every customer.", "")],
+        };
+        var model = new ScriptedModel(replies);
+        return (new AnswerVisitorQuestion(
+            model, new RecordToolbox(new RecordQueries(knowledge), knowledge), _guard, _log, knowledge, new ChatOptions(),
+            search: Search(knowledge, new TopicEmbedder("invoices"))), model);
+    }
+
+    [Theory]
+    [InlineData("atlas", "Jordan led the Atlas project.")]
+    [InlineData("atlas-rollout", "Jordan led the Atlas rollout.")]
+    [InlineData("atlas-rollout", "Jordan led atlas-rollout.")]
+    [InlineData("atlas-rollout", "Jordan led Atlas.")]
+    [InlineData("atlas_billing", "Jordan's work on ATLAS went well.")]
+    public async Task A_name_only_a_hint_gave_is_not_sent_after_an_unrelated_lookup(string id, string claim)
+    {
+        var (chat, model) = AtlasChat(id,
+            ScriptedModel.CheckAnd(AtlasQuestion, "get_profile", new { }),
             ScriptedModel.Say(claim),
             ScriptedModel.Say(claim));
 
-        var answer = await chat.AskAsync(new VisitorQuestion(question, null, "client"));
+        var answer = await chat.AskAsync(new VisitorQuestion(AtlasQuestion, null, "client"));
 
         Assert.Equal(Knowledge().Policy.UnknownAnswer, answer.Answer);
-        Assert.Contains("find_evidence with \"Kubernetes\"", Assert.IsType<TextContent>(Assert.Single(model.Requests[^1].Messages[^1].Content)).Text);
+        Assert.Contains($"get_project with \"{id}\"", Assert.IsType<TextContent>(Assert.Single(model.Requests[^1].Messages[^1].Content)).Text);
     }
 
     [Fact]
-    public async Task A_hinted_skill_can_be_named_once_a_lookup_returned_it()
+    public async Task A_hinted_name_can_be_used_once_a_lookup_returned_it()
     {
-        const string question = "Has Jordan run container orchestration in production?";
-        var (chat, _) = Chat(
-            Search(Knowledge(), new TopicEmbedder("Kubernetes", "container orchestration")),
-            ScriptedModel.CheckAnd(question, "get_overview", new { }),
-            ScriptedModel.Say("Jordan ran Kubernetes in production."),
-            ScriptedModel.Call("again", "find_evidence", new { skill = "Kubernetes" }),
-            ScriptedModel.Say("Jordan has used Kubernetes a little."));
+        var (chat, _) = AtlasChat("atlas",
+            ScriptedModel.CheckAnd(AtlasQuestion, "get_profile", new { }),
+            ScriptedModel.Say("Jordan led the Atlas project."),
+            ScriptedModel.Call("again", "get_project", new { idOrTitle = "atlas" }),
+            ScriptedModel.Say("Jordan led the Atlas project, with new invoices for every customer."));
 
-        var answer = await chat.AskAsync(new VisitorQuestion(question, null, "client"));
+        var answer = await chat.AskAsync(new VisitorQuestion(AtlasQuestion, null, "client"));
 
-        Assert.Equal("Jordan has used Kubernetes a little.", answer.Answer);
+        Assert.StartsWith("Jordan led the Atlas project, with", answer.Answer);
     }
 
     [Fact]
-    public async Task Asking_a_lookup_about_a_hinted_skill_is_not_the_same_as_finding_it()
+    public async Task A_suggestion_with_a_name_only_a_hint_gave_is_left_out()
     {
-        // find_evidence repeats what it was asked for, also when it finds nothing.
-        const string question = "Has Jordan run container orchestration in production?";
-        var (chat, _) = Chat(
-            Search(Knowledge(), new TopicEmbedder("Kubernetes", "container orchestration")),
-            ScriptedModel.Calls(
-                ("check", "check_question", new { question }),
-                ("one", "get_overview", new { }),
-                ("two", "find_evidence", new { skill = "Kubernetes clusters at scale" })),
-            ScriptedModel.Say("Jordan ran Kubernetes in production."),
-            ScriptedModel.Say("Jordan ran Kubernetes in production."));
+        var (chat, _) = AtlasChat("atlas",
+            ScriptedModel.CheckAnd(AtlasQuestion, "get_profile", new { }),
+            ScriptedModel.Say("Jordan is a senior backend developer.\n>> How did Jordan lead Atlas?\n>> Where does Jordan live?"));
 
-        var answer = await chat.AskAsync(new VisitorQuestion(question, null, "client"));
+        var answer = await chat.AskAsync(new VisitorQuestion(AtlasQuestion, null, "client"));
 
-        Assert.Equal(Knowledge().Policy.UnknownAnswer, answer.Answer);
+        Assert.Equal("Jordan is a senior backend developer.", answer.Answer);
+        Assert.Equal(["Where does Jordan live?"], answer.Suggestions);
     }
 
-    [Theory]
-    [InlineData(SearchHintKind.Skill, "OAuth 2.0 / OpenID Connect", "Jordan set up OpenID Connect.", true)]
-    [InlineData(SearchHintKind.Skill, "Go", "Jordan wrote it in Go.", true)]
-    [InlineData(SearchHintKind.Skill, "Go", "Jordan let the release go out in stages.", false)]
-    [InlineData(SearchHintKind.Role, "fabrikam", "Jordan worked at Fabrikam, Inc.", true)]
-    [InlineData(SearchHintKind.Role, "fabrikam", "Jordan worked at Fabrikam.", true)]
-    [InlineData(SearchHintKind.Role, "fabrikam", "Jordan worked at Contoso.", false)]
-    public void Knows_which_names_came_from_a_hint(SearchHintKind kind, string id, string answer, bool named)
+    [Fact]
+    public void Each_name_from_a_hint_needs_its_own_lookup()
     {
-        var hint = new SearchHint(kind, id);
+        var hint = new SearchHint(SearchHintKind.Role, "contoso-fabrikam");
         var names = new HintedNames(Knowledge(), [hint]);
 
-        Assert.Equal(named ? [hint] : [], names.OnlyHinted(answer));
+        names.Returned(["Jordan worked at Fabrikam."]);
 
-        names.Returned([answer.Replace(' ', '\n')]);
-        Assert.Empty(names.OnlyHinted(answer));
+        Assert.Empty(names.OnlyHinted("Jordan worked at Fabrikam."));
+        Assert.Equal([hint], names.OnlyHinted("Jordan worked at Contoso."));
+        Assert.Equal([hint], names.OnlyHinted("Jordan worked at Contoso Fabrikam."));
+
+        names.Returned(["contoso-fabrikam"]);
+
+        Assert.Empty(names.OnlyHinted("Jordan worked at Contoso Fabrikam."));
     }
 
     [Fact]
-    public void A_hinted_project_named_by_its_title_needs_a_lookup_too()
+    public void The_persons_name_and_a_projects_own_words_are_not_names_from_a_hint()
     {
-        var project = Knowledge().Projects[0];
-        var names = new HintedNames(Knowledge(), [new SearchHint(SearchHintKind.Project, project.Id)]);
+        var knowledge = Knowledge() with
+        {
+            Projects = [new Project("jordan-billing-atlas", "Billing overhaul", "contoso", null, null, [], "New invoices.", "")],
+        };
+        var names = new HintedNames(knowledge, [new SearchHint(SearchHintKind.Project, "jordan-billing-atlas")]);
 
-        Assert.Single(names.OnlyHinted($"Jordan worked on {project.Title}."));
-        Assert.Empty(names.OnlyHinted("Jordan worked on something else."));
+        Assert.Empty(names.OnlyHinted("Jordan worked on billing."));
+        Assert.Single(names.OnlyHinted("Jordan worked on Atlas."));
     }
 
     [Fact]

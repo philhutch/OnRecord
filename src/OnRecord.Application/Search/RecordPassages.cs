@@ -7,7 +7,7 @@ namespace OnRecord.Application.Search;
 internal sealed record RecordPassage(SearchHint Source, string Text);
 
 /// <summary>
-/// Splits the record into passages: one for each skill, role, project summary, and story paragraph or bullet. One that is
+/// Splits the record into passages: one for each role, project summary, and story paragraph or bullet. One that is
 /// too long for the embedder becomes several that overlap, so none of it is ignored.
 /// </summary>
 internal static partial class RecordPassages
@@ -20,11 +20,6 @@ internal static partial class RecordPassages
 
         void Add(SearchHintKind kind, string id, string prefix, string text) =>
             passages.AddRange(Fit(prefix, text, countTokens, maxTokens).Select(t => new RecordPassage(new SearchHint(kind, id), t)));
-
-        foreach (var skill in knowledge.Skills)
-        {
-            Add(SearchHintKind.Skill, skill.Name, "", $"{skill.Category}: {string.Join(", ", skill.Names)}. {skill.Note}");
-        }
 
         foreach (var role in knowledge.Roles)
         {

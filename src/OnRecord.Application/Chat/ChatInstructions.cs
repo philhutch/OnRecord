@@ -70,12 +70,7 @@ public static class ChatInstructions
     internal static string LookUpFirst(string? projectId, IReadOnlyList<SearchHint> hinted)
     {
         var lookups = hinted
-            .Select(h => h.Kind switch
-            {
-                SearchHintKind.Skill => $"find_evidence with \"{h.Id}\"",
-                SearchHintKind.Role => "list_experience",
-                _ => $"get_project with \"{h.Id}\"",
-            })
+            .Select(h => h.Kind == SearchHintKind.Role ? "list_experience" : $"get_project with \"{h.Id}\"")
             .Prepend(projectId is null ? null : $"get_project with \"{projectId}\"")
             .OfType<string>()
             .Distinct(StringComparer.Ordinal);

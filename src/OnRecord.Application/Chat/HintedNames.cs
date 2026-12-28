@@ -5,45 +5,59 @@ using OnRecord.Domain.Knowledge;
 namespace OnRecord.Application.Chat;
 
 /// <summary>
-/// The names the model learned from this question's search hints, until a lookup returns them. A hint isn't evidence, so
-/// an answer that names a skill, employer or project only a hint mentioned isn't backed yet, whatever other lookups found.
+/// What this question's search hints told the model, until a lookup returns it too. A hint isn't evidence, so an answer
+/// that uses a name only a hint gave isn't backed yet, whatever other lookups found. All a hint gives is an id, so the
+/// names are the id itself and its words: "atlas-rollout" can become "the Atlas rollout" or "Atlas".
 /// </summary>
+/// <remarks>
+/// A word of a project's id that its own page uses as well is left to <see cref="RecordWording"/>, which already compares
+/// an answer with every project's words. On its own it is often an ordinary word, such as "order".
+/// </remarks>
 internal sealed class HintedNames
 {
-    private readonly List<(SearchHint Hint, IReadOnlyList<string> Names)> _pending;
+    private readonly List<(SearchHint Hint, string Phrase)> _phrases = [];
+    private readonly List<(SearchHint Hint, string Word)> _words = [];
 
     public HintedNames(KnowledgeBase knowledge, IEnumerable<SearchHint> hints)
     {
         ArgumentNullException.ThrowIfNull(knowledge);
         ArgumentNullException.ThrowIfNull(hints);
-        _pending = hints.Select(h => (h, NamesOf(knowledge, h))).ToList();
+        foreach (var hint in hints)
+        {
+            // The person's name can be in any answer.
+            var words = RecordWording.Words(hint.Id);
+            words.ExceptWith(RecordWording.Words(knowledge.Profile.Name));
+            if (hint.Kind == SearchHintKind.Project)
+            {
+                words.ExceptWith(knowledge.Projects.Where(p => p.Id == hint.Id).SelectMany(RecordWording.WordsOf));
+            }
+
+            _phrases.Add((hint, Spaced(hint.Id)));
+            _words.AddRange(words.Select(word => (hint, word)));
+        }
     }
 
-    /// <summary>Counts what a lookup returned. A name in any of these texts no longer rests on a hint.</summary>
+    /// <summary>Counts what a lookup returned. Each name needs to be returned itself: one of them doesn't stand for another.</summary>
     public void Returned(IEnumerable<string> texts)
     {
-        // A story's lines can break inside a name.
-        var lines = texts.Select(AnswerVisitorQuestion.Normalize).ToList();
-        _pending.RemoveAll(p => p.Names.Any(name => lines.Any(line => Mentions(line, name))));
+        foreach (var text in texts)
+        {
+            var (spaced, words) = (Spaced(text), RecordWording.Words(text));
+            _phrases.RemoveAll(p => TermMatcher.ContainsTerm(spaced, p.Phrase));
+            _words.RemoveAll(w => words.Contains(w.Word));
+        }
     }
 
-    /// <summary>The hints the answer names although no lookup returned them.</summary>
-    public IReadOnlyList<SearchHint> OnlyHinted(string answer) =>
-        _pending.Where(p => p.Names.Any(name => Mentions(answer, name))).Select(p => p.Hint).ToList();
-
-    private static IReadOnlyList<string> NamesOf(KnowledgeBase knowledge, SearchHint hint) => hint.Kind switch
+    /// <summary>The hints whose names the text uses although no lookup returned them.</summary>
+    public IReadOnlyList<SearchHint> OnlyHinted(string text)
     {
-        // An answer may use only one side of "OAuth 2.0 / OpenID Connect". Aliases are left out: the model isn't told
-        // them, and some are ordinary words.
-        SearchHintKind.Skill => [hint.Id, .. hint.Id.Split('/', StringSplitOptions.TrimEntries).Where(part => !IsShort(part))],
-        SearchHintKind.Role => [hint.Id, .. knowledge.Roles.Where(r => r.Id == hint.Id).Select(r => r.Employer)],
-        SearchHintKind.Project => knowledge.Projects.Where(p => p.Id == hint.Id).Select(p => p.Title).ToList(),
-        _ => throw new ArgumentOutOfRangeException(nameof(hint)),
-    };
+        var (spaced, words) = (Spaced(text), RecordWording.Words(text));
+        return _phrases.Where(p => TermMatcher.ContainsTerm(spaced, p.Phrase)).Select(p => p.Hint)
+            .Concat(_words.Where(w => words.Contains(w.Word)).Select(w => w.Hint))
+            .Distinct()
+            .ToList();
+    }
 
-    /// <summary>A short name such as "Go" has to match in its own capitals, because "go" is usually just a word.</summary>
-    private static bool Mentions(string text, string name) =>
-        TermMatcher.IndexesOfTerm(text, name).Any(i => !IsShort(name) || string.CompareOrdinal(text, i, name.Trim(), 0, name.Trim().Length) == 0);
-
-    private static bool IsShort(string name) => RecordWording.Words(name).Count == 0;
+    /// <summary>The text with single spaces, also in place of the dashes and underscores that join the words of an id.</summary>
+    private static string Spaced(string text) => AnswerVisitorQuestion.Normalize(text.Replace('-', ' ').Replace('_', ' '));
 }

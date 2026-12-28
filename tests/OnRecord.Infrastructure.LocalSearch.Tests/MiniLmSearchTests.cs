@@ -1,4 +1,3 @@
-using OnRecord.Application.Queries;
 using OnRecord.Application.Search;
 using OnRecord.Infrastructure.Knowledge;
 
@@ -60,7 +59,7 @@ public sealed class MiniLmSearchTests
         var knowledge = await new FileKnowledgeStore(Path.Combine(AppContext.BaseDirectory, "examples", "jordan-sample")).LoadAsync();
         var project = knowledge.Projects.Single(p => p.Id == "tenant-authorization");
         knowledge = knowledge with { Projects = [project with { Title = string.Join(' ', Enumerable.Repeat("Quarterly programme", 100)) }] };
-        var search = new RecordSearch(new RecordQueries(knowledge), knowledge, embedder, onFailure: ex => Assert.Fail(ex.ToString()));
+        var search = new RecordSearch(knowledge, embedder, onFailure: ex => Assert.Fail(ex.ToString()));
 
         Assert.Contains(new SearchHint(SearchHintKind.Project, project.Id), search.Find("Multi-tenant sign-in and authorization checks"));
     }
@@ -70,7 +69,7 @@ public sealed class MiniLmSearchTests
     {
         using var embedder = Embedder();
         var knowledge = await new FileKnowledgeStore(Path.Combine(AppContext.BaseDirectory, "examples", "jordan-sample")).LoadAsync();
-        var search = new RecordSearch(new RecordQueries(knowledge), knowledge, embedder, onFailure: ex => Assert.Fail(ex.ToString()));
+        var search = new RecordSearch(knowledge, embedder, onFailure: ex => Assert.Fail(ex.ToString()));
 
         Assert.Contains(new SearchHint(SearchHintKind.Project, "tenant-authorization"),
             search.Find("How do you stop one customer from seeing another customer's data?"));

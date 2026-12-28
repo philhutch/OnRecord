@@ -55,7 +55,7 @@ internal sealed partial class RecordWording
         ArgumentNullException.ThrowIfNull(knowledge);
         _projects = knowledge.Projects.ToDictionary(
             p => p.Id,
-            p => Words(string.Join('\n', [p.Title, p.Summary, p.Story, .. p.Skills, $"{p.Start} {p.End}"])),
+            WordsOf,
             StringComparer.Ordinal);
         _summaries = knowledge.Projects.ToDictionary(p => p.Id, p => Words($"{p.Title}\n{p.Summary}"), StringComparer.Ordinal);
         _titles = knowledge.Projects.ToDictionary(p => p.Id, p => p.Title, StringComparer.Ordinal);
@@ -254,6 +254,10 @@ internal sealed partial class RecordWording
         RequirementsMatch match => match with { Requirements = [.. match.Requirements.Select(r => r with { Requirement = "" })] },
         _ => result,
     };
+
+    /// <summary>The words a project's own page uses.</summary>
+    internal static HashSet<string> WordsOf(Project project) =>
+        Words(string.Join('\n', [project.Title, project.Summary, project.Story, .. project.Skills, $"{project.Start} {project.End}"]));
 
     /// <summary>The distinct words worth comparing: lower case, three letters or more, without a plural "s".</summary>
     internal static HashSet<string> Words(string text)
