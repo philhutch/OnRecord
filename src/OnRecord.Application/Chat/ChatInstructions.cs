@@ -1,4 +1,3 @@
-using OnRecord.Application.Search;
 using System.Text;
 using OnRecord.Application.Tools;
 using OnRecord.Domain.Knowledge;
@@ -64,18 +63,11 @@ public static class ChatInstructions
     }
 
     /// <summary>
-    /// What the engine sends back when a draft answer describes a project no lookup returned, or names something only a
-    /// search hint mentioned. It says what to look up and nothing about it, so the facts still have to come from the lookup.
+    /// What the engine sends back when a draft answer describes a project no lookup returned. It names the project and
+    /// nothing about it, so the facts still have to come from the lookup.
     /// </summary>
-    internal static string LookUpFirst(string? projectId, IReadOnlyList<SearchHint> hinted)
-    {
-        var lookups = hinted
-            .Select(h => h.Kind == SearchHintKind.Role ? "list_experience" : $"get_project with \"{h.Id}\"")
-            .Prepend(projectId is null ? null : $"get_project with \"{projectId}\"")
-            .OfType<string>()
-            .Distinct(StringComparer.Ordinal);
-        return $"This is an automatic check, not the visitor. That draft was not sent: it describes work that no lookup in this turn returned. Call {string.Join(" and ", lookups)}, then answer the visitor's question again from what the lookups return. If it isn't what the visitor asked about, leave it out. Don't mention this check or the draft.";
-    }
+    internal static string LookUpFirst(string projectId) =>
+        $"This is an automatic check, not the visitor. That draft was not sent: it describes work that no lookup in this turn returned. Call get_project with \"{projectId}\", then answer the visitor's question again from what the lookups return. If it isn't what the visitor asked about, leave it out. Don't mention this check or the draft.";
 
     /// <summary>What the engine sends back when a draft credits one looked-up project with what another one shows.</summary>
     internal static string CreditTheRightProject(string named, string source) =>

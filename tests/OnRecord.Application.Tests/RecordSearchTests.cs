@@ -1,3 +1,4 @@
+using System.Text.Json;
 using OnRecord.Application.Chat;
 using OnRecord.Application.Ports;
 using OnRecord.Application.Queries;
@@ -99,7 +100,6 @@ public class RecordSearchTests
     [Fact]
     public void Never_suggests_a_skill()
     {
-        // The name alone would be a claim that nobody looked up.
         var knowledge = Knowledge() with { Projects = [], Roles = [] };
 
         Assert.Empty(Search(knowledge, new TopicEmbedder("Kubernetes", "container orchestration")).Find("Any container orchestration?"));
@@ -237,10 +237,7 @@ public class RecordSearchTests
         Assert.Equal(OtherWords, Assert.IsType<TextContent>(Assert.Single(plain.Requests[0].Messages[^1].Content)).Text);
         var content = hinted.Requests[0].Messages[^1].Content.Cast<TextContent>().Select(t => t.Text).ToArray();
         Assert.Equal(OtherWords, content[0]);
-        Assert.EndsWith("""[{"kind":"project","id":"platform"}]""", content[1]);
-
-        // An id only: a fact in the hint could reach the visitor without a lookup.
-        Assert.DoesNotContain("Tenant filters", content[1]);
+        Assert.EndsWith("- get_project with \"search-match-1\"", content[1]);
     }
 
     [Fact]
@@ -256,95 +253,99 @@ public class RecordSearchTests
         Assert.Empty(answer.Sources);
     }
 
-    private const string AtlasQuestion = "Who rebuilt the invoices?";
-
-    /// <summary>A chat about a record with one project whose id has a word that is nowhere else on record.</summary>
-    private (AnswerVisitorQuestion Chat, ScriptedModel Model) AtlasChat(string id, params ChatModelReply[] replies)
+    [Theory]
+    [InlineData("atlas-rollout", "Atlas rollout")]
+    [InlineData("atlas-rollout", "Billing overhaul")]
+    [InlineData("kubernetes-pilot", "Kubernetes pilot")]
+    public async Task The_model_learns_nothing_about_a_match_until_it_looks_it_up(string id, string title)
     {
-        var knowledge = Knowledge() with
+        const string question = "Who rebuilt the invoices?";
+        var project = new Project(id, title, "contoso", null, null, ["Azure SQL"], "New invoices for every customer.", "Tested locally.");
+        ChatModelReply[] replies =
+        [
+            ScriptedModel.CheckAnd(question, "get_profile", new { }),
+            ScriptedModel.Say("Jordan is a senior backend developer.\n>> Where does Jordan live?"),
+        ];
+
+        // A record without the project, and so without a hint, shows what the model is sent when it can't know about it.
+        var (with, hinted) = ChatAbout(project, replies);
+        var (without, plain) = ChatAbout(null, replies);
+        await with.AskAsync(new VisitorQuestion(question, null, "client"));
+        await without.AskAsync(new VisitorQuestion(question, null, "client"));
+
+        Assert.Equal(plain.Requests.Count, hinted.Requests.Count);
+        foreach (var (before, after) in plain.Requests.Zip(hinted.Requests))
         {
-            Projects = [new Project(id, "Billing overhaul", "contoso", null, null, [], "New invoices for every customer.", "")],
-        };
+            var texts = Texts(after);
+            var note = Assert.Single(texts.Except(Texts(before)));
+            Assert.Contains("search-match-1", note);
+            Assert.DoesNotContain(id.Split('-').Concat(title.Split(' ')).Append("contoso").Append("Azure SQL"),
+                word => note.Contains(word, StringComparison.OrdinalIgnoreCase));
+        }
+
+        static string[] Texts(ChatRequest request) =>
+            [request.Instructions, .. request.Messages.SelectMany(m => m.Content).Select(c => c switch
+            {
+                TextContent t => t.Text,
+                ToolResultContent r => r.Result,
+                ToolCallContent call => call.Arguments.GetRawText(),
+                _ => throw new InvalidOperationException($"Unexpected {c.GetType().Name}."),
+            })];
+    }
+
+    [Theory]
+    [InlineData("search-match-1")]
+    [InlineData(" Search-Match-1 ")]
+    public async Task A_reference_from_the_note_opens_the_project(string reference)
+    {
+        const string question = "Who rebuilt the invoices?";
+        var project = new Project("atlas-rollout", "Billing overhaul", "contoso", null, null, [], "New invoices for every customer.", "");
+        var (chat, model) = ChatAbout(project,
+            ScriptedModel.CheckAnd(question, "get_project", new { idOrTitle = reference }),
+            ScriptedModel.Say("Jordan led the billing overhaul, with new invoices for every customer."));
+
+        var answer = await chat.AskAsync(new VisitorQuestion(question, null, "client"));
+
+        Assert.StartsWith("Jordan led the billing overhaul", answer.Answer);
+        Assert.Equal("atlas-rollout", Assert.Single(answer.Sources).Id);
+        var results = model.Requests[1].Messages[^1].Content.Cast<ToolResultContent>().ToArray();
+        Assert.Contains("Billing overhaul", results[^1].Result);
+    }
+
+    [Fact]
+    public void The_note_numbers_the_projects_and_asks_for_the_roles_once()
+    {
+        var note = new HintNote(
+        [
+            new SearchHint(SearchHintKind.Project, "platform"),
+            new SearchHint(SearchHintKind.Role, "contoso"),
+            new SearchHint(SearchHintKind.Project, "atlas"),
+            new SearchHint(SearchHintKind.Role, "fabrikam"),
+        ]);
+
+        Assert.EndsWith("\n- get_project with \"search-match-1\"\n- list_experience\n- get_project with \"search-match-2\"", note.Text!.ReplaceLineEndings("\n"));
+        Assert.Equal("atlas", Asked(note.Resolve(Call("get_project", "search-match-2"))));
+        Assert.Equal("search-match-3", Asked(note.Resolve(Call("get_project", "search-match-3"))));
+        Assert.Equal("platform", Asked(note.Resolve(Call("get_project", "platform"))));
+        Assert.Equal("search-match-1", Asked(note.Resolve(Call("find_evidence", "search-match-1"))));
+
+        static ToolCallContent Call(string tool, string asked) =>
+            new("1", tool, JsonSerializer.SerializeToElement(new { idOrTitle = asked }));
+
+        static string? Asked(ToolCallContent call) => call.Arguments.GetProperty("idOrTitle").GetString();
+    }
+
+    [Fact]
+    public void Without_hints_there_is_no_note() => Assert.Null(new HintNote([]).Text);
+
+    /// <summary>A chat about a record with this project, or no project, and a search that finds invoices.</summary>
+    private (AnswerVisitorQuestion Chat, ScriptedModel Model) ChatAbout(Project? project, params ChatModelReply[] replies)
+    {
+        var knowledge = Knowledge() with { Projects = project is null ? [] : [project] };
         var model = new ScriptedModel(replies);
         return (new AnswerVisitorQuestion(
             model, new RecordToolbox(new RecordQueries(knowledge), knowledge), _guard, _log, knowledge, new ChatOptions(),
             search: Search(knowledge, new TopicEmbedder("invoices"))), model);
-    }
-
-    [Theory]
-    [InlineData("atlas", "Jordan led the Atlas project.")]
-    [InlineData("atlas-rollout", "Jordan led the Atlas rollout.")]
-    [InlineData("atlas-rollout", "Jordan led atlas-rollout.")]
-    [InlineData("atlas-rollout", "Jordan led Atlas.")]
-    [InlineData("atlas_billing", "Jordan's work on ATLAS went well.")]
-    public async Task A_name_only_a_hint_gave_is_not_sent_after_an_unrelated_lookup(string id, string claim)
-    {
-        var (chat, model) = AtlasChat(id,
-            ScriptedModel.CheckAnd(AtlasQuestion, "get_profile", new { }),
-            ScriptedModel.Say(claim),
-            ScriptedModel.Say(claim));
-
-        var answer = await chat.AskAsync(new VisitorQuestion(AtlasQuestion, null, "client"));
-
-        Assert.Equal(Knowledge().Policy.UnknownAnswer, answer.Answer);
-        Assert.Contains($"get_project with \"{id}\"", Assert.IsType<TextContent>(Assert.Single(model.Requests[^1].Messages[^1].Content)).Text);
-    }
-
-    [Fact]
-    public async Task A_hinted_name_can_be_used_once_a_lookup_returned_it()
-    {
-        var (chat, _) = AtlasChat("atlas",
-            ScriptedModel.CheckAnd(AtlasQuestion, "get_profile", new { }),
-            ScriptedModel.Say("Jordan led the Atlas project."),
-            ScriptedModel.Call("again", "get_project", new { idOrTitle = "atlas" }),
-            ScriptedModel.Say("Jordan led the Atlas project, with new invoices for every customer."));
-
-        var answer = await chat.AskAsync(new VisitorQuestion(AtlasQuestion, null, "client"));
-
-        Assert.StartsWith("Jordan led the Atlas project, with", answer.Answer);
-    }
-
-    [Fact]
-    public async Task A_suggestion_with_a_name_only_a_hint_gave_is_left_out()
-    {
-        var (chat, _) = AtlasChat("atlas",
-            ScriptedModel.CheckAnd(AtlasQuestion, "get_profile", new { }),
-            ScriptedModel.Say("Jordan is a senior backend developer.\n>> How did Jordan lead Atlas?\n>> Where does Jordan live?"));
-
-        var answer = await chat.AskAsync(new VisitorQuestion(AtlasQuestion, null, "client"));
-
-        Assert.Equal("Jordan is a senior backend developer.", answer.Answer);
-        Assert.Equal(["Where does Jordan live?"], answer.Suggestions);
-    }
-
-    [Fact]
-    public void Each_name_from_a_hint_needs_its_own_lookup()
-    {
-        var hint = new SearchHint(SearchHintKind.Role, "contoso-fabrikam");
-        var names = new HintedNames(Knowledge(), [hint]);
-
-        names.Returned(["Jordan worked at Fabrikam."]);
-
-        Assert.Empty(names.OnlyHinted("Jordan worked at Fabrikam."));
-        Assert.Equal([hint], names.OnlyHinted("Jordan worked at Contoso."));
-        Assert.Equal([hint], names.OnlyHinted("Jordan worked at Contoso Fabrikam."));
-
-        names.Returned(["contoso-fabrikam"]);
-
-        Assert.Empty(names.OnlyHinted("Jordan worked at Contoso Fabrikam."));
-    }
-
-    [Fact]
-    public void The_persons_name_and_a_projects_own_words_are_not_names_from_a_hint()
-    {
-        var knowledge = Knowledge() with
-        {
-            Projects = [new Project("jordan-billing-atlas", "Billing overhaul", "contoso", null, null, [], "New invoices.", "")],
-        };
-        var names = new HintedNames(knowledge, [new SearchHint(SearchHintKind.Project, "jordan-billing-atlas")]);
-
-        Assert.Empty(names.OnlyHinted("Jordan worked on billing."));
-        Assert.Single(names.OnlyHinted("Jordan worked on Atlas."));
     }
 
     [Fact]
