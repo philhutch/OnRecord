@@ -49,6 +49,7 @@ Okta is only an example of what someone might ask for. It is a test, and is neve
 A line in the first three groups can also have rows of related work. A row starts with a label, then the skill names in bold, then the projects that show them, then one sentence from the record that shows why:
 
 > Closest on record, picked by AI: **OAuth 2.0 / OpenID Connect** · Multi-tenant sign-in and authorization
+>
 > "Implemented OpenID Connect sign-in per tenant, with group-to-role mapping."
 
 - **The sentence is the record's own,** whole and word for word. It comes from the first project in the row, and starts with "From the first:" when there are others. The resume page shows only a project's summary, so without the sentence a visitor could open the link and not find what it was for.
