@@ -89,3 +89,19 @@ Step 1, to choose: questions B01–B06, S01–S04, M01–M08, R01–R06 and the 
 Of those, the shortest note wins, unless a longer one has at least 0.05 more coverage or three more useful miss answers.
 
 Step 2, to confirm, runs the chosen arm on the questions held back (B07–B12, S05–S08, M09–M16, R07–R12), all the earlier questions and the example suite. Its limits: coverage at least that of off less 0.05; no false claim about a tool that isn't on record; related, named and miss answers at least those of now less one each; and, as before, at least 122 of 152 trial questions, 72 of 80 new ones and 30 of 32 in the example suite.
+
+### Step 1, first run
+
+[640 chats](https://github.com/philhutch/OnRecord/actions/runs/52412583246). The problem shows here too: coverage was 0.66 with the search as released and 0.87 without the search. **skill** changed little (0.68). **wide** reached 0.82 and **full** 0.84. Named questions were 16 of 16 and related ones 24 of 24 in every arm, and miss questions 28 to 33 of 64, with no clear difference between the arms.
+
+By the rule above, wide would win. But 2 of its 24 broad questions got no real answer: one ran over the length limit, and one was turned into "isn't on record" by the evidence check. The same happened once in full, and never in the other three. The rule should have counted that, so none of the three is good enough. Most failed miss questions had no match at all, and then the model gets no note.
+
+### Step 1, second run
+
+**Committed before the run.** Same questions, three times each. off and now run again, with three new arms:
+
+- **brief**: skill, and for a question about a skill in general, up to six pieces of work, a short line each.
+- **choose**: for a question that names a skill, the note says to answer a general question from `find_evidence` alone, and to open the matches only when the question is about one piece of work.
+- **list**: choose, and when the matches don't answer the question, or there are none, the note says to check `list_experience` and open the closest project before saying it isn't on record.
+
+Same rules, with one more: 4. no more broad questions without a real answer (too long, or "isn't on record") than off. "Three more useful miss answers" becomes five more, because each question now runs three times.

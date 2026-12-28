@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: ["off", "now", "skill", "wide", "full"]
+        arm: ["off", "now", "brief", "choose", "list"]
         projects: [18, 100]
     steps:
       - uses: actions/checkout@v7
@@ -32,7 +32,7 @@ jobs:
       - run: scripts/get-search-model.sh
       - run: |
           dotnet build experiments/LocalSearchChatTest -c Release -v q
-          for pass in 1 2; do
+          for pass in 1 2 3; do
             dotnet run --no-build --project experiments/LocalSearchChatTest -c Release -- "$PWD" search-model ${{ matrix.projects }} $pass 5000000 \
               ${{ matrix.arm }} broad.psv "$QUESTIONS"
           done
