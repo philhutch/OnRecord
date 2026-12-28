@@ -41,3 +41,36 @@ If not, prefer word search, which needs no model file.
 ## Changes after the rules were fixed
 
 - Q06 and Q07 had an unescaped `|` in their patterns, so the file split in the wrong place and the first full run stopped with an error. Only the escaping changed. That run printed no answers, and all its chats were run again.
+- On its second pass at 100 projects, one word search answer to Q15 was corrected to useful: it explained the replay utility and linked the project, but said "messages that failed processing" instead of "dead-letter". It was the only answer that linked the right project and missed a pattern.
+
+## Results
+
+768 chats, all answered ([run](https://github.com/philhutch/OnRecord/actions/runs/52261338771), at `29a263e`; every answer is in the job logs).
+
+Useful answers:
+
+| Questions | None | Word search | MiniLM | Combined |
+| --- | --- | --- | --- | --- |
+| All 38 positive questions | 70/152 (46%) | 111/152 (73%) | 117/152 (77%) | 126/152 (83%) |
+| 18 projects | 35/76 | 55/76 | 59/76 | 64/76 |
+| 100 projects | 35/76 | 56/76 | 58/76 | 62/76 |
+| In the record's words (12) | 28/48 | 48/48 | 48/48 | 48/48 |
+| In other words (20) | 26/80 | 53/80 | 55/80 | 56/80 |
+| Needing two projects (6) | 16/24 | 10/24 | 14/24 | 22/24 |
+| Tool calls per chat | 4.6 | 3.2 | 3.2 | 3.1 |
+
+Against the decision rule, combined compared with word search:
+
+1. At least 8 points higher: **yes**, 9.9 points.
+2. p < 0.05: **no**, p = 0.098 (ahead on seven questions, behind on two).
+3. Ahead on both records: **yes**.
+4. At most two more unsupported claims: **yes**. No invented work, figures or tools were found in the answers read. Two answers (one word search, one MiniLM) said the receiving side checks the timestamp, which the record doesn't say. One word search control answer wrongly said no audit log work was on record.
+
+**Combined search doesn't clearly beat word search under this rule.** Word search clearly beats no leads: 27 points, p = 0.003.
+
+## Notes
+
+- Most of the combined search's lead comes from the six questions that need two projects. On the 20 questions in other words it is 56 to 53.
+- Word search did worse than no leads on those six (10 against 16 of 24). When only one of the two projects was suggested, the model often looked that one up, stopped, and said the other wasn't on record. Better lead wording might fix that without a model file. It wasn't tested.
+- Three questions got no useful answer from any search method: the offline scanner app, files too big for memory, and one caller flooding a service.
+- 38 questions can miss a real difference of this size. One AI wrote the questions and read the answers. The portfolios are made up and came from #142, so they may suit its search.
