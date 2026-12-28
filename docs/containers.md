@@ -58,7 +58,13 @@ Every setting in the README and [hosting.md](hosting.md) can be set as an enviro
 | Human-check secret | `Chat__HumanCheck__Secret` (falls back to the visitor key secret) |
 | Table Storage | `Chat__Store__AzureTables__ConnectionString`, or a managed identity with `Chat__Store__AzureTables__ServiceUri` |
 
-The images set `ASPNETCORE_HTTP_PORTS=8080`, `Knowledge__Path=/knowledge` and, for the chat API, `Chat__Store__Sqlite__Path=/data/onrecord.db`.
+The images set `ASPNETCORE_HTTP_PORTS=8080`, `Knowledge__Path=/knowledge` and, for the chat API, `Chat__Store__Sqlite__Path=/data/onrecord.db` and `Chat__Search__ModelPath=/search-model`.
+
+## The search model
+
+The chat API image holds a small AI model (22 MB) that helps the chat find work described in other words. It runs inside the container and needs no key or network access. It adds about 70 MB of memory and a few seconds to the start; a quarter of a CPU and 512 MB are enough. To turn it off, set `Chat__Search__ModelPath` to an empty value. See [search.md](search.md).
+
+Building the image downloads the model from Hugging Face and checks its checksum.
 
 ## Storage
 

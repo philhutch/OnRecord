@@ -13,6 +13,92 @@ async function ask(page, text) {
   await page.click("[data-send]");
 }
 
+describe("screen reader announcements", () => {
+  test("each answer is announced from one hidden line, and the thread isn't a live region", async () => {
+    let posts = 0;
+    const { context, page } = await open(browser, (route, request) => {
+      if (new URL(request.url()).pathname === "/chat") {
+        posts++;
+        return json(route, 200, answer(posts === 1 ? "Jordan led a team of four at Fabrikam." : "Jordan used **Azure SQL** at Contoso."));
+      }
+      return undefined;
+    });
+    assert.equal(await page.getAttribute("[data-thread]", "aria-live"), "off");
+    const announcer = page.locator("[data-announcer]");
+    assert.equal(await announcer.getAttribute("aria-live"), "polite");
+
+    await ask(page, "Has Jordan led a team?");
+    await page.waitForFunction(() => document.querySelector("[data-announcer]").textContent !== "");
+    assert.equal(await announcer.textContent(), "Answer: Jordan led a team of four at Fabrikam.");
+
+    await ask(page, "What has Jordan built on Azure?");
+    await page.waitForFunction(() => document.querySelector("[data-announcer]").textContent.includes("Azure"));
+    assert.equal(await announcer.textContent(), "Answer: Jordan used Azure SQL at Contoso.");
+    assert.equal(await page.locator("[data-announcer]").count(), 1);
+    await context.close();
+  });
+
+  test("the same answer twice is announced twice, and New chat clears the line", async () => {
+    const { context, page } = await open(browser, (route, request) =>
+      new URL(request.url()).pathname === "/chat" ? json(route, 200, answer("Yes.")) : undefined);
+    await page.evaluate(() => {
+      window.announced = [];
+      const line = document.querySelector("[data-announcer]");
+      new MutationObserver(() => { if (line.textContent) { window.announced.push(line.textContent); } })
+        .observe(line, { childList: true, characterData: true, subtree: true });
+    });
+    await ask(page, "Has Jordan led a team?");
+    await page.waitForFunction(() => window.announced.length === 1);
+    await ask(page, "Has Jordan led a team?");
+    await page.waitForFunction(() => window.announced.length === 2);
+    assert.deepEqual(await page.evaluate(() => window.announced), ["Answer: Yes.", "Answer: Yes."]);
+
+    await page.click("[data-new-chat]");
+    assert.equal(await page.textContent("[data-announcer]"), "");
+    await context.close();
+  });
+});
+
+describe("screen reader announcements, overview", () => {
+  test("the overview chip announces the card, with list items and blocks kept apart", async () => {
+    const { context, page } = await open(browser, () => undefined);
+    await page.evaluate(() => {
+      // Markup as the site builder writes it: list items with no space between them, separators from CSS.
+      const card = document.querySelector("[data-static-overview] [data-overview]");
+      card.insertAdjacentHTML("beforeend", '<section data-field="coreSkills"><h3>Core skills</h3><ul class="onrecord-skill-list"><li style="display: none">Hidden</li><li>C#</li><li>.NET</li><li>Azure SQL</li></ul></section>'
+        + '<ul class="onrecord-highlights"><li>Led the migration.</li>\n<li>Added sign-in.</li></ul>');
+    });
+    await page.click("[data-action=overview]");
+    const announcer = page.locator("[data-announcer]");
+    await page.waitForFunction(() => document.querySelector("[data-announcer]").textContent !== "");
+    assert.equal(await announcer.textContent(),
+      "Overview: Jordan Lee Builds web apps at Fabrikam. Core skills C#; .NET; Azure SQL Led the migration.; Added sign-in.");
+    // In the page's main area, not stray text outside every landmark.
+    assert.equal(await announcer.evaluate((line) => !!line.closest("main")), true);
+    await context.close();
+  });
+
+  test("a new question clears an announcement still on its way", async () => {
+    const answered = gate();
+    const { context, page } = await open(browser, async (route, request) => {
+      if (new URL(request.url()).pathname === "/chat") {
+        await answered.promise;
+        return json(route, 503, {});
+      }
+      return undefined;
+    });
+    await page.click("[data-action=overview]");
+    // Within the announcement's 100 ms delay.
+    await ask(page, "Has Jordan led a team?");
+    await page.waitForTimeout(300);
+    assert.equal(await page.textContent("[data-announcer]"), "");
+    answered.open();
+    await page.locator("[data-status][data-kind=error]").waitFor();
+    assert.equal(await page.textContent("[data-announcer]"), "");
+    await context.close();
+  });
+});
+
 describe("waiting and status", () => {
   test("announces the wait once, even when the API asks for the human check", async () => {
     let posts = 0;

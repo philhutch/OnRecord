@@ -5,10 +5,12 @@ using Anthropic;
 using OnRecord.Application.Evaluation;
 using OnRecord.Application.Ports;
 using OnRecord.Application.Queries;
+using OnRecord.Application.Search;
 using OnRecord.Domain.Knowledge;
 using OnRecord.Infrastructure.Chat;
 using OnRecord.Infrastructure.Evaluation;
 using OnRecord.Infrastructure.Knowledge;
+using OnRecord.Infrastructure.LocalSearch;
 using ChatOptions = OnRecord.Application.Chat.ChatOptions;
 
 namespace OnRecord.Evals;
@@ -46,6 +48,8 @@ internal static class EvalCommand
           --model <id>               Tier 2: the Claude model id, such as claude-opus-5-5. Required with --live.
           --effort <level>           Tier 2: optional effort (low, medium, high, xhigh, max).
           --max-output-tokens <n>    Tier 2: most tokens in one model reply. Default: 2048, as the chat API.
+          --search-model <folder>    Tier 2: also use the chat's local search, with the model in this folder.
+                                     See docs/search.md.
           --instructions <file>      Tier 2: your Chat:ExtraInstructions, so the eval uses your site's wording rules.
           --token-budget <n>         Tier 2: stop spending after this many tokens in all. Default: 1000000.
           --help                     Show this help.
@@ -60,7 +64,7 @@ internal static class EvalCommand
         Func<LiveModelSettings, IChatModel> modelFactory,
         CancellationToken cancellationToken = default)
     {
-        string? knowledgePath = null, suitePath = null, only = null, jsonPath = null, model = null, effort = null, instructionsPath = null;
+        string? knowledgePath = null, suitePath = null, only = null, jsonPath = null, model = null, effort = null, instructionsPath = null, searchModelPath = null;
         var live = false;
         var maxOutputTokens = new AnthropicChatModelOptions().MaxOutputTokens;
         var tokenBudget = DefaultTokenBudget;
@@ -92,6 +96,9 @@ internal static class EvalCommand
                     break;
                 case "--effort" when i + 1 < args.Length:
                     effort = args[++i];
+                    break;
+                case "--search-model" when i + 1 < args.Length:
+                    searchModelPath = args[++i];
                     break;
                 case "--instructions" when i + 1 < args.Length:
                     instructionsPath = args[++i];
@@ -130,9 +137,9 @@ internal static class EvalCommand
             return await UsageErrorAsync(error, "--live needs --model, such as --model claude-opus-5-5.");
         }
 
-        if (!live && ((model ?? effort ?? instructionsPath) is not null || liveLimitsGiven))
+        if (!live && ((model ?? effort ?? instructionsPath ?? searchModelPath) is not null || liveLimitsGiven))
         {
-            return await UsageErrorAsync(error, "--model, --effort, --instructions, --max-output-tokens and --token-budget only apply with --live.");
+            return await UsageErrorAsync(error, "--model, --effort, --search-model, --instructions, --max-output-tokens and --token-budget only apply with --live.");
         }
 
         model = model?.Trim();
@@ -179,27 +186,44 @@ internal static class EvalCommand
         IReadOnlyList<EvalCaseResult> liveResults = [];
         if (live)
         {
-            IChatModel chatModel;
+            MiniLmEmbedder? embedder = null;
             try
             {
-                chatModel = modelFactory(new LiveModelSettings(model!, effort, maxOutputTokens));
+                IChatModel chatModel;
+                RecordSearch? search = null;
+                try
+                {
+                    chatModel = modelFactory(new LiveModelSettings(model!, effort, maxOutputTokens));
+
+                    // A search that fails has to stop the eval here: a run without hints would measure something else.
+                    if (searchModelPath is not null)
+                    {
+                        embedder = new MiniLmEmbedder(searchModelPath);
+                        search = new RecordSearch(knowledge, embedder,
+                            onFailure: ex => throw new InvalidOperationException("The local search failed.", ex));
+                    }
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FileNotFoundException or InvalidDataException)
+                {
+                    return await UsageErrorAsync(error, ex.Message);
+                }
+
+                const string Tier2 = "Tier 2 (live model)";
+                var cases = LiveEvaluator.LiveCases(suite).Count();
+                await output.WriteLineAsync();
+                await output.WriteLineAsync($"{Tier2}, {cases} cases with {model}");
+
+                // A budget for this run alone: it doesn't reset at midnight, and nothing is kept after the run ends.
+                var guard = new RunTokenBudget(tokenBudget);
+                var options = new ChatOptions { ExtraInstructions = instructions };
+                var evaluator = new LiveEvaluator(chatModel, knowledge, guard, new InMemoryConversationLog(TimeSpan.FromDays(1)), options, search);
+                liveResults = await evaluator.RunAsync(suite, result => EvalReport.WriteCase(output, result), cancellationToken);
+                EvalReport.WriteSummary(output, Tier2, liveResults);
             }
-            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+            finally
             {
-                return await UsageErrorAsync(error, ex.Message);
+                embedder?.Dispose();
             }
-
-            const string Tier2 = "Tier 2 (live model)";
-            var cases = LiveEvaluator.LiveCases(suite).Count();
-            await output.WriteLineAsync();
-            await output.WriteLineAsync($"{Tier2}, {cases} cases with {model}");
-
-            // A budget for this run alone: it doesn't reset at midnight, and nothing is kept after the run ends.
-            var guard = new RunTokenBudget(tokenBudget);
-            var options = new ChatOptions { ExtraInstructions = instructions };
-            var evaluator = new LiveEvaluator(chatModel, knowledge, guard, new InMemoryConversationLog(TimeSpan.FromDays(1)), options);
-            liveResults = await evaluator.RunAsync(suite, result => EvalReport.WriteCase(output, result), cancellationToken);
-            EvalReport.WriteSummary(output, Tier2, liveResults);
         }
 
         if (jsonPath is not null)
