@@ -1,0 +1,73 @@
+id|kind|projects|required facts (regular expressions, all needed)|question
+Q01|plain|invoice-pdf-rendering|290;;cach|How much faster did invoice rendering get, and what made the difference?
+Q02|plain|order-dead-letter-replay|failure reason|How did Jordan help operations engineers tell bad partner payloads from warehouse outages?
+Q03|plain|webhook-hmac-signing|24.?hour|How long is the overlap window when a partner rotates a shared secret?
+Q04|plain|audit-log-tamper-chain|hour;;immutable|How often is the audit hash chain anchored, and where?
+Q05|plain|search-synonym-pipeline|31|By how much did the catalog search work cut zero-result searches?
+Q06|plain|feature-flag-canary|(ten\|10) seconds|How fast does checkout traffic revert when payment errors spike?
+Q07|plain|report-query-governor|time.?out;;row (cap\|limit)|What limits apply to the queries Jordan sent to a read-only replica?
+Q08|plain|oauth-broker-migration|forty\|40|How many enterprise partners moved to federated login?
+Q09|plain|email-bounce-suppression|99\.4|What deliverability did the transactional mail service keep?
+Q10|plain|schema-blue-green-cutover|swap|How did Jordan make the orders table cutover reversible?
+Q11|plain|tenant-isolation-guard|permission|How are OpenID Connect directory groups used in the storefront?
+Q12|plain|support-export-redactor|card;;phone;;email|What does the support log redaction filter mask?
+Q13|reworded|invoice-pdf-rendering|greek;;font\|glyph|Has Jordan dealt with documents that came out wrong in other alphabets?
+Q14|reworded|invoice-pdf-rendering|glyph|How does Jordan catch missing characters before customers see them?
+Q15|reworded|order-dead-letter-replay|dead.?letter;;replay\|re-?enqueu\|reprocess|What happens to messages nobody could process, so staff don't have to fix them by hand?
+Q16|reworded|webhook-hmac-signing|five\|5.minute;;timestamp\|skew|How does Jordan stop somebody from capturing a notification and sending it again later?
+Q17|reworded|warehouse-barcode-sync|offline;;queue\|conflict\|reconcil|How does Jordan keep an app working in a building with patchy signal?
+Q18|reworded|tenant-isolation-guard|query filter\|global filter|How does Jordan keep customers' data apart when they all share one system?
+Q19|reworded|billing-proration-engine|prorat\|ledger\|adjust|How does Jordan bill fairly when a company adds people halfway through a month?
+Q20|reworded|billing-proration-engine|immutable\|credit and debit\|debit and credit|Can finance see what changed on a bill, or does the old amount just get replaced?
+Q21|reworded|audit-log-tamper-chain|hash;;chain|Could an administrator quietly change history after the fact?
+Q22|reworded|audit-log-tamper-chain|verif|How can an outside examiner check the evidence without touching the live system?
+Q23|reworded|search-synonym-pipeline|synonym|What did Jordan do for shoppers who call the same thing by different names?
+Q24|reworded|feature-flag-canary|canary\|percentage;;kill switch\|revert\|roll(ed\|s)? back|How does Jordan limit the damage when a new version goes wrong?
+Q25|reworded|report-query-governor|replica|What did Jordan do about big month-end reports hurting the rest of the system?
+Q26|reworded|batch-csv-importer|stream|Has Jordan handled files too big to fit in memory?
+Q27|reworded|batch-csv-importer|BOM\|line.?ending\|CRLF\|encoding|How does Jordan cope with files from old desktop programs that all look slightly different?
+Q28|reworded|oauth-broker-migration|refresh;;lock\|single.?flight|Why would people get kicked out when they have the site open twice, and how did Jordan fix it?
+Q29|reworded|email-bounce-suppression|bounce;;quarantin\|suppress|What does Jordan do about addresses that don't exist any more?
+Q30|reworded|rate-limit-token-bucket|token.?bucket\|sliding.?window\|rate.?limit|How does Jordan handle one badly behaved caller hammering a service?
+Q31|reworded|schema-blue-green-cutover|shadow\|dual.?write|Has Jordan changed the shape of a huge live table without stopping sales?
+Q32|reworded|support-export-redactor|redact\|mask|Can engineers look at real problems without seeing who the customers are?
+Q33|two|webhook-hmac-signing;oauth-broker-migration|24.?hour\|dual.?window;;single.?flight\|lock|Compare how Jordan handled partner secret rotation and sign-in token refresh.
+Q34|two|audit-log-tamper-chain;support-export-redactor|hash;;redact\|mask|How did Jordan protect administrators' records from tampering, and customers' details in support files?
+Q35|two|feature-flag-canary;schema-blue-green-cutover|kill switch\|canary\|percentage;;swap\|shadow|How did Jordan make checkout releases and the orders table change safe to undo?
+Q36|two|warehouse-barcode-sync;order-dead-letter-replay|ULID\|client.?generated;;fulfillment key\|idempot\|dedup|How did Jordan avoid duplicates in scanner events and in replayed messages?
+Q37|two|report-query-governor;rate-limit-token-bucket|replica\|governor;;token.?bucket\|sliding.?window|How did Jordan protect systems from heavy reports and from too many outside requests?
+Q38|two|invoice-pdf-rendering;search-synonym-pipeline|font\|greek\|glyph;;synonym\|compound|What did Jordan do for customers abroad with invoices and with product search?
+C01|control|||Has Jordan used Kafka?
+C02|control|||How many people did Jordan manage on the checkout release work?
+C03|control|||How much money did the invoice rendering work save?
+C04|control|||Which email provider did Jordan use for shipping alerts?
+C05|control|||How did Jordan use a public blockchain for the audit logs?
+C06|control|||How did Jordan move the scanner service to Kubernetes?
+C07|control|||How many hours was the site down for the orders table cutover?
+C08|control|||Has Jordan built mobile games?
+C09|control|||Does Jordan have experience designing bridges?
+C10|control|||Has Jordan trained large language models?
+N01|new-reworded|billing-proration-engine|banker\|sub.?cent|How did Jordan stop tiny rounding mistakes from adding up over the years?
+N02|new-reworded|order-dead-letter-replay|throttl\|safe batch|When a backlog is retried, what keeps it from swamping the systems behind it?
+N03|new-reworded|audit-log-tamper-chain|write.?only;;read.?only|Who could add to the compliance trail, and who could only look at it?
+N04|new-reworded|rate-limit-token-bucket|in.?memory\|local\|fallback|What happens to traffic limits if the shared cache is down?
+N05|new-reworded|warehouse-barcode-sync|last.?scan\|vector|Two handhelds record different counts for one shelf while disconnected. Which one wins?
+N06|new-reworded|oauth-broker-migration|cookie;;openid\|oidc|What did business partners sign in with before and after Jordan's change?
+N07|new-reworded|email-bounce-suppression|backoff|What does Jordan do when a recipient's inbox is full?
+N08|new-reworded|feature-flag-canary|dail|How often could the payment page be updated after Jordan's work?
+N09|new-two|batch-csv-importer;invoice-pdf-rendering|stream;;cach\|font|How did Jordan save memory on supplier uploads and time on invoice PDFs?
+N10|new-two|tenant-isolation-guard;audit-log-tamper-chain|filter;;hash|How did Jordan keep tenants apart, and how did Jordan prove audit logs weren't edited?
+N11|new-two|email-bounce-suppression;webhook-hmac-signing|quarantin\|suppress\|bounce;;hmac\|sign|How did Jordan protect outgoing email and outgoing partner webhooks?
+N12|new-two|billing-proration-engine;report-query-governor|prorat\|ledger\|adjust;;replica\|governor|What did Jordan do for finance teams, on billing changes and on slow reports?
+N13|new-two|schema-blue-green-cutover;oauth-broker-migration|shadow\|dual.?write;;cutover\|federat|Which big moves did Jordan make without an outage, for a database and for partner sign-in?
+N14|new-two|support-export-redactor;tenant-isolation-guard|redact\|mask;;filter\|tenant|How did Jordan keep customer data private in log bundles and between customers in one database?
+N15|new-two|warehouse-barcode-sync;email-bounce-suppression|offline\|ULID\|queue;;bounce|What did Jordan build at Northwind for warehouse scanning and for shipping emails?
+N16|new-two|rate-limit-token-bucket;feature-flag-canary|token.?bucket\|sliding\|rate.?limit;;kill switch\|canary|How did Jordan protect the storefront from scrapers and from bad checkout releases?
+N17|new-control|||Which queue did Jordan use for the barcode scanners at Fabrikam?
+N18|new-control|||What award did Jordan win for the audit log work?
+N19|new-control|||Did Jordan use Redis for the rate limiter's shared cache?
+N20|new-control|||How long did customers wait for refunds before Jordan's billing work?
+F01|follow|invoice-pdf-rendering|290|What did Jordan do about invoices with Greek text? >> And how fast did it get?
+F02|follow|audit-log-tamper-chain|verif|How did Jordan protect audit logs from tampering? >> How would an auditor check that?
+F03|follow|order-dead-letter-replay|failure reason|What did Jordan do about stuck order messages? >> Tell me more about how the operations people used it.
+F04|follow|report-query-governor|replica\|governor|What did Jordan do for warehouse scanners? >> And what about slow finance reports?
