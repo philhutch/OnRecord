@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using OnRecord.Application.Search;
 using OnRecord.Application.Tools;
+using OnRecord.Domain.Knowledge;
 
 namespace OnRecord.Application.Chat;
 
@@ -18,21 +19,31 @@ internal sealed class HintNote
     /// <summary>The project id behind each reference.</summary>
     private readonly Dictionary<string, string> _projects = new(StringComparer.OrdinalIgnoreCase);
 
-    public HintNote(IReadOnlyList<SearchHint> hints)
+    public HintNote(KnowledgeBase knowledge, IReadOnlyList<SearchHint> hints)
     {
+        ArgumentNullException.ThrowIfNull(knowledge);
         ArgumentNullException.ThrowIfNull(hints);
         if (hints.Count == 0)
         {
             return;
         }
 
+        // A project can really be called search-match-1. That name has to keep opening that project, so its number is skipped.
+        var taken = knowledge.Projects.SelectMany(p => new[] { p.Id, p.Title.Trim() }).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var number = 0;
         var calls = new List<string>();
         foreach (var hint in hints)
         {
             var call = RecordToolText.ListExperience;
             if (hint.Kind == SearchHintKind.Project)
             {
-                var reference = string.Create(CultureInfo.InvariantCulture, $"search-match-{_projects.Count + 1}");
+                string reference;
+                do
+                {
+                    reference = string.Create(CultureInfo.InvariantCulture, $"search-match-{++number}");
+                }
+                while (taken.Contains(reference));
+
                 _projects.Add(reference, hint.Id);
                 call = $"{RecordToolText.GetProject} with \"{reference}\"";
             }

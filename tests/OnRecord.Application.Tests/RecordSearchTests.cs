@@ -315,7 +315,7 @@ public class RecordSearchTests
     [Fact]
     public void The_note_numbers_the_projects_and_asks_for_the_roles_once()
     {
-        var note = new HintNote(
+        var note = new HintNote(Knowledge(),
         [
             new SearchHint(SearchHintKind.Project, "platform"),
             new SearchHint(SearchHintKind.Role, "contoso"),
@@ -335,8 +335,38 @@ public class RecordSearchTests
         static string? Asked(ToolCallContent call) => call.Arguments.GetProperty("idOrTitle").GetString();
     }
 
+    [Theory]
+    [InlineData("search-match-1", "Tenant platform")]
+    [InlineData("SEARCH-MATCH-1", "Tenant platform")]
+    [InlineData("tenants", "Search-match-1")]
+    public async Task A_project_with_the_name_of_a_reference_still_opens(string id, string title)
+    {
+        const string question = "Who rebuilt the invoices?";
+        var knowledge = Knowledge() with
+        {
+            Projects =
+            [
+                new Project("billing", "Billing overhaul", "contoso", null, null, [], "New invoices for every customer.", ""),
+                new Project(id, title, "contoso", null, null, [], "Tenant filters.", ""),
+            ],
+        };
+        var model = new ScriptedModel(
+            ScriptedModel.CheckAnd(question, "get_project", new { idOrTitle = "search-match-1" }),
+            ScriptedModel.Call("next", "get_project", new { idOrTitle = "search-match-2" }),
+            ScriptedModel.Say("Jordan led the billing overhaul, with new invoices for every customer."));
+        var chat = new AnswerVisitorQuestion(
+            model, new RecordToolbox(new RecordQueries(knowledge), knowledge), _guard, _log, knowledge, new ChatOptions(),
+            search: Search(knowledge, new TopicEmbedder("invoices")));
+
+        await chat.AskAsync(new VisitorQuestion(question, null, "client"));
+
+        Assert.Contains("- get_project with \"search-match-2\"", model.Requests[0].Messages[^1].Content.Cast<TextContent>().Last().Text);
+        Assert.Contains("Tenant filters", model.Requests[^1].Messages[^3].Content.Cast<ToolResultContent>().Last().Result);
+        Assert.Contains("New invoices", model.Requests[^1].Messages[^1].Content.Cast<ToolResultContent>().Last().Result);
+    }
+
     [Fact]
-    public void Without_hints_there_is_no_note() => Assert.Null(new HintNote([]).Text);
+    public void Without_hints_there_is_no_note() => Assert.Null(new HintNote(Knowledge(), []).Text);
 
     /// <summary>A chat about a record with this project, or no project, and a search that finds invoices.</summary>
     private (AnswerVisitorQuestion Chat, ScriptedModel Model) ChatAbout(Project? project, params ChatModelReply[] replies)

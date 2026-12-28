@@ -104,6 +104,11 @@ public sealed class MiniLmEmbedder : ITextEmbedder, IDisposable
     /// <summary>The average of the tokens' vectors, scaled to length 1.</summary>
     private static float[] Pool(ReadOnlySpan<float> hidden, int tokens)
     {
+        if (hidden.Length == 0 || hidden.Length % tokens != 0)
+        {
+            throw new InvalidDataException("The search model didn't return one vector for each token.");
+        }
+
         var vector = new float[hidden.Length / tokens];
         for (var i = 0; i < hidden.Length; i++)
         {
