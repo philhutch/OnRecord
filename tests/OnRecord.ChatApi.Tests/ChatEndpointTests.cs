@@ -13,6 +13,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using OnRecord.Application.Chat;
 using OnRecord.Application.Ports;
+using OnRecord.Application.Search;
 using OnRecord.Application.Telemetry;
 using OnRecord.ServiceDefaults;
 using MeaiChatMessage = Microsoft.Extensions.AI.ChatMessage;
@@ -894,6 +895,24 @@ public sealed class ChatEndpointTests : IDisposable
 
         var error = Assert.ThrowsAny<Exception>(() => server.CreateClient());
         Assert.Contains("Chat:SourceTags", error.ToString());
+    }
+
+    [Fact]
+    public void The_local_search_is_off_without_a_model_folder()
+    {
+        using var server = new ExampleServer();
+        using var client = server.CreateClient();
+
+        Assert.Null(server.Services.GetService<RecordSearch>());
+    }
+
+    [Fact]
+    public void A_missing_search_model_stops_the_server_at_startup()
+    {
+        using var server = new ExampleServer(settings: new() { ["Chat:Search:ModelPath"] = "no-such-folder" });
+
+        var error = Assert.ThrowsAny<Exception>(() => server.CreateClient());
+        Assert.Contains("get-search-model.sh", error.ToString());
     }
 
     private static ChatModelReply Say(string text) =>

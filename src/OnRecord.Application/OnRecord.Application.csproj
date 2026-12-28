@@ -2,4 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="..\OnRecord.Domain\OnRecord.Domain.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="OnRecord.Application.Tests" />
+  </ItemGroup>
 </Project>

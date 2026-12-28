@@ -17,6 +17,10 @@ on:
         description: Stop spending after this many tokens in all
         required: false
         default: "1000000"
+      search:
+        description: Use the local search, as the container image does
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -29,16 +33,21 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
+      - name: Get the search model
+        if: inputs.search
+        run: scripts/get-search-model.sh "$RUNNER_TEMP/search-model"
       - name: Run both tiers
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           MODEL: ${{ inputs.model }}
           ONLY: ${{ inputs.only }}
           TOKEN_BUDGET: ${{ inputs.token-budget }}
+          SEARCH: ${{ inputs.search }}
         run: |
           args=(--knowledge examples/jordan-sample --suite examples/evals/jordan-sample.yaml
                 --live --model "$MODEL" --token-budget "$TOKEN_BUDGET" --json "$RUNNER_TEMP/eval.json")
           if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
+          if [ "$SEARCH" = true ]; then args+=(--search-model "$RUNNER_TEMP/search-model"); fi
           # Keep the eval's exit code (a failed case is 1), but write the summary either way.
           set -o pipefail
           status=0
