@@ -19,8 +19,11 @@ jobs:
       - name: Start the Table Storage emulator
         # Azurite, so the optional Azure Table Storage adapter is tested for real.
         run: docker run -d -p 10002:10002 mcr.microsoft.com/azure-storage/azurite azurite-table --tableHost 0.0.0.0 --skipApiVersionCheck
+      - name: Get the search model
+        run: scripts/get-search-model.sh "$RUNNER_TEMP/search-model"
       - name: Build and test
         env:
+          ONRECORD_TEST_SEARCH_MODEL: ${{ runner.temp }}/search-model
           ONRECORD_TEST_TABLES: UseDevelopmentStorage=true
         run: dotnet test OnRecord.slnx --configuration Release
       - name: Privacy check
@@ -69,6 +72,7 @@ jobs:
           curl --silent --fail http://localhost:5080/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
             -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | grep -q get_profile
           test "$(docker exec chat-api id -u)" = 1654
+          docker logs chat-api 2>&1 | grep -q "Local search is on"
           test "$(docker exec mcp-server id -u)" = 1654
       - name: Cleanup job deletes expired data from the API's own store
         run: |
