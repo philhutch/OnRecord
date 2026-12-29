@@ -11,13 +11,15 @@ using OnRecord.Infrastructure.LocalSearch;
 
 // check  <search model> <record>...                         Checks the lines and their answers, and tries the local search's own two jobs. No calls.
 // prompt <search model> <record> <reads> <posting>          Prints one prompt. No calls.
-// run    <search model> <record> <reads> <passes> <postings: all, tuning, long, or P01,P02...> <lines in one call>
+// run    <search model> <record> <reads> <passes> <postings: all, tuning, long, example, or P01,P02...> <lines in one call>
 // count  <search model> <record> <lines in one call>        Counts the tokens of the parts that change from posting to posting. Free.
 // best   <search model> <record> [shift] [lines in one call]  Prints CALL lines with the best answer each version could give, to test the scoring. With
 //                                                           a shift of 1, every line gets the answer of the next one, which has to fail. No calls.
 // score  <search model> <record> <log>...                   Scores the CALL lines in the logs. No calls.
+// show   <search model> <record> <log>...                   Prints the picks for the example person's posting, which has no answers. No calls.
 const string Model = "claude-haiku-5-5";
 const string Long = "long";
+const string Example = "example";
 const int MaxOutput = 16_000;
 const double TimeLimit = 15;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -70,6 +72,10 @@ switch (args[0])
     case "score":
         return Score(await TrialRecord.LoadAsync(args[2], embedder), args[2], args[3..]);
 
+    case "show":
+        Show(await TrialRecord.LoadAsync(args[2], embedder), args[3..]);
+        return 0;
+
     default:
         Console.Error.WriteLine($"Unknown: {args[0]}");
         return 2;
@@ -81,7 +87,8 @@ static string[] Texts(IEnumerable<Line> lines) => lines.Select(l => l.Text).ToAr
 Line[] Asked(string id, int pass)
 {
     // The long posting is the first six without their questions about years: 60 lines.
-    var lines = id == Long
+    var lines = id == Example ? File.ReadLines(Path.Combine(folder, "example.txt")).Select(t => new Line { Kind = Example, Text = t }).ToArray()
+        : id == Long
         ? suite.Postings.Take(6).SelectMany(p => p.Lines).Where(l => l.Kind != "years").ToArray()
         : suite.Postings.Single(p => p.Id == id).Lines.ToArray();
     if (pass % 3 == 2)
@@ -434,6 +441,28 @@ int Score(TrialRecord record, string size, string[] logs)
     }
 
     return open.Length == 0 ? 0 : 1;
+}
+
+void Show(TrialRecord record, string[] logs)
+{
+    var calls = logs.SelectMany(File.ReadLines).Where(l => l.Contains("CALL {", StringComparison.Ordinal)).Select(l => JsonSerializer.Deserialize<Call>(l[(l.IndexOf("CALL {", StringComparison.Ordinal) + 5)..])!).Where(c => c.Posting == Example).ToArray();
+    var picks = calls.SelectMany(c =>
+    {
+        var asked = Asked(Example, c.Pass);
+        var mine = Texts(Split(asked, c.Parts)[c.Part - 1]);
+        var found = new Picks(record, Texts(asked), mine, Enum.Parse<Reads>(c.Reads), c.Answer);
+        return mine.Select((text, i) => (Text: text, Shape: Shape(found[i + 1])));
+    }).ToLookup(x => x.Text, x => x.Shape);
+    foreach (var line in Asked(Example, 1))
+    {
+        Console.WriteLine($"{line.Text} [on the page already: {string.Join(", ", record.Matched(line.Text))}]");
+        foreach (var shape in picks[line.Text].GroupBy(x => x).OrderByDescending(g => g.Count()))
+        {
+            Console.WriteLine($"    {shape.Count()}x {shape.Key}");
+        }
+    }
+
+    Console.WriteLine($"{calls.Length} calls, slowest {calls.Max(c => c.Seconds):0.0} s, {calls.Sum(c => c.Input):N0} tokens in, {calls.Sum(c => c.Output):N0} out");
 }
 
 static string Shape(LinePicks picks) => picks.Rows.Length == 0 && picks.Role is null ? "nothing" : string.Join(" || ",

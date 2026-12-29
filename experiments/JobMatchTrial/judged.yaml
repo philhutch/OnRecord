@@ -469,3 +469,65 @@
   sentence: "Read the length of each queue every thirty seconds and drew it on one page."
   fits: true
   why: "watching over message queues"
+
+# The final round (29 December)
+- line: "At least eight years of backend development"
+  skill: "Microservices"
+  fits: true
+  why: "a kind of backend work"
+- line: "At least eight years of backend development"
+  sentence: "Split the checkout into six services that each team can release on its own."
+  fits: true
+  why: "backend work"
+- line: "Automating server work with scripts"
+  sentence: "Described every environment in Bicep files, so that a new one takes an hour."
+  fits: true
+  why: "sets up servers from files instead of by hand"
+- line: "Building and releasing software automatically"
+  sentence: "Added Playwright tests for the whole path from search to payment, and ran them on every pull request."
+  fits: true
+  why: "automatic tests for every change, a part of what the line asks for"
+- line: "Building and releasing software automatically"
+  sentence: "Practised the switch four times on a copy of the live data, with PowerShell scripts that ran and checked each step."
+  fits: false
+  why: "moving data with scripts, not building or releasing software"
+- line: "Building and releasing software automatically"
+  sentence: "Split the checkout into six services that each team can release on its own."
+  fits: false
+  why: "who can release, not that it happens automatically"
+- line: "Checking other people's changes before they are merged"
+  sentence: "Checked each file before a colleague could open it."
+  fits: false
+  why: "looks for viruses in uploads"
+- line: "Datadog or New Relic"
+  sentence: "Read the length of each queue every thirty seconds and drew it on one page."
+  fits: true
+  why: "watching over a running system"
+- line: "Fifteen years with Microsoft technologies"
+  sentence: "Moved 400,000 lines of Visual Basic to C# in small steps."
+  fits: true
+  why: "both are Microsoft's"
+- line: "Fifteen years with Microsoft technologies"
+  sentence: "Moved twelve applications from a server room to Azure."
+  fits: true
+  why: "Azure is Microsoft's"
+- line: "Fifteen years with Microsoft technologies"
+  sentence: "Staff sign in with their own company accounts through OpenID Connect, most of them with Microsoft Entra ID."
+  fits: true
+  why: "Microsoft Entra ID"
+- line: "Giving courses or workshops to colleagues"
+  sentence: "Sets the technical direction of two teams and helps their nine developers grow."
+  fits: false
+  why: "helps developers grow, but no course or workshop"
+- line: "Giving courses or workshops to colleagues"
+  sentence: "Sits down with each developer every two weeks to talk about their work and their next step."
+  fits: false
+  why: "one at a time, not a course or workshop"
+- line: "Google Cloud Platform"
+  sentence: "Cut the hosting bill by 41 percent by shutting down the separate copies."
+  fits: false
+  why: "doesn't say that it is about a cloud"
+- line: "Planning releases with product managers"
+  sentence: "Built the Azure DevOps pipelines that run the tests, release to a staging slot and wait for one approval."
+  fits: false
+  why: "releases software, but nothing about planning it"

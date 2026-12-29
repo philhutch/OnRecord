@@ -5,10 +5,10 @@ on:
   workflow_dispatch:
     inputs:
       stage:
-        description: tuning, final or long
+        description: tuning, final, long or example
         required: true
         type: choice
-        options: [tuning, final, long]
+        options: [tuning, final, long, example]
 
 permissions:
   contents: read
@@ -52,6 +52,7 @@ jobs:
               wait $fast || failed=1
               cat slow.log fast.log
               exit $failed ;;
+            example) [ "$PROJECTS" = 100 ] || trial run search-model examples/jordan-sample "$READS" 3 example 10 ;;
           esac
 
   # Free: how much of each prompt changes from posting to posting, to work out what a cache would save.
