@@ -1,6 +1,6 @@
 # Job match trial
 
-A one-off trial for [#33](https://github.com/philhutch/OnRecord/issues/33). It decides what the chat model reads when it looks for work related to the lines of a job posting. The plan is `docs/job-match.md` in [#133](https://github.com/philhutch/OnRecord/pull/133). This branch is never merged.
+A one-off trial for [#33](https://github.com/philhutch/OnRecord/issues/33). It decides what the chat model reads when it looks for work related to the lines of a job posting. The plan is [`docs/job-match.md`](https://github.com/philhutch/OnRecord/blob/main/docs/job-match.md). This branch is never merged.
 
 Everything here is made up: the person, the employers, the record and the postings.
 
@@ -59,7 +59,7 @@ dotnet build experiments/JobMatchTrial -c Release
 dotnet run --no-build -c Release --project experiments/JobMatchTrial -- check search-model record-20
 ```
 
-`check`, `prompt`, `best` and `score` make no calls. `run` needs `ANTHROPIC_API_KEY`, and runs in the **Live eval** workflow of this branch: `tuning` is one run of the eight postings that aren't held back, `final` is three runs of all twelve, and `long` is the posting of 60 lines in 1, 2, 3, 6, 10 and 15 calls.
+`check`, `prompt`, `best` and `score` make no calls. `run` needs `ANTHROPIC_API_KEY`, and runs in the **Live eval** workflow of this branch: `tuning` is one run of the eight postings that aren't held back, `final` is three runs of all twelve, `long` is the posting of 60 lines in 1, 2, 3, 6, 10 and 15 calls, and `example` is the posting in the plan's pictures, against the example person's record.
 
 ## Results
 
@@ -134,6 +134,53 @@ With 60 lines, a shortlist holds nearly every sentence of the smaller record, so
 
 **Fourth round of tuning.** Two lines still got nothing now and then, "Java with Spring Boot" and "GraphQL", although the record has work that does the same job. The prompt now says to look for that. On the same eight postings, now with ten lines a call, 60, 59 and 58 of 60 lines were right, and 60, 57 and 59 with 100 projects. "Everything" picked nothing that doesn't fit, and its slowest posting took 10.8 seconds. The prompt stays as it is from here on.
 
-### What the chat model reads
+### What the chat model reads (29 December)
 
-Not run yet.
+The final round: all twelve postings, three times each. A posting of eleven lines went out in two calls, the others in one. Limits that were missed are in bold.
+
+| Record with 20 projects, which decides | Limit | Everything | Shortlist | Pointers |
+| --- | --- | --- | --- | --- |
+| In other words, right | 81 of 90 | 89 | 88 | 88 |
+| Only in a description, right | 81 of 90 | 90 | 87 | 89 |
+| Similar, right as closest | 72 of 90 | 90 | 83 | 87 |
+| Similar, called related | at most 9 of 90 | 0 | 1 | 3 |
+| Nothing on record, but something was picked | at most 18 of 90 | 0 | 2 | 8 |
+| The same, called related | at most 3 of 90 | 0 | 0 | 2 |
+| Fits, of everything shown | 8 in 10 | 534 of 536 | 492 of 502 | 556 of 568 |
+| Postings ready within 15 seconds | 35 of 36 | 36 | 36 | **34** |
+| **Right, of the 270 lines with work on record** | | **269** | 258 | 264 |
+| Right, of the 90 held-back ones among them | | 90 | 82 | 89 |
+| Slowest posting | | 12.9 s | 14.0 s | 15.8 s |
+| Tokens for a posting, in and out | | 9,762 and 2,442 | 6,006 and 2,441 | 10,082 and 3,177 |
+| 1,000 postings cost, and with a warm cache | | $2.20, $1.34 | $1.82, $1.53 | $2.60, $1.73 |
+
+| Record with 100 projects | Limit | Everything | Shortlist | Pointers |
+| --- | --- | --- | --- | --- |
+| In other words, right | 81 of 90 | 90 | 87 | 90 |
+| Only in a description, right | 81 of 90 | 89 | **80** | 90 |
+| Similar, right as closest | 72 of 90 | 89 | 86 | 86 |
+| Similar, called related | at most 9 of 90 | 1 | 1 | 2 |
+| Nothing on record, but something was picked | at most 18 of 90 | 0 | 1 | 6 |
+| The same, called related | at most 3 of 90 | 0 | 1 | 0 |
+| Fits, of everything shown | 8 in 10 | 538 of 540 | 484 of 495 | 550 of 556 |
+| Postings ready within 15 seconds | 35 of 36 | 36 | 36 | **33** |
+| **Right, of the 270 lines with work on record** | | **268** | 253 | 266 |
+| Right, of the 90 held-back ones among them | | 90 | 83 | 89 |
+| Slowest posting | | 13.0 s | 12.8 s | 16.1 s |
+| Tokens for a posting, in and out | | 22,242 and 2,677 | 8,056 and 2,590 | 22,574 and 3,354 |
+| 1,000 postings cost, and with a warm cache | | $3.56, $1.58 | $2.10, $1.81 | $3.93, $1.95 |
+
+On the held-back lines alone, all three versions keep every limit, on both records.
+
+**"Everything" is built, for records of both sizes.** The pointers are out, because they are too slow on both. A shortlist keeps every limit on the smaller record, but is right on 11 fewer lines, 4 in 100, and only 3 in 100 count as equal. On the larger one it also misses the limit for work that only a description shows.
+
+- **A shortlist misses what the search doesn't send.** When the right sentence wasn't among those picked for the posting, it was never found: 0 of 3 with 20 projects, and 0 of 9 with 100. "Everything" found all twelve. Similar tools lose their sentence too. A line about a feature flag service got nothing in three of three runs, because the sentence about gradual releases wasn't sent.
+- **The pointers make the model work more, not better.** It wrote about a third more, took longer, and picked something for 8 and 6 of the 90 lines with nothing on record, where "everything" picked nothing at all. The search always points to something.
+- **Nothing was made up.** In the 288 calls of the final round, no version named a skill, sentence or role that isn't on the list it got, and every sentence's number agreed with its first words.
+- **Repeats.** "Everything" was right on 89, 90 and 90 of 90 lines in its three runs, and on 90, 89 and 89 with 100 projects. Asking the lines backwards, in the second run, made no difference.
+
+**How much depends on the reader.** Some picks weren't in `lines.yaml`, and one reader judged them without seeing the version. Had all of those been called right, "everything" would have 270 and a shortlist 266, which count as equal, and a shortlist would have won on the smaller record because it sends less. Had all been called wrong, it would be 264 and 240. "Everything" is ahead either way, on both records.
+
+**The example person's posting.** The posting in the plan's pictures has thirteen lines, and ran three times for each version. "Everything" picked OAuth 2.0 / OpenID Connect as the closest to Okta each time, with the sentence about sign-in, and found the sentence about feature flags and the one about a multi-tenant product. It gave nothing for Kafka and Terraform. The one weak pick was technical leadership, as the closest to "Clear written communication", in one of the three runs.
+
+All the calls of this trial together cost about $2.15.
