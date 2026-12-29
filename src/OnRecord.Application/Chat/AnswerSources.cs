@@ -236,7 +236,7 @@ internal sealed class AnswerSources
     /// it doesn't.
     /// </summary>
     private int PartlyNamedAt(
-        string text, string id, IReadOnlyList<(int Start, int End)> reserved, IReadOnlyDictionary<string, int> described)
+        string text, string id, IReadOnlyList<(int Start, int End)> reserved, IReadOnlyDictionary<string, (int Start, int End)> described)
     {
         var words = Words(_projects[id].Title).Where(w => !MinorWords.Contains(w)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var needed = Math.Max(2, (words.Count + 1) / 2);
@@ -264,12 +264,13 @@ internal sealed class AnswerSources
             sideBySide = run.Count >= needed ? hits[start].Start : -1;
         }
 
-        if (sideBySide >= 0 || !described.TryGetValue(id, out var sentence))
+        // A run in or before the sentence that describes the project is where it is named. One after it only names it again.
+        if (!described.TryGetValue(id, out var sentence) || (sideBySide >= 0 && sideBySide < sentence.End))
         {
             return sideBySide;
         }
 
-        return hits.Select(h => h.Start).Where(i => i >= sentence).DefaultIfEmpty(sentence).First();
+        return hits.Select(h => h.Start).Where(i => i >= sentence.Start).DefaultIfEmpty(sentence.Start).First();
     }
 
     /// <summary>Whether only minor words ("of the") stand between two places, with no new sentence, clause or line.</summary>

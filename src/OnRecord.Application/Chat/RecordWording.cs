@@ -136,12 +136,13 @@ internal sealed partial class RecordWording
     }
 
     /// <summary>
-    /// The projects the text describes, each with the start of the first sentence that does: one whose words that project,
-    /// of all those on record, accounts for best. A sentence two projects explain equally well describes neither.
+    /// The projects the text describes, each with the first sentence that does: one whose words that project, of all those
+    /// on record, accounts for best. Words of its title aren't enough for that: "This layer protects the storefront"
+    /// needn't be about a "storefront access layer". A sentence two projects explain equally well describes neither.
     /// </summary>
-    public IReadOnlyDictionary<string, int> Described(string text)
+    public IReadOnlyDictionary<string, (int Start, int End)> Described(string text)
     {
-        var described = new Dictionary<string, int>(StringComparer.Ordinal);
+        var described = new Dictionary<string, (int Start, int End)>(StringComparer.Ordinal);
         foreach (var sentence in Sentence().Matches(text).Cast<Match>())
         {
             var words = Words(sentence.Value);
@@ -149,13 +150,15 @@ internal sealed partial class RecordWording
             var best = _projects
                 .Select(p => (Id: p.Key, Shared: words.Where(p.Value.Contains).ToList()))
                 .Where(p => p.Shared.Count >= MinWords)
-                .Select(p => (p.Id, Weight: p.Shared.Sum(Weight)))
+                .Select(p => (p.Id, p.Shared, Weight: p.Shared.Sum(Weight)))
                 .OrderByDescending(p => p.Weight)
                 .Take(2)
                 .ToList();
-            if (best.Count == 1 || (best.Count == 2 && best[0].Weight - best[1].Weight > 1e-9))
+            if (best.Count > 0
+                && (best.Count == 1 || best[0].Weight - best[1].Weight > 1e-9)
+                && best[0].Shared.Except(Words(_titles[best[0].Id])).Count() >= MinWords)
             {
-                described.TryAdd(best[0].Id, sentence.Index);
+                described.TryAdd(best[0].Id, (sentence.Index, sentence.Index + sentence.Length));
             }
         }
 

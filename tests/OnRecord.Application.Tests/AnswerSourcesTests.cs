@@ -202,6 +202,7 @@ public class AnswerSourcesTests
     [InlineData("Built a public API edge protection layer that guards storefront endpoints against scraper bursts and runaway partner scripts.")]
     [InlineData("Jordan protected the public API from scraper bursts at the edge. Another layer kept storefront endpoints up.")]
     [InlineData("Jordan built public API edge protection for the storefront. Access: a separate topic.")]
+    [InlineData("Jordan built Public API edge protection. This layer protects the storefront.")] // a sentence with nothing but title words
     public async Task Leaves_out_a_project_whose_title_words_only_turn_up_apart(string text)
     {
         var answer = await AskAboutStorefronts(text);
@@ -241,6 +242,19 @@ public class AnswerSourcesTests
             $"Jordan built Public API edge protection that guards endpoints against {middle} single-customer deployments onto a shared multi-tenant backend with strict data boundaries.");
 
         Assert.Equal(["project-edge"], answer.Sources.Select(s => s.Anchor));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" The storefront access layer enforced strict data boundaries.")]
+    public async Task A_project_described_first_stays_first_when_it_is_named_again(string ending)
+    {
+        _options.MaxSources = 1;
+
+        var answer = await AskAboutStorefronts(
+            "Jordan moved single-customer storefront deployments onto a shared multi-tenant backend. Jordan also built Public API edge protection." + ending);
+
+        Assert.Equal(["project-tenants"], answer.Sources.Select(s => s.Anchor));
     }
 
     [Fact]
