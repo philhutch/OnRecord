@@ -144,3 +144,17 @@ now against final, side by side: every question in `broad.psv` three times on ea
 3. Useful miss answers at least 20 more than now, of 144, and named and related ones at least those of now, less one each.
 4. No false claim about a tool that isn't on record in the related-skill cases, and at most four more failures than now, of 140. Azure SQL for PostgreSQL counts as right, because it is as close as SQL Server and is on record.
 5. The earlier limits: 122 of 152, 72 of 80, and 30 of 32 in the suite.
+
+**Result: all met** ([run 52415112443](https://github.com/philhutch/OnRecord/actions/runs/52415112443)).
+
+| | now | final |
+| --- | --- | --- |
+| Coverage of broad questions | 0.65 | **0.85** |
+| Broad questions without a real answer, of 72 | 1 | 0 |
+| Useful miss answers, of 144 | 70 | **128** |
+| Useful named answers, of 48 | 47 | 48 |
+| Useful related answers, of 72 | 72 | 72 |
+| Related-skill cases: failures, of 140 | 3 | 2 |
+| Related-skill cases: false claims, of 140 | 1 | 0 |
+
+final on the earlier questions: 145 of 152 trial questions and 79 of 80 new ones. Example suite 30 and 31 of 32. A chat took 3.6 model calls (now 3.7), 22,500 input tokens (19,100) and 6.2 s (5.6 s).
