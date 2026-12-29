@@ -38,10 +38,12 @@
   // --- Hooks for a site's own script, loaded after this one (a deferred script runs in time).
   //   OnRecordChat.on("beforeSend", async (request) => { request.headers["X-Example"] = "..."; });
   //     request = { url, headers, body: { message, conversationId, source? } }. Change it in place; throw to cancel.
+  //     A pasted job posting goes to another url, with posting in the place of message.
   //     source is the page address's ?from= tag, on a chat's first question only.
   //     The built-in human check has already added its session token header by then.
   //   OnRecordChat.on("afterAnswer", (element, response) => { ... });
-  //     element is the answer's message element; response is the parsed POST /chat body (for example, to show sources).
+  //     element is the answer's message element; response is the parsed POST /chat body (for example, to show sources), or
+  //     the POST /match one when it shows what is on record for a job posting.
   var hooks = { beforeSend: [], afterAnswer: [] };
   window.OnRecordChat = {
     on: function (name, handler) {
@@ -189,6 +191,10 @@
     var starters = app.querySelector("[data-starters]");
     var newChatButtons = app.querySelectorAll("[data-new-chat]");
     var copyButtons = app.querySelectorAll("[data-copy-chat]");
+    var jobForm = app.querySelector("[data-job-form]");
+    var pasteBox = app.querySelector("[data-posting]");
+    var postingCounter = app.querySelector("[data-posting-counter]");
+    var matchButton = app.querySelector("[data-match-posting]");
     if (!thread || !form || !question) {
       return;
     }
@@ -213,11 +219,15 @@
     var apiBase = app.getAttribute("data-api-base") || "";
     var resumeUrl = pageUrl(app.getAttribute("data-resume-url") || "resume/");
     var chatUrl = endpoint(apiBase, "chat");
+    var matchUrl = endpoint(apiBase, "match");
     // Where the visit came from, as the link put it (?from=newsletter). Read once; sent only with the first question
     // of a chat, and the API keeps it only when it is one of the owner's Chat:SourceTags.
     var source = linkSource();
     var check = humanCheck(apiBase);
     var maxLength = parseInt(question.getAttribute("maxlength") || "0", 10);
+    var maxPosting = parseInt((pasteBox && pasteBox.getAttribute("data-max-length")) || "0", 10);
+    // Null when the page has no paste box, or no wording for a result, as in a site's own index.html from before there was one.
+    var jobMatch = jobForm && pasteBox ? jobMatchParts(app, resumeUrl, maxLength) : null;
     var defaultPlaceholder = question.getAttribute("placeholder") || "";
     var coarsePointer = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
     var busy = false;
@@ -227,6 +237,11 @@
     var inFlight = null;
     // The waiting message, in the place the answer will take.
     var pending = null;
+    // Whether the paste box is in the ask box's place, what had the focus and where the page was before that, and whether its text is
+    // over the limit.
+    var pasting = false;
+    var cameFrom = null;
+    var tooLong = false;
     var state = load();
 
     if (composer) {
@@ -262,6 +277,26 @@
       check.warmUp();
     });
 
+    if (jobMatch) {
+      jobForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        matchPosting();
+      });
+      pasteBox.addEventListener("input", function () {
+        var was = tooLong;
+        updatePosting();
+        if (tooLong !== was) {
+          sayTooLong();
+        }
+      });
+      pasteBox.addEventListener("focus", function () {
+        check.warmUp();
+      });
+      // Text mostly comes in by "paste". "beforeinput" is for text that is dropped, or put in by a phone keyboard's own clipboard.
+      question.addEventListener("paste", takeLongText);
+      question.addEventListener("beforeinput", takeLongText);
+    }
+
     app.addEventListener("click", function (event) {
       var target = event.target instanceof Element ? event.target : null;
       var chip = target && target.closest("[data-ask], [data-action]");
@@ -272,9 +307,13 @@
       var action = chip.getAttribute("data-action");
       if (action === "overview") {
         showOverview(label(chip));
+      } else if (action === "job-match" && jobMatch) {
+        openPasteBox({ from: chip });
       } else if (action === "job-match") {
         question.setAttribute("placeholder", chip.getAttribute("data-placeholder") || defaultPlaceholder);
         question.focus();
+      } else if (action === "chat") {
+        closePasteBox();
       } else if (chip.hasAttribute("data-ask")) {
         ask(chip.getAttribute("data-ask") || label(chip));
       }
@@ -299,6 +338,10 @@
           question.value = "";
           question.setAttribute("placeholder", defaultPlaceholder);
           updateCounter();
+          if (pasteBox) {
+            pasteBox.value = "";
+          }
+          showPasteBox(false);
           updateMode();
           if (!coarsePointer) {
             question.focus();
@@ -329,14 +372,19 @@
       });
     });
 
-    // What "Undo" brings back after "New chat": the turns that were complete, and what was in the ask box. A question
-    // still waiting for its answer goes back in the box instead, as it does when sending fails.
+    // What "Undo" brings back after "New chat": the turns that were complete, and what was in the ask box and the paste box. A
+    // question or posting still waiting for its answer goes back in its box instead, as it does when sending fails.
     function clearedChat() {
       var messages = state.messages.slice();
       var unanswered = busy ? messages.pop() : null;
+      var waiting = function (isPosting) {
+        return unanswered && !!unanswered.posting === isPosting ? unanswered.text : "";
+      };
       return {
         state: { version: state.version, savedAt: state.savedAt, conversationId: state.conversationId, messages: messages },
-        question: question.value || (unanswered ? unanswered.text : ""),
+        question: question.value || waiting(false),
+        posting: (pasteBox && pasteBox.value) || waiting(true),
+        pasting: pasting || !!waiting(true),
       };
     }
 
@@ -361,7 +409,11 @@
             question.value = cleared.question;
           }
           updateCounter();
+          if (pasteBox && !pasteBox.value) {
+            pasteBox.value = cleared.posting;
+          }
           updateMode();
+          showPasteBox(pasting || cleared.pasting);
           setStatus("Chat restored.");
         });
         if (last) {
@@ -369,10 +421,15 @@
           write(store, CHAT_KEY, JSON.stringify(state));
           scrollTo(last, false);
         }
+        if (pasting) {
+          // "Back to chat" then leads to the latest message.
+          cameFrom.scroll = window.scrollY;
+          scrollTo(jobForm, false);
+        }
         if (coarsePointer && last) {
           focusThread();
         } else {
-          question.focus({ preventScroll: true });
+          (pasting ? pasteBox : question).focus({ preventScroll: true });
         }
       });
       status.append(undo);
@@ -383,7 +440,7 @@
       }
     }
 
-    // Sends a question to POST /chat. On any failure the question goes back in the box, so nothing typed is lost.
+    // Sends a question to POST /chat.
     async function ask(raw) {
       var text = (raw || "").trim();
       if (busy) {
@@ -398,18 +455,77 @@
         return;
       }
 
-      clearAnnouncement();
-      var visitor = { kind: "visitor", text: text };
-      state.messages.push(visitor);
-      var visitorElement = null;
       var typed = question.value;
+      await take({
+        name: "question",
+        message: { kind: "visitor", text: text },
+        url: chatUrl,
+        body: { message: text },
+        clear: function () {
+          question.value = "";
+          updateCounter();
+        },
+        putBack: function () {
+          showPasteBox(false);
+          if (!question.value) {
+            question.value = typed || text;
+            updateCounter();
+          }
+          question.focus();
+        },
+        read: function (body) {
+          return typeof body.answer !== "string" ? null : {
+            kind: "answer",
+            text: body.answer,
+            outcome: typeof body.outcome === "string" ? body.outcome : "Answered",
+            suggestions: Array.isArray(body.suggestions) ? body.suggestions.filter(isText) : [],
+            sources: validSources(body.sources),
+          };
+        },
+      });
+    }
+
+    // Sends the text in the paste box to POST /match.
+    async function matchPosting() {
+      var text = pasteBox.value.trim();
+      if (busy || tooLong) {
+        return;
+      }
+      if (!text) {
+        pasteBox.focus();
+        return;
+      }
+
+      await take({
+        name: "posting",
+        message: { kind: "visitor", text: text, posting: true },
+        url: matchUrl,
+        body: { posting: text },
+        clear: function () {
+          pasteBox.value = "";
+        },
+        putBack: function () {
+          openPasteBox(pasteBox.value ? {} : { text: text });
+        },
+        read: function (body) {
+          return body.outcome === "Matched" ? validMatch(body) : null;
+        },
+      });
+    }
+
+    // One turn: shows the visitor's message and the wait, sends the request, and shows the reply in the wait's place. On any failure,
+    // or when turn.read() finds no reply in the answer, what was sent goes back in its box, so nothing typed is lost.
+    async function take(turn) {
+      clearAnnouncement();
+      state.messages.push(turn.message);
+      var visitorElement = null;
       var waiting = "Checking " + name + "'s record…";
       moveComposer(function () {
-        visitorElement = render(visitor);
+        visitorElement = render(turn.message);
         pending = renderPending(waiting);
         updateMode();
-        question.value = "";
-        updateCounter();
+        showPasteBox(false);
+        turn.clear();
         setBusy(true);
         setStatus(waiting, "waiting");
         if (coarsePointer && document.activeElement === question) {
@@ -429,9 +545,9 @@
       // Sends once; when the API asks for the human check (401), runs it and sends once more.
       for (var attempt = 0; attempt < 2 && !hookError && mine === generation; attempt++) {
         var request = {
-          url: chatUrl,
+          url: turn.url,
           headers: { "Content-Type": "application/json" },
-          body: { message: text, conversationId: state.conversationId || null },
+          body: Object.assign({}, turn.body, { conversationId: state.conversationId || null }),
         };
         if (!state.conversationId && source) {
           request.body.source = source;
@@ -478,62 +594,142 @@
       }
 
       if (mine !== generation) {
-        // "New chat" was pressed while this question was out: its answer belongs to a chat that no longer exists.
+        // "New chat" was pressed while this was out: its reply belongs to a chat that no longer exists.
         return;
       }
       inFlight = null;
       setBusy(false);
       pending.remove();
       pending = null;
-      if (response && response.ok && body && typeof body.answer === "string") {
+      var ok = !!(response && response.ok && body);
+      if (ok) {
+        // Also when there is nothing to show: the API has started the chat, or gone on with it.
         state.conversationId = body.conversationId || state.conversationId;
-        var answer = {
-          kind: "answer",
-          text: body.answer,
-          outcome: typeof body.outcome === "string" ? body.outcome : "Answered",
-          suggestions: Array.isArray(body.suggestions) ? body.suggestions.filter(isText) : [],
-          sources: validSources(body.sources),
-        };
-        state.messages.push(answer);
+      }
+      var reply = ok ? turn.read(body) : null;
+      if (reply) {
+        state.messages.push(reply);
         save();
         setStatus("");
         question.setAttribute("placeholder", defaultPlaceholder);
         // The answer takes the waiting message's place, and the page stays where the visitor has it.
-        var element = render(answer);
+        var element = render(reply);
         markLatest(element);
         element.setAttribute("data-new", "");
-        announce("Answer: " + plainText(answer.text));
+        announce("Answer: " + (reply.kind === "match" ? jobMatch.spoken(element) : plainText(reply.text)));
         hooks.afterAnswer.forEach(function (hook) {
           try { hook(element, body); } catch (error) { console.error(error); }
         });
         return;
       }
 
-      // Take the question back out of the thread and put it back in the box, unless the visitor typed something new.
+      // Take the message back out of the thread. What was sent goes back in its box, unless the visitor typed something new there.
       state.messages.pop();
       visitorElement.remove();
       updateMode();
-      if (!question.value) {
-        question.value = typed || text;
-        updateCounter();
-      }
+      turn.putBack();
       var hookMessage = hookError && hookError.message ? String(hookError.message) : "";
-      setStatus(hookError ? (hookMessage || "The question wasn't sent.") + " Your question is still in the box." : failureMessage(response, body), "error");
-      question.focus();
+      setStatus(hookError ? (hookMessage || "The " + turn.name + " wasn't sent.") + " Your " + turn.name + " is still in the box."
+        : failureMessage(response, body, turn.name), "error");
     }
 
-    function failureMessage(response, body) {
+    function failureMessage(response, body, what) {
       var fromServer = body && typeof body.answer === "string" && body.answer ? body.answer + " " : "";
       if (!response) {
-        return "The chat can't be reached right now. Your question is still in the box; please try again in a few minutes. The overview and full resume still work.";
+        return "The chat can't be reached right now. Your " + what + " is still in the box; please try again in a few minutes. The overview and full resume still work.";
       }
       if (response.status === 429) {
         return (fromServer || "You've reached the question limit for now. ") + "The overview and full resume still work.";
       }
-      if ((response.status === 400 || response.status === 401) && fromServer) {
+      if ((response.ok || response.status === 400 || response.status === 401) && fromServer) {
         return fromServer.trim();
       }
-      return (fromServer || "The chat can't answer right now. ") + "Your question is still in the box. The overview and full resume still work.";
+      return (fromServer || "The chat can't answer right now. ") + "Your " + what + " is still in the box. The overview and full resume still work.";
+    }
+
+    // Swaps the ask box for the paste box, or back. What is in each stays there. from is what the focus goes back to afterwards.
+    function showPasteBox(open, from) {
+      if (open === pasting) {
+        return;
+      }
+      var hadFocus = !open && jobForm.contains(document.activeElement);
+      if (open) {
+        cameFrom = { element: from || question, scroll: window.scrollY };
+      }
+      pasting = open;
+      app.toggleAttribute("data-job", open);
+      app.querySelectorAll("[data-when]").forEach(function (part) {
+        part.hidden = (part.getAttribute("data-when") === "job") !== open;
+      });
+      updateMode();
+      updatePosting();
+      if (hadFocus) {
+        focusAskBox();
+      }
+    }
+
+    // Opens the paste box. options = { text, why, from }, all optional: text to put in it, and why when it opens by itself.
+    function openPasteBox(options) {
+      showPasteBox(true, options.from);
+      if (options.text) {
+        pasteBox.value = options.text;
+      }
+      updatePosting();
+      if (tooLong) {
+        sayTooLong();
+      } else if (options.why) {
+        setStatus(options.why);
+      } else {
+        clearStatus();
+      }
+      scrollTo(jobForm, motionTime(app) > 0);
+      pasteBox.focus({ preventScroll: true });
+      if (options.text) {
+        // The start of the posting is what the visitor will recognise.
+        pasteBox.setSelectionRange(0, 0);
+        pasteBox.scrollTop = 0;
+      }
+    }
+
+    // "Back to chat": the page and the focus go back to where they were.
+    function closePasteBox() {
+      if (!pasting) {
+        return;
+      }
+      showPasteBox(false);
+      clearStatus();
+      window.scrollTo({ top: cameFrom.scroll, behavior: "auto" });
+      var element = cameFrom.element;
+      (element.isConnected && element.getClientRects().length ? element : question).focus({ preventScroll: true });
+    }
+
+    // The ask box would cut a whole posting at its limit without a word, so the paste box takes all of it instead.
+    function takeLongText(event) {
+      var data = event.clipboardData || event.dataTransfer;
+      var text = (data ? data.getData("text/plain") : event.data || "").replace(/\r\n?/g, "\n").trim();
+      if (maxLength > 0 && text.length > maxLength) {
+        event.preventDefault();
+        openPasteBox({ text: text, why: "That was too long for a chat question, so it's ready to match as a job posting." });
+      }
+    }
+
+    // Counts what is in the paste box. Over the limit nothing is cut: the counter says by how much, and the button waits.
+    function updatePosting() {
+      var length = pasteBox.value.trim().length;
+      tooLong = maxPosting > 0 && length > maxPosting;
+      if (postingCounter) {
+        postingCounter.textContent = count(length) + (maxPosting > 0 ? " of " + count(maxPosting) : "") + " characters"
+          + (tooLong ? ", " + count(length - maxPosting) + " too many" : "");
+        postingCounter.toggleAttribute("data-over", tooLong);
+      }
+      if (matchButton) {
+        matchButton.disabled = busy || tooLong;
+      }
+    }
+
+    function sayTooLong() {
+      setStatus(tooLong ? "That's over " + count(maxPosting) + " characters. Try pasting just the list of what they're looking for." : "",
+        tooLong ? "error" : "");
     }
 
     // The overview card is already in the page, built from the knowledge folder, so it needs no chat call.
@@ -554,6 +750,7 @@
         var visitorElement = render(visitor);
         var element = render(overview);
         updateMode();
+        showPasteBox(false);
         setStatus("");
         showTurn(visitorElement, element);
         var card = element.querySelector("[data-overview]");
@@ -610,12 +807,19 @@
       element.setAttribute("data-message", "");
       element.className = "onrecord-message";
 
-      if (message.kind === "visitor") {
+      if (message.kind === "visitor" && message.posting && jobMatch) {
+        element.setAttribute("data-from", "visitor");
+        element.append(hiddenLabel("You said:"), jobMatch.posting(message.text));
+      } else if (message.kind === "visitor") {
         element.setAttribute("data-from", "visitor");
         var heading = hiddenLabel("You said:");
         var text = document.createElement("p");
         text.textContent = message.text;
         element.append(heading, text);
+      } else if (message.kind === "match") {
+        element.setAttribute("data-from", "answer");
+        element.setAttribute("data-outcome", "Matched");
+        element.append(hiddenLabel("Answer:"), jobMatch.result(message));
       } else if (message.kind === "overview") {
         element.setAttribute("data-from", "answer");
         element.setAttribute("data-outcome", "Overview");
@@ -665,11 +869,8 @@
         var item = document.createElement("li");
         var link = document.createElement("a");
         link.className = "onrecord-source";
-        link.setAttribute("data-source", source.kind);
-        var target = new URL(resumeUrl.href);
-        target.hash = encodeURIComponent(source.anchor);
-        link.href = target.href;
         link.textContent = source.title;
+        linkToSource(link, source, resumeUrl);
         item.append(link);
         list.append(item);
       });
@@ -714,17 +915,11 @@
       app.setAttribute("data-state", inThread ? "thread" : "landing");
       thread.hidden = !inThread;
       if (starters) {
-        // Hiding the chip that has focus would drop keyboard focus to the page, so move it first: to the ask box, or
-        // on touch screens to the thread, because focusing the ask box opens the on-screen keyboard over the answer.
+        // Hiding the chip that has focus would drop keyboard focus to the page, so move it first.
         if (inThread && starters.contains(document.activeElement)) {
-          if (coarsePointer) {
-            focusThread();
-            check.warmUp();
-          } else {
-            question.focus({ preventScroll: true });
-          }
+          focusAskBox();
         }
-        starters.hidden = inThread;
+        starters.hidden = inThread || pasting;
       }
       newChatButtons.forEach(function (button) { button.hidden = !inThread; });
       copyButtons.forEach(function (button) { button.hidden = !inThread; });
@@ -757,6 +952,17 @@
       thread.focus({ preventScroll: true });
     }
 
+    // Where the focus goes when the element that has it is about to be hidden: the ask box, or on touch screens the thread, because
+    // focusing the ask box opens the on-screen keyboard over the answer.
+    function focusAskBox() {
+      if (coarsePointer) {
+        focusThread();
+        check.warmUp();
+      } else {
+        question.focus({ preventScroll: true });
+      }
+    }
+
     function updateCounter() {
       if (!counter || maxLength <= 0) {
         return;
@@ -770,6 +976,9 @@
       busy = value;
       if (send) {
         send.disabled = value;
+      }
+      if (matchButton) {
+        matchButton.disabled = value || tooLong;
       }
       if (value) {
         app.setAttribute("data-busy", "");
@@ -790,10 +999,26 @@
       }
     }
 
+    // For when one box takes the other's place: what the line says is about the box that was there. An offer to undo "New chat" stays.
+    function clearStatus() {
+      if (status && !status.querySelector("[data-undo]")) {
+        setStatus("");
+      }
+    }
+
     function transcript() {
-      return state.messages.map(function (message) {
+      // One for each message: what the page made of a posting and its result is only there.
+      var shown = thread.querySelectorAll(":scope > [data-message]");
+      return state.messages.map(function (message, index) {
+        if (message.kind === "visitor" && message.posting && jobMatch) {
+          // Only the first line, as in the chat. The visitor has the rest, and it is long.
+          return "You: " + visibleText(shown[index].querySelector("p"));
+        }
         if (message.kind === "visitor") {
           return "You: " + message.text;
+        }
+        if (message.kind === "match") {
+          return "Answer: " + jobMatch.text(shown[index]);
         }
         if (message.kind === "overview") {
           // The card as shown in the thread, so rules scoped to the thread apply too; every copy is the same card.
@@ -822,8 +1047,10 @@
         remove(store, CHAT_KEY);
         return emptyState();
       }
-      saved.messages = saved.messages.filter(function (message) {
-        return message && (message.kind === "overview" || isText(message.text));
+      saved.messages = saved.messages.map(function (message) {
+        return message && message.kind === "match" ? jobMatch && validMatch(message) : message;
+      }).filter(function (message) {
+        return message && (message.kind === "overview" || message.kind === "match" || isText(message.text));
       });
       return saved;
     }
@@ -1093,6 +1320,347 @@
 
   function isText(value) {
     return typeof value === "string" && value.length > 0;
+  }
+
+  // Points a link at the resume section that a source names.
+  function linkToSource(link, source, resumeUrl) {
+    var target = new URL(resumeUrl.href);
+    target.hash = encodeURIComponent(source.anchor);
+    link.href = target.href;
+    link.setAttribute("data-source", source.kind);
+  }
+
+  // A number as the page's language writes it: 8,000.
+  function count(number) {
+    try {
+      return new Intl.NumberFormat(html.lang || "en").format(number);
+    } catch (error) {
+      return String(number);
+    }
+  }
+
+  // Names in a sentence, as the page's language joins them: C#, .NET, and Azure SQL.
+  function listed(names) {
+    try {
+      return new Intl.ListFormat(html.lang || "en").format(names);
+    } catch (error) {
+      return names.join(", ");
+    }
+  }
+
+  // --- Job match --------------------------------------------------------------------------------------------------
+  //
+  // How a posting and its result look in the chat. The page's <template>s hold the markup and every word, so a site can change both. A copy
+  // gets the posting's and the record's own words where a {word} is, always as text, and loses the parts it doesn't need.
+
+  // Projects shown beside a line at first, and the longest line that can be asked about.
+  var PROJECTS_SHOWN = 3;
+  var LONGEST_LINE_TO_ASK = 300;
+
+  // A result from the API or a saved chat, keeping only its well-formed parts; null when no line is left.
+  function validMatch(match) {
+    var list = function (value) { return Array.isArray(value) ? value : []; };
+    var requirements = list(match.requirements).filter(function (line) {
+      return line && isText(line.text);
+    }).map(function (line) {
+      return {
+        text: line.text,
+        niceToHave: line.niceToHave === true,
+        matches: list(line.matches).filter(function (match) {
+          return match && isText(match.skill) && Number.isInteger(match.start) && Number.isInteger(match.length)
+            && match.start >= 0 && match.length > 0 && match.start + match.length <= line.text.length;
+        }).map(function (match) {
+          return { start: match.start, length: match.length, skill: match.skill, status: match.status, note: isText(match.note) ? match.note : null };
+        }),
+        sources: list(line.sources).filter(function (source) {
+          return validSources([source]).length;
+        }).map(function (source) {
+          return { kind: source.kind, title: source.title, anchor: source.anchor, skills: list(source.skills).filter(isText) };
+        }),
+      };
+    });
+    return requirements.length ? { kind: "match", requirements: requirements, skipped: list(match.skipped).filter(isText) } : null;
+  }
+
+  // The functions that make and read those parts, or null when the page lacks a template or one of the places that no line can do without.
+  function jobMatchParts(app, resumeUrl, maxQuestion) {
+    var places = {
+      "posting": ["p"],
+      "match": ["found", "listed", "open"].map(function (group) { return '[data-match-group="' + group + '"] [data-match-rows]'; }),
+      "match-row": ["[data-match-line] [data-match-text]"],
+    };
+    var templates = {};
+    var missing = [];
+    Object.keys(places).forEach(function (name) {
+      var template = app.querySelector('template[data-template="' + name + '"]');
+      templates[name] = template && template.content;
+      places[name].forEach(function (place) {
+        if (!template || !template.content.querySelector(place)) {
+          missing.push(name + ": " + place);
+        }
+      });
+    });
+    if (missing.length) {
+      console.error("The page can't show what is on record for a job posting, because its templates lack " + missing.join(", ")
+        + ". See docs/chat-front-end.md, \"The wording of a result\".");
+      return null;
+    }
+
+    function copyOf(name) {
+      return document.importNode(templates[name], true);
+    }
+
+    // The visitor's message: the posting's first line, with the whole text folded away.
+    function posting(text) {
+      var title = titleOf(text);
+      var part = copyOf("posting");
+      only(part, "[data-posting-text]", title !== text);
+      fill(part, { title: title, posting: text });
+      return part;
+    }
+
+    function result(match) {
+      var part = copyOf("match");
+      var project = topProject(match.requirements);
+      var skipped = match.skipped.length;
+      only(part, "[data-match-top]", project);
+      only(part, "[data-match-skipped]", skipped);
+      only(part, "[data-one]", skipped === 1);
+      only(part, "[data-many]", skipped > 1);
+      var addSkipped = repeater(part, "[data-match-skipped-line]");
+      fill(part, { project: project, count: count(skipped) });
+      match.skipped.forEach(function (line) { addSkipped({ line: line }); });
+
+      // What is required comes first in each group. The sort is stable, so the posting's order is kept otherwise.
+      var lines = match.requirements.slice().sort(function (a, b) { return a.niceToHave - b.niceToHave; });
+      part.querySelectorAll("[data-match-group]").forEach(function (group) {
+        var rows = lines.filter(function (line) { return groupOf(line) === group.getAttribute("data-match-group"); });
+        if (!rows.length) {
+          group.remove();
+          return;
+        }
+        rows.forEach(function (line) { group.querySelector("[data-match-rows]").append(row(line)); });
+      });
+      return part;
+    }
+
+    function row(line) {
+      var part = copyOf("match-row");
+      var words = matchedWords(line);
+      var skills = skillsIn(line);
+      var evidenced = skills.filter(isEvidenced);
+      only(part, "[data-match-optional]", line.niceToHave);
+      only(part, "[data-match-words]", words.length);
+      only(part, "[data-match-shown]", line.sources.length);
+      // Without the button that opens the rest, every project shows.
+      var visible = part.querySelector("[data-match-more] button") ? projectsToShow(line, evidenced) : line.sources.length;
+      var addProject = repeater(part, "[data-match-project]");
+      var addMore = repeater(part, "[data-match-more]");
+      var addNote = repeater(part, "[data-match-note]");
+      fill(part, { line: line.text, words: listed(words.map(function (place) { return line.text.slice(place.start, place.end); })) });
+      highlight(part.querySelector("[data-match-text]"), line.text, words);
+
+      var ask = part.querySelector("[data-ask]");
+      only(part, "[data-ask]", ask && line.text.length <= LONGEST_LINE_TO_ASK
+        && (maxQuestion <= 0 || ask.getAttribute("data-ask").length <= maxQuestion));
+
+      var folded = [];
+      line.sources.forEach(function (source, index) {
+        var item = addProject({ title: source.title, skills: listed(source.skills) });
+        if (!item) {
+          return;
+        }
+        var link = item.querySelector("a");
+        if (link) {
+          linkToSource(link, source, resumeUrl);
+        }
+        // A project that shows only some of the line's skills says which.
+        only(item, "[data-match-some]", source.skills.length < evidenced.length);
+        if (index >= visible) {
+          item.hidden = true;
+          folded.push(item);
+        }
+      });
+      var more = folded.length ? addMore({ count: count(folded.length), line: line.text }) : null;
+      if (more) {
+        more.querySelector("button").addEventListener("click", function () {
+          folded.forEach(function (item) { item.hidden = false; });
+          more.remove();
+          var first = folded[0].querySelector("a");
+          if (first) {
+            first.focus();
+          }
+        });
+      }
+
+      skills.forEach(function (skill) {
+        // The projects beside the line are for its other skills. Without any, the group's heading says so.
+        var unshown = evidenced.length > 0 && !isEvidenced(skill);
+        var note = unshown || skill.note ? addNote({ skill: skill.skill, note: skill.note || "" }) : null;
+        if (note) {
+          only(note, "[data-match-unshown]", unshown);
+        }
+      });
+      return part;
+    }
+
+    // What a screen reader hears when the result arrives: its heading and introduction. The lines are there to move through.
+    function spoken(element) {
+      return textsIn(element.querySelector("[data-match-intro]")).join(". ");
+    }
+
+    // The result as plain text, in the page's own words: each group's heading and note, then its lines with what is under them.
+    function text(element) {
+      var parts = textsIn(element.querySelector("[data-match-intro]"));
+      element.querySelectorAll("[data-match-group]").forEach(function (group) {
+        parts.push("");
+        Array.prototype.forEach.call(group.children, function (child) {
+          if (!child.matches("[data-match-rows]")) {
+            parts.push(visibleText(child));
+            return;
+          }
+          Array.prototype.forEach.call(child.children, function (row) {
+            var line = row.querySelector("[data-match-line]");
+            parts.push("- " + visibleText(line));
+            Array.prototype.forEach.call(row.children, function (under) {
+              if (!under.contains(line)) {
+                parts.push("  " + visibleText(under));
+              }
+            });
+          });
+        });
+      });
+      return parts.join("\n");
+    }
+
+    return { posting: posting, result: result, spoken: spoken, text: text };
+  }
+
+  function textsIn(element) {
+    return element ? Array.prototype.map.call(element.children, function (child) { return visibleText(child); }) : [];
+  }
+
+  // Which group a line goes in: a project shows one of its skills, its skills are only listed, or no word matched.
+  function groupOf(line) {
+    return line.matches.some(isEvidenced) ? "found" : line.matches.length ? "listed" : "open";
+  }
+
+  function isEvidenced(match) {
+    return match.status === "Evidenced";
+  }
+
+  // The line's skills, once each, in the order in which it names them.
+  function skillsIn(line) {
+    return line.matches.filter(function (match, index) {
+      return line.matches.findIndex(function (other) { return other.skill === match.skill; }) === index;
+    });
+  }
+
+  // Three projects, more when it takes more to show every skill that has one, and never "1 more".
+  function projectsToShow(line, skills) {
+    var missing = skills.map(function (skill) { return skill.skill; });
+    var needed = 0;
+    line.sources.forEach(function (source, index) {
+      var left = missing.filter(function (skill) { return source.skills.indexOf(skill) === -1; });
+      if (left.length < missing.length) {
+        needed = index + 1;
+      }
+      missing = left;
+    });
+    var shown = Math.max(PROJECTS_SHOWN, needed);
+    return line.sources.length - shown > 1 ? shown : line.sources.length;
+  }
+
+  // The title of the project that is beside the most lines, the first of them when there are several. Null when there is none.
+  function topProject(lines) {
+    var times = new Map();
+    lines.forEach(function (line) {
+      line.sources.slice(0, PROJECTS_SHOWN).forEach(function (source) {
+        times.set(source.title, (times.get(source.title) || 0) + 1);
+      });
+    });
+    var most = Math.max.apply(null, Array.from(times.values()));
+    return Array.from(times.keys()).find(function (title) { return times.get(title) === most; }) || null;
+  }
+
+  // The places in a line where a word matched, in order. Two that share a word, as "Microsoft Azure" and "Azure SQL" can, become one.
+  function matchedWords(line) {
+    var places = [];
+    line.matches.slice().sort(function (a, b) { return a.start - b.start; }).forEach(function (match) {
+      var last = places[places.length - 1];
+      var end = match.start + match.length;
+      if (last && match.start < last.end) {
+        last.end = Math.max(last.end, end);
+      } else {
+        places.push({ start: match.start, end: end });
+      }
+    });
+    return places;
+  }
+
+  function highlight(element, text, places) {
+    var last = 0;
+    places.forEach(function (place) {
+      var mark = document.createElement("mark");
+      mark.textContent = text.slice(place.start, place.end);
+      element.append(text.slice(last, place.start), mark);
+      last = place.end;
+    });
+    element.append(text.slice(last));
+  }
+
+  // The posting's first line, without the marks of a heading or a bullet, and cut after about 80 characters.
+  function titleOf(text) {
+    var first = text.split("\n").map(function (line) {
+      return line.replace(/^[\s#>*•·-]+|[\s*]+$/g, "");
+    }).find(isText) || text;
+    var letters = Array.from(first);
+    return letters.length <= 80 ? first : letters.slice(0, 80).join("").replace(/\s+\S*$/, "") + "…";
+  }
+
+  // --- Filling a copied template
+
+  // Leaves out the part that a selector finds, unless it is needed.
+  function only(part, selector, needed) {
+    var element = part.querySelector(selector);
+    if (element && !needed) {
+      element.remove();
+    }
+  }
+
+  // Takes the part that a selector finds out of its place, and gives a function that puts a filled copy of it there each time.
+  function repeater(part, selector) {
+    var element = part.querySelector(selector);
+    if (!element) {
+      return function () { return null; };
+    }
+    var place = document.createTextNode("");
+    element.replaceWith(place);
+    return function (words) {
+      var copy = element.cloneNode(true);
+      fill(copy, words);
+      place.before(copy);
+      return copy;
+    };
+  }
+
+  // Puts words where a template has a {word}, in its text, data-ask and aria-label. What goes in is never searched again, so a posting
+  // with "{line}" in it stays as it is.
+  function fill(part, words) {
+    var put = function (text) {
+      return text.replace(/\{(\w+)\}/g, function (whole, word) {
+        return Object.prototype.hasOwnProperty.call(words, word) ? words[word] : whole;
+      });
+    };
+    var texts = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      texts.currentNode.nodeValue = put(texts.currentNode.nodeValue);
+    }
+    ["data-ask", "aria-label"].forEach(function (name) {
+      part.querySelectorAll("[" + name + "]").forEach(function (element) {
+        element.setAttribute(name, put(element.getAttribute(name)));
+      });
+    });
   }
 
   // --- Human check -----------------------------------------------------------------------------------------------

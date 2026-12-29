@@ -685,8 +685,11 @@ body.onrecord-chat-page {
 }
 
 .onrecord-app:not([data-busy]) .onrecord-chip:hover { border-color: var(--onrecord-accent); }
-/* One question at a time: chips wait for the answer too. */
-.onrecord-app[data-busy] .onrecord-chip { opacity: 0.55; cursor: progress; }
+/* One question at a time: chips and "Ask about this" wait for the answer too. */
+.onrecord-app[data-busy] .onrecord-chip,
+.onrecord-app[data-busy] .onrecord-match-line .onrecord-text-button { opacity: 0.55; cursor: progress; }
+/* A chip that goes somewhere is a link that looks like the others. */
+.onrecord-chat-page a.onrecord-chip { box-sizing: border-box; display: inline-flex; align-items: center; color: var(--onrecord-text); text-decoration: none; }
 
 .onrecord-chip[data-action="overview"] {
   border-color: var(--onrecord-accent);
@@ -710,11 +713,78 @@ body.onrecord-chat-page {
 
 .onrecord-notice { margin: 14px 0 0; font-size: 0.8125rem; color: var(--onrecord-muted); text-align: center; }
 
+/*
+  The paste box for a whole job posting, in the ask box's place while data-job is set. It is taller than a small window, so
+  it scrolls with the page instead of staying in view.
+*/
+.onrecord-app[data-job] .onrecord-composer { position: static; padding-bottom: 40px; }
+.onrecord-app[data-job] .onrecord-notice { text-align: start; }
+.onrecord-job { display: flex; flex-direction: column; gap: 12px; scroll-margin-top: 16px; }
+.onrecord-job h2 { margin: 0; font-size: 1.35rem; }
+.onrecord-job p { margin: 0; }
+.onrecord-job .onrecord-ask { align-items: stretch; }
+.onrecord-job .onrecord-ask textarea { min-height: 15rem; }
+.onrecord-job-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.onrecord-job-actions .onrecord-counter { margin-inline: 4px auto; }
+.onrecord-counter[data-over] { color: var(--onrecord-error); }
+.onrecord-job-submit {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--onrecord-accent);
+  border-radius: 8px;
+  background: var(--onrecord-accent);
+  color: var(--onrecord-on-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.onrecord-job-submit:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* The visitor's posting: its first line, with the rest folded away. */
+.onrecord-message details { font-size: 0.9rem; }
+.onrecord-message summary { min-height: 24px; color: var(--onrecord-muted); cursor: pointer; }
+.onrecord-message[data-from="visitor"] details { margin-top: 2px; }
+.onrecord-message[data-from="visitor"] details p { margin: 4px 0 0; }
+
+/* What is on record for it: groups of lines, with the words that matched marked and the projects that show them under each. */
+.onrecord-match { display: flex; flex-direction: column; gap: 20px; }
+.onrecord-match h2 { margin: 0 0 4px; font-size: 1.35rem; }
+.onrecord-match h3 { margin: 0; font-size: 1.05rem; }
+.onrecord-match p { margin: 0; }
+.onrecord-match .onrecord-chips { margin: 0; }
+.onrecord-match-help { color: var(--onrecord-muted); font-size: 0.9rem; }
+.onrecord-match-rows { list-style: none; margin: 8px 0 0; padding: 0; }
+.onrecord-match-rows > li { padding: 4px 0; border-top: 1px solid var(--onrecord-border); }
+.onrecord-match-rows > li:last-child { border-bottom: 1px solid var(--onrecord-border); }
+.onrecord-match-line { display: flex; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 44px; padding-block: 4px; }
+.onrecord-match-line .onrecord-text-button { flex: none; }
+.onrecord-match mark {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--onrecord-visitor);
+  color: inherit;
+  font-weight: 650;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.onrecord-match-extra { color: var(--onrecord-muted); font-size: 0.8125rem; }
+.onrecord-match-line .onrecord-match-extra { white-space: nowrap; }
+/* The label, the projects and "3 more" follow each other like words, so they wrap together. */
+.onrecord-match-shown { padding-bottom: 6px; font-size: var(--onrecord-source-size, 0.8125rem); }
+.onrecord-match-shown ul { display: inline; margin: 0; padding: 0; list-style: none; }
+.onrecord-match-shown li { display: inline; margin-inline-end: 4px; }
+.onrecord-match-shown .onrecord-source { margin-block: 3px; }
+.onrecord-match-shown .onrecord-text-button { min-height: 24px; padding: 0 4px; font-size: inherit; }
+.onrecord-match .onrecord-match-note { padding-bottom: 8px; color: var(--onrecord-muted); font-size: 0.875rem; }
+.onrecord-match-skipped summary { padding: 10px 0; }
+.onrecord-match-skipped ul { margin: 0; padding-inline-start: 1.4em; color: var(--onrecord-muted); }
+
 .resume h1,
 .resume h2,
 .resume h3,
 .onrecord-overview h2,
 .onrecord-intro h1,
+.onrecord-match h2,
 .onrecord-message [data-answer-heading] {
   text-wrap: balance;
 }
@@ -729,6 +799,9 @@ body.onrecord-chat-page {
 @media (pointer: coarse) {
   .onrecord-sources { gap: 10px; }
   .onrecord-source { box-sizing: border-box; min-height: 44px; display: inline-flex; align-items: center; padding: 8px 14px; }
+  .onrecord-match-shown .onrecord-source { margin-block: 5px; }
+  .onrecord-match-shown .onrecord-text-button { min-height: 44px; padding: 0 8px; }
+  .onrecord-message summary { box-sizing: border-box; min-height: 44px; padding: 10px 0; }
 }
 
 /*
@@ -737,8 +810,12 @@ body.onrecord-chat-page {
 */
 @media (forced-colors: active) {
   .onrecord-send { border: 1px solid ButtonBorder; }
+  .onrecord-job-submit { border-color: ButtonBorder; }
   .onrecord-send:disabled,
-  .onrecord-app[data-busy] .onrecord-chip { border-color: GrayText; color: GrayText; opacity: 1; }
+  .onrecord-job-submit:disabled,
+  .onrecord-app[data-busy] .onrecord-chip,
+  .onrecord-app[data-busy] .onrecord-match-line .onrecord-text-button { border-color: GrayText; color: GrayText; opacity: 1; }
+  .onrecord-match mark { background: none; text-decoration: underline; }
   .onrecord-chip[data-action="overview"] { border: 2px solid ButtonText; }
   .onrecord-header-button[aria-pressed="true"] { border: 2px solid Highlight; }
   /* Transparent borders would show on every link; only the current page keeps its line. */
@@ -753,13 +830,15 @@ body.onrecord-chat-page {
 
 /* Motion: new messages fade in and rise a little, the waiting dots pulse, and buttons answer a press. */
 @media (prefers-reduced-motion: no-preference) {
-  .onrecord-app [data-new] { animation: onrecord-enter var(--onrecord-motion-time) ease-out backwards; }
+  .onrecord-app [data-new],
+  .onrecord-job { animation: onrecord-enter var(--onrecord-motion-time) ease-out backwards; }
   .onrecord-dots span { animation: onrecord-pulse calc(var(--onrecord-motion-time) * 6) ease-in-out infinite; }
   .onrecord-dots span:nth-child(2) { animation-delay: calc(var(--onrecord-motion-time) * 0.75); }
   .onrecord-dots span:nth-child(3) { animation-delay: calc(var(--onrecord-motion-time) * 1.5); }
 
   .onrecord-chip,
   .onrecord-send,
+  .onrecord-job-submit,
   .onrecord-header-button,
   .onrecord-source {
     transition: calc(var(--onrecord-motion-time) * 0.6) ease-out;
@@ -767,6 +846,7 @@ body.onrecord-chat-page {
   }
   .onrecord-app:not([data-busy]) .onrecord-chip:active,
   .onrecord-send:not(:disabled):active,
+  .onrecord-job-submit:not(:disabled):active,
   .onrecord-header-button:active { animation: onrecord-press var(--onrecord-motion-time) ease-out; }
 }
 
@@ -823,6 +903,11 @@ body.onrecord-chat-page {
   .onrecord-intro { padding-top: 16px; }
   .onrecord-overview { padding: 16px; }
   .onrecord-app[data-state="landing"] .onrecord-composer { padding-bottom: 24px; }
+  /* The paste box takes the place of the introduction, so "Match posting" stays in reach. */
+  .onrecord-app[data-job] .onrecord-intro { display: none; }
+  .onrecord-app[data-job] .onrecord-main { justify-content: flex-start; }
+  .onrecord-job-actions .onrecord-counter { flex: 1 0 100%; }
+  .onrecord-job-submit { margin-inline-start: auto; }
 }
 
 @media print {

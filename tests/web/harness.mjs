@@ -18,6 +18,7 @@ const values = {
   headline: "Senior software engineer",
   location: "Contoso City",
   logKept: "for 90 days",
+  maxPostingLength: "8000",
   maxQuestionLength: "1000",
   name: "Jordan Lee",
   overview: '<article class="onrecord-overview" data-overview><h2>Jordan Lee</h2><p data-field="summary">Builds web apps at Fabrikam.</p></article>\n',
@@ -50,12 +51,13 @@ async function fill(name, page, extra) {
 
 // Opens the landing page; its "Resume" link works too. api(route, request) answers every call to the chat API; return nothing to send a 404.
 // The page's own files are served from the templates folder. options.query is added to the page address (for
-// example "?from=newsletter"), and options.values replaces the example person's values; the other options go to the browser context.
+// example "?from=newsletter"), options.values replaces the example person's values, and options.edit changes the page's HTML; the
+// other options go to the browser context.
 export async function open(browser, api, options = {}) {
-  const { query = "", css = "", head = "", values: extra = {}, ...contextOptions } = options;
+  const { query = "", css = "", head = "", edit = (html) => html, values: extra = {}, ...contextOptions } = options;
   const context = await browser.newContext(contextOptions);
   const page = await context.newPage();
-  const html = (await fill("index.html", "index", extra)).replace("</head>", () => head + "</head>");
+  const html = edit((await fill("index.html", "index", extra)).replace("</head>", () => head + "</head>"));
   await context.route(ORIGIN + "/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/") {

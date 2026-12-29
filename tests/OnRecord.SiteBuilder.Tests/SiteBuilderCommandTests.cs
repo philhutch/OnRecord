@@ -24,19 +24,21 @@ public sealed class SiteBuilderCommandTests : IDisposable
     {
         var code = await Run(
             "--knowledge", Example, "--out", _scratch,
-            "--api-base", "https://api.example.com", "--chat-days", "3", "--log-days", "30", "--max-question-length", "800");
+            "--api-base", "https://api.example.com", "--chat-days", "3", "--log-days", "30", "--max-question-length", "800", "--max-posting-length", "5000");
 
         Assert.Equal(SiteBuilderCommand.Success, code);
         var page = await File.ReadAllTextAsync(Path.Combine(_scratch, "index.html"));
         Assert.Contains("data-api-base=\"https://api.example.com\" data-chat-days=\"3\"", page);
         Assert.Contains("kept for 30 days", page);
         Assert.Contains("maxlength=\"800\"", page);
+        Assert.Contains("data-max-length=\"5000\"", page);
     }
 
     [Theory]
     [InlineData("--chat-days", "seven")]
     [InlineData("--log-days", "-1")]
     [InlineData("--max-question-length", "1e3")]
+    [InlineData("--max-posting-length", "8,000")]
     public async Task A_setting_that_is_not_a_whole_number_is_a_usage_error(string option, string value)
     {
         Assert.Equal(SiteBuilderCommand.UsageError, await Run("--knowledge", Example, "--out", _scratch, option, value));
