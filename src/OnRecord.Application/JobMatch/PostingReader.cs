@@ -70,7 +70,7 @@ public sealed partial class PostingReader
 
         var requirements = new List<RequirementLine>();
         var skipped = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var placeOf = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var section in _sections)
         {
             if (section.Title is { } title)
@@ -86,10 +86,19 @@ public sealed partial class PostingReader
                 if (!counting.Contains(line))
                 {
                     skipped.Add(line.Text);
+                    continue;
                 }
-                else if (seen.Add(line.Text))
+
+                // "You must be entitled to work in the US." often closes a list of nice-to-haves.
+                var isAmongNiceToHaves = section.Kind == SectionKind.NiceToHave || optional is not null;
+                var isNiceToHave = IsNiceToHave(line) || (isAmongNiceToHaves && !IsMandatory(line));
+                if (placeOf.TryAdd(line.Text, requirements.Count))
                 {
-                    requirements.Add(new RequirementLine(line.Text, section.Kind == SectionKind.NiceToHave || optional is not null || IsNiceToHave(line)));
+                    requirements.Add(new RequirementLine(line.Text, isNiceToHave));
+                }
+                else if (!isNiceToHave)
+                {
+                    requirements[placeOf[line.Text]] = new RequirementLine(requirements[placeOf[line.Text]].Text, NiceToHave: false);
                 }
             }
         }
@@ -226,14 +235,17 @@ public sealed partial class PostingReader
         return start == 0 ? items : [new PostingLine(line.Text[..start]), .. items];
     }
 
-    private static bool Asks(PostingLine line) => line.Has(PostingPhrases.Requirement) && !IsSomethingElse(line);
+    private static bool Asks(PostingLine line) => (line.Has(PostingPhrases.Requirement) || IsAPlus().IsMatch(line.Words)) && !IsSomethingElse(line);
 
     /// <summary>Whether a line above a list says something the list doesn't: a number of years, or a skill.</summary>
     private bool Names(PostingLine line) => line.Text.Any(char.IsAsciiDigit) || _namesASkill(line.Text);
 
     private static bool IsNiceToHave(PostingLine line) =>
         line.Has(PostingPhrases.NotRequired)
-        || ((line.Has(PostingPhrases.NiceToHave) || AnAsset().IsMatch(line.Words)) && !line.Has(PostingPhrases.Must));
+        || ((line.Has(PostingPhrases.NiceToHave) || IsAPlus().IsMatch(line.Words) || PostingHeading.KindBeforeColon(line.Text) == SectionKind.NiceToHave)
+            && !IsMandatory(line));
+
+    private static bool IsMandatory(PostingLine line) => line.Has(PostingPhrases.Must) && !NotMandatory().IsMatch(line.Words);
 
     /// <summary>Whether a line is about the company, pay, benefits, applying or the law, or is only a link or a label.</summary>
     private static bool IsSomethingElse(PostingLine line) =>
@@ -265,9 +277,13 @@ public sealed partial class PostingReader
     [GeneratedRegex(@"[^\s@]@[^\s@]+\.\p{L}|^(?:(?:https?://|www\.|#\p{L})\S*(?:\s+|$))+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NotWords();
 
-    /// <summary>"Kafka is an asset", but not "an asset management system".</summary>
-    [GeneratedRegex(@" an? (?:\w+ )?asset (?=$|for |but |if |in |to |and |or |when |here )")]
-    private static partial Regex AnAsset();
+    /// <summary>"Kafka is an asset" and "a big plus", but not "an asset management system".</summary>
+    [GeneratedRegex(@" an? (?:\w+ )?(?:advantage|asset|bonus|plus) (?=$|(?:and|as|but|for|here|if|in|not|or|to|when) )")]
+    private static partial Regex IsAPlus();
+
+    /// <summary>"No experience with Kafka is required", "Weekend work as required".</summary>
+    [GeneratedRegex(@" (?:as|if|when|where|(?:no|not|none)(?: \S+){0,5}) (?:must|required|mandatory) ")]
+    private static partial Regex NotMandatory();
 
     [GeneratedRegex(@"^(?:and|or)\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LeadingAnd();

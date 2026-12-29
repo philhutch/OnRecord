@@ -304,15 +304,34 @@ public class PostingReaderTests
     [InlineData("Some Kafka is helpful")]
     [InlineData("Kafka (preferred)")]
     [InlineData("Kafka, but that's not required")]
+    [InlineData("Kafka is a huge plus")]
+    [InlineData("Bonus points for Kafka")]
+    [InlineData("Bonus: Kafka")]
     public void A_line_can_say_that_it_is_a_nice_to_have(string line) =>
         AssertReads($"Requirements\n- Oracle\n- {line}", "+ Oracle", $"? {line}");
 
     [Theory]
     [InlineData("Kafka is required, preferably in production")]
     [InlineData("An asset management system")]
+    [InlineData("A bonus calculator in production")]
     [InlineData("Preferences and settings screens")]
     public void Other_lines_under_the_requirements_are_not(string line) =>
         AssertReads($"Requirements\n- Oracle\n- {line}", "+ Oracle", $"+ {line}");
+
+    [Theory]
+    [InlineData("C# is required", "+")]
+    [InlineData("Must have worked with C#", "+")]
+    [InlineData("You must be entitled to work in the US.", "+")]
+    [InlineData("Kafka, but that's not mandatory", "?")]
+    [InlineData("None of these is required", "?")]
+    [InlineData("No earlier experience with Kafka is required", "?")]
+    [InlineData("Some weekend work as required", "?")]
+    public void Among_the_nice_to_haves_a_line_can_say_that_it_is_required(string line, string kind)
+    {
+        AssertReads($"Nice to have\n- Oracle\n- {line}", "? Oracle", $"{kind} {line}");
+        AssertReads($"Nice to have\n- Oracle\n\n{line}", "? Oracle", $"{kind} {line}");
+        AssertReads($"Requirements\n- Any of these is an asset:\n  - Oracle\n  - {line}", "? Oracle", $"{kind} {line}", "- Any of these is an asset:");
+    }
 
     [Fact]
     public void A_nice_to_have_line_goes_for_the_list_inside_it() => AssertReads(
@@ -429,6 +448,11 @@ public class PostingReaderTests
         - a degree
         """,
         "+ A degree", "+ Kafka");
+
+    [Theory]
+    [InlineData("Requirements\n- Kafka\n- Oracle\n\nNice to have\n- kafka")]
+    [InlineData("Nice to have\n- Kafka\n\nRequirements\n- kafka\n- Oracle")]
+    public void The_same_line_in_both_lists_is_a_requirement(string posting) => AssertReads(posting, "+ Kafka", "+ Oracle");
 
     [Theory]
     [InlineData("")]

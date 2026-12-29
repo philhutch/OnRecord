@@ -199,8 +199,8 @@ internal static class PostingPhrases
     /// <summary>The requirement words. A line outside the requirements has to have one.</summary>
     public static readonly string[] Requirement =
     [
-        "experience", "years", "yrs", "must", "need", "needs", "needed", "require", "requires", "required", "knowledge", "skill", "skills",
-        "skilled", "proficient", "proficiency", "familiar", "familiarity", "expert", "expertise", "understanding", "ability to", "able to",
+        "experience", "years", "yrs", "must", "mandatory", "need", "needs", "needed", "require", "requires", "required", "knowledge", "skill",
+        "skills", "skilled", "proficient", "proficiency", "familiar", "familiarity", "expert", "expertise", "understanding", "ability to", "able to",
         "an asset", "a plus", "a bonus", "bonus points", "nice to have", "preferred", "preference", "desirable", "ideally", "degree", "diploma",
         "bachelors", "masters in", "certification", "certified", "certificate", "background in", "comfortable", "hands on", "track record",
         "looking for", "you have", "you will have", "you bring", "you know", "you are", "well versed", "competent", "fluent", "fluency",
@@ -208,17 +208,17 @@ internal static class PostingPhrases
         "willingness to", "exposure to", "like to see",
     ];
 
-    /// <summary>Makes one line a nice-to-have, unless it also has one of <see cref="Must"/>.</summary>
+    /// <summary>Makes one line a nice-to-have, unless one of <see cref="Must"/> says otherwise.</summary>
     public static readonly string[] NiceToHave =
     [
-        "a plus", "a big plus", "a strong plus", "a bonus", "an advantage", "advantageous", "be helpful", "beneficial", "desirable",
-        "good to have", "great to have", "ideally", "is helpful", "nice to have", "optional", "preferable", "preferably", "preference",
-        "preferred", "would help",
+        "a plus", "advantageous", "be helpful", "beneficial", "bonus points", "desirable", "good to have", "great to have", "ideally",
+        "is helpful", "nice to have", "optional", "preferable", "preferably", "preference", "preferred", "would help",
     ];
 
+    /// <summary>Makes one line a requirement, also when it is among the nice-to-haves.</summary>
     public static readonly string[] Must = ["must", "required", "mandatory"];
 
-    public static readonly string[] NotRequired = ["not essential", "not required", "not a must"];
+    public static readonly string[] NotRequired = ["not a must", "not essential", "not mandatory", "not required"];
 
     public static readonly string[] Benefits =
     [
