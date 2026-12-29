@@ -28,7 +28,7 @@ Both ports are published on `127.0.0.1` only, so nothing outside your computer c
 - MCP server: http://localhost:5080/mcp. Point an MCP client at it.
 - To try the reference front end, build the site with `--api-base http://localhost:5081` and serve it from http://localhost:8080 (see [chat-front-end.md](chat-front-end.md)). The compose file already allows that origin.
 
-The images run in the Production environment, so the human check is on: `POST /chat` needs a session token (see [hosting.md](hosting.md#human-check)). The reference front end gets one by itself; with `curl`, set `Chat__HumanCheck__Provider=none` while you try things out.
+The images run in the Production environment, so the human check is on: `POST /chat` and `POST /match` need a session token (see [hosting.md](hosting.md#human-check)). The reference front end gets one by itself; with `curl`, set `Chat__HumanCheck__Provider=none` while you try things out.
 
 ## The knowledge folder
 

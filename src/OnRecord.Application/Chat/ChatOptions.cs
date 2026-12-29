@@ -37,6 +37,10 @@ public sealed class ChatOptions
     /// </summary>
     public List<string> SourceTags { get; set; } = [];
 
+    /// <summary>The tag a visitor came with, or null when it isn't one of <see cref="SourceTags"/>.</summary>
+    internal SourceTag? ApprovedSource(string? text) =>
+        SourceTag.TryParse(text, out var tag) && (SourceTags ?? []).Exists(t => SourceTag.TryParse(t, out var own) && own == tag) ? tag : null;
+
     /// <summary>Throws when a setting is out of range, so a bad configuration stops the host at startup.</summary>
     public void Validate()
     {

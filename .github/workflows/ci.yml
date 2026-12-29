@@ -69,6 +69,7 @@ jobs:
           done
           curl --silent --fail http://localhost:5081/chat/challenge | grep -q '"algorithm":"SHA-256"'
           test "$(curl --silent -o /dev/null -w '%{http_code}' http://localhost:5081/chat -H 'Content-Type: application/json' -d '{"message":"Hi"}')" = 401
+          test "$(curl --silent -o /dev/null -w '%{http_code}' http://localhost:5081/match -H 'Content-Type: application/json' -d '{"posting":"C#"}')" = 401
           curl --silent --fail http://localhost:5080/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
             -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | grep -q get_profile
           test "$(docker exec chat-api id -u)" = 1654
@@ -82,7 +83,7 @@ jobs:
           # .NET ticks: 100 ns since 0001-01-01. One conversation from 0001-01-01 (long expired), one from now.
           now=$(( $(date +%s) * 10000000 + 621355968000000000 ))
           sudo sqlite3 "$db" "INSERT INTO conversations (id, started_at) VALUES ('0000000000000000000000000000dead', 0), ('00000000000000000000000000000f00', $now);
-            INSERT INTO conversation_turns VALUES ('0000000000000000000000000000dead', 1, 0, 'Q', 'A', '[]'), ('00000000000000000000000000000f00', 1, $now, 'Q', 'A', '[]');"
+            INSERT INTO conversation_turns (conversation_id, turn, at, question, answer, tools) VALUES ('0000000000000000000000000000dead', 1, 0, 'Q', 'A', '[]'), ('00000000000000000000000000000f00', 1, $now, 'Q', 'A', '[]');"
           docker run --rm -v "$PWD/examples/jordan-sample:/knowledge:ro" -v "$RUNNER_TEMP/chat-data:/data" onrecord-chat-api --cleanup
           test "$(sudo sqlite3 "$db" "SELECT group_concat(id) FROM conversations")" = 00000000000000000000000000000f00
           test "$(sudo sqlite3 "$db" "SELECT count(*) FROM conversation_turns")" = 1

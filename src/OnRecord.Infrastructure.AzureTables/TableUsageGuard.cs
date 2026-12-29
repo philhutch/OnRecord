@@ -11,7 +11,8 @@ namespace OnRecord.Infrastructure.AzureTables;
 /// Per-client hourly limits and the daily token budget in Azure Table Storage, shared by every instance of the host.
 /// The budget is one entity holding a <see cref="BudgetLedger"/>; each change is written with the ETag it was read
 /// with (<c>If-Match</c>), and a write that lost a race reads again and retries, so instances can't overspend it.
-/// Each client's recent questions are one entity in the <c>client</c> partition, updated the same way.
+/// Each client's recent questions are one entity in the <c>client</c> partition, and its recent postings another, updated the
+/// same way.
 /// </summary>
 public sealed class TableUsageGuard : IUsageGuard, IStoreMaintenance
 {
@@ -36,7 +37,7 @@ public sealed class TableUsageGuard : IUsageGuard, IStoreMaintenance
         ArgumentNullException.ThrowIfNull(request);
         await _store.EnsureCreatedAsync(cancellationToken).ConfigureAwait(false);
 
-        if (_limits.DailyTokenBudget > 0)
+        if (request.Kind == UsageKind.Question && _limits.DailyTokenBudget > 0)
         {
             var (ledger, _) = await ReadAsync(BudgetPartition, BudgetRow, cancellationToken).ConfigureAwait(false);
             var budget = BudgetLedger.Parse(ledger);
@@ -52,16 +53,16 @@ public sealed class TableUsageGuard : IUsageGuard, IStoreMaintenance
         var admitted = false;
         await UpdateAsync(
             ClientPartition,
-            request.ClientKey,
+            UsageLimits.CountedUnder(request),
             (json, entity) =>
             {
                 var window = QuestionWindow.Parse(json);
-                admitted = window.TryAdmit(question, _time.GetUtcNow(), _limits.QuestionsPerClientPerHour);
+                admitted = window.TryAdmit(question, _time.GetUtcNow(), _limits.PerClientPerHour(request.Kind));
                 entity["EmptyAfter"] = window.EmptyAfter;
                 return admitted ? window.ToJson() : null;
             },
             cancellationToken).ConfigureAwait(false);
-        return admitted ? UsageDecision.Allow : UsageDecision.Deny("Too many questions this hour.");
+        return admitted ? UsageDecision.Allow : UsageLimits.TooMany(request.Kind);
     }
 
     public async Task<UsageReservation?> ReserveAsync(UsageRequest request, long tokens, CancellationToken cancellationToken = default)

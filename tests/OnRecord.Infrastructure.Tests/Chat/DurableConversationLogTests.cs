@@ -33,6 +33,22 @@ public class DurableConversationLogTests
 
     [Theory]
     [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
+    public async Task Keeps_what_the_chat_model_gets_of_a_posting(string kind)
+    {
+        var place = DurableStores.NewLocation(kind);
+        var log = place.Log(Retention, _time);
+        var id = ConversationId.New();
+
+        await log.AppendAsync(id, new ConversationTurn(_time.Now, "A posting", "The result", ["match_job_posting"]) { HistoryNote = "C#." });
+        await log.AppendAsync(id, new ConversationTurn(_time.Now.AddMinutes(1), "Q", "A", []));
+
+        var turns = (await place.Log(Retention, _time).GetAsync(id))!.Turns;
+        Assert.Equal(["C#.", null], turns.Select(t => t.HistoryNote));
+        Assert.Equal(["match_job_posting"], turns[0].ToolsCalled);
+    }
+
+    [Theory]
+    [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
     public async Task Hides_then_deletes_a_conversation_after_the_retention_period(string kind)
     {
         var log = DurableStores.NewLocation(kind).Log(Retention, _time);
@@ -149,7 +165,7 @@ public class DurableConversationLogTests
     }
 
     [Fact]
-    public async Task Sqlite_adds_the_source_column_to_a_file_from_an_older_version()
+    public async Task Sqlite_adds_the_columns_that_a_file_from_an_older_version_lacks()
     {
         var path = Path.Combine(Path.GetTempPath(), "onrecord-tests", Guid.NewGuid().ToString("N") + ".db");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -173,11 +189,13 @@ public class DurableConversationLogTests
         var log = new SqliteConversationLog(new SqliteChatStore(path), Retention, _time);
         SourceTag.TryParse("newsletter", out var newsletter);
         var fresh = ConversationId.New();
-        await log.AppendAsync(fresh, new ConversationTurn(_time.Now, "Q", "A", []), newsletter);
+        await log.AppendAsync(fresh, new ConversationTurn(_time.Now, "Q", "A", []) { HistoryNote = "C#." }, newsletter);
 
         Assert.Null((await log.GetAsync(old))!.Source);
-        Assert.Equal("Q", (await log.GetAsync(old))!.Turns.Single().Question);
+        var kept = (await log.GetAsync(old))!.Turns.Single();
+        Assert.Equal(("Q", null), (kept.Question, kept.HistoryNote));
         Assert.Equal(newsletter, (await log.GetAsync(fresh))!.Source);
+        Assert.Equal("C#.", (await log.GetAsync(fresh))!.Turns.Single().HistoryNote);
     }
 
     [Fact]

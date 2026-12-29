@@ -51,7 +51,7 @@ public sealed class SqliteConversationLog : IConversationLog, IStoreMaintenance
         }
 
         await using var read = connection.CreateCommand();
-        read.CommandText = "SELECT at, question, answer, tools FROM conversation_turns WHERE conversation_id = $id ORDER BY turn";
+        read.CommandText = "SELECT at, question, answer, tools, history_note FROM conversation_turns WHERE conversation_id = $id ORDER BY turn";
         read.Parameters.AddWithValue("$id", id.Value);
         var turns = new List<ConversationTurn>();
         await using var rows = await read.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -61,7 +61,10 @@ public sealed class SqliteConversationLog : IConversationLog, IStoreMaintenance
                 new DateTimeOffset(rows.GetInt64(0), TimeSpan.Zero),
                 rows.GetString(1),
                 rows.GetString(2),
-                JsonSerializer.Deserialize<List<string>>(rows.GetString(3)) ?? []));
+                JsonSerializer.Deserialize<List<string>>(rows.GetString(3)) ?? [])
+            {
+                HistoryNote = rows.IsDBNull(4) ? null : rows.GetString(4),
+            });
         }
 
         return new Conversation(id, new DateTimeOffset(startedTicks, TimeSpan.Zero), turns) { Source = source };
@@ -88,14 +91,15 @@ public sealed class SqliteConversationLog : IConversationLog, IStoreMaintenance
         await using var insert = connection.CreateCommand();
         insert.Transaction = transaction;
         insert.CommandText = """
-            INSERT INTO conversation_turns (conversation_id, turn, at, question, answer, tools)
-            VALUES ($id, (SELECT COALESCE(MAX(turn), 0) + 1 FROM conversation_turns WHERE conversation_id = $id), $at, $question, $answer, $tools)
+            INSERT INTO conversation_turns (conversation_id, turn, at, question, answer, tools, history_note)
+            VALUES ($id, (SELECT COALESCE(MAX(turn), 0) + 1 FROM conversation_turns WHERE conversation_id = $id), $at, $question, $answer, $tools, $note)
             """;
         insert.Parameters.AddWithValue("$id", id.Value);
         insert.Parameters.AddWithValue("$at", turn.At.UtcTicks);
         insert.Parameters.AddWithValue("$question", turn.Question);
         insert.Parameters.AddWithValue("$answer", turn.Answer);
         insert.Parameters.AddWithValue("$tools", JsonSerializer.Serialize(turn.ToolsCalled));
+        insert.Parameters.AddWithValue("$note", turn.HistoryNote is { } note ? note : DBNull.Value);
         await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }

@@ -36,13 +36,13 @@ The chat API needs a model API key; see [Chat API](#chat-api), or [Containers](#
 | Project | Role |
 | --- | --- |
 | `OnRecord.Domain` | The knowledge model (profile, roles, projects, skills, FAQ, disclosure policy) and its validation. No dependencies. |
-| `OnRecord.Application` | Ports (`IKnowledgeStore`, `IChatModel`, `ITextEmbedder`, `IUsageGuard`, `IConversationLog`), `RecordQueries`: deterministic lookups that back every tool, `RecordToolbox`: the lookups as model tools, `RecordSearch`: the optional search that tells the chatbot where to look, and `AnswerVisitorQuestion`: the chatbot's tool loop. |
+| `OnRecord.Application` | Ports (`IKnowledgeStore`, `IChatModel`, `ITextEmbedder`, `IUsageGuard`, `IConversationLog`), `RecordQueries`: deterministic lookups that back every tool, `RecordToolbox`: the lookups as model tools, `RecordSearch`: the optional search that tells the chatbot where to look, `AnswerVisitorQuestion`: the chatbot's tool loop, and `MatchJobPosting`: what is on record for each requirement of a pasted job posting. |
 | `OnRecord.Infrastructure` | Adapters. `FileKnowledgeStore` reads and validates a knowledge folder. `AnthropicChatModel` calls Claude through the official Anthropic SDK; `ChatClientChatModel` adapts any `Microsoft.Extensions.AI` `IChatClient`. Usage limits and the conversation log are kept in a SQLite file by default (`SqliteUsageGuard`, `SqliteConversationLog`), or in memory for tests. |
 | `OnRecord.Infrastructure.AzureIdentity` | Optional adapter: signs in to the Claude API with an Azure managed identity instead of an API key (`azure-managed-identity` token source). |
 | `OnRecord.Infrastructure.LocalSearch` | Optional adapter: runs a small embedding model in the chat API, so the chat finds work described in other words (`MiniLmEmbedder`). See [docs/search.md](docs/search.md). |
 | `OnRecord.Infrastructure.AzureTables` | Optional adapter: usage limits and the conversation log in Azure Table Storage, for hosts that run several instances. Nothing else depends on Azure. |
 | `OnRecord.McpServer` | Host. Serves the lookups as MCP tools over Streamable HTTP at `/mcp`. |
-| `OnRecord.ChatApi` | Host. Answers visitors' questions at `POST /chat`. |
+| `OnRecord.ChatApi` | Host. Answers visitors' questions at `POST /chat`, and matches a pasted job posting at `POST /match`. |
 | `OnRecord.SiteBuilder` | Host. A command line that builds the static site from a knowledge folder: the chat-first landing page with the reference chat front end, the resume page and the overview card (`SiteRenderer` and `StaticSiteBuilder` in Infrastructure). See [docs/static-site.md](docs/static-site.md) and [docs/chat-front-end.md](docs/chat-front-end.md). |
 | `OnRecord.Evals` | Host. A command line that checks a knowledge folder against a suite of normal, tricky and hostile questions (`RecordEvaluator` and `LiveEvaluator` in Application). See [Checking your knowledge folder](#checking-your-knowledge-folder). |
 | `OnRecord.SitePreview` | Dev-only host. Builds the static site at startup and serves it, for a local preview with the chat pointed at a running chat API. Never deployed. |
@@ -53,7 +53,7 @@ The chat API needs a model API key; see [Chat API](#chat-api), or [Containers](#
 
 *Dependencies point inward. The application layer defines the ports, and infrastructure implements them, so the model, storage or cloud can change without touching the core.*
 
-`RecordQueries` provides `GetProfile`, `ListExperience`, `ListEducation`, `ListSkills`, `GetProject`, `FindEvidence(skill)`, `MatchRequirements(requirements)` and `CheckQuestion(question)`. `MatchRequirements` pairs each job requirement with the best projects that show it (three by default), lists each project once for all the requirements, and reports "not on record" instead of guessing. `CheckQuestion` runs before the bot answers: it returns the approved FAQ answers and declined topics whose keywords appear in the question as whole words and phrases, approved answers first. They are candidates: the bot confirms one fits what was asked before giving its reply word for word. `GetProject` matches title words in any order, so "order migration" finds "Live migration of the order platform to Azure SQL". `ListSkills` lists every skill by category with its aliases, how many projects show it and its note, so a caller can use the record's own wording before asking `FindEvidence` about a skill.
+`RecordQueries` provides `GetProfile`, `ListExperience`, `ListEducation`, `ListSkills`, `GetProject`, `FindEvidence(skill)`, `MatchRequirements(requirements)` and `CheckQuestion(question)`. `MatchRequirements` pairs each job requirement with the best projects that show it (three by default), lists each project once for all the requirements, gives every matched skill its own status, and reports "not on record" instead of guessing. `MatchLine(line)` finds the same skills for a [job match](#matching-a-job-posting), and also says where in the line each one is. `CheckQuestion` runs before the bot answers: it returns the approved FAQ answers and declined topics whose keywords appear in the question as whole words and phrases, approved answers first. They are candidates: the bot confirms one fits what was asked before giving its reply word for word. `GetProject` matches title words in any order, so "order migration" finds "Live migration of the order platform to Azure SQL". `ListSkills` lists every skill by category with its aliases, how many projects show it and its note, so a caller can use the record's own wording before asking `FindEvidence` about a skill.
 
 ## MCP server
 
@@ -111,8 +111,9 @@ Settings (in `appsettings.json`, or environment variables such as `Chat__Limits_
 | `Chat:Model:Auth` | `apikey` | How the Anthropic providers sign in: `apikey`, or `workload-identity` (no stored key; an Azure managed identity or a token file). See [Model authentication](docs/hosting.md#model-authentication). |
 | `Chat:Model:MaxOutputTokens` | 4096 | Most tokens in one model reply, including any thinking it does first. |
 | `Chat:Model:Effort` | model default | Optional Claude effort level (`anthropic` / `anthropic-meai` only): `low`, `medium`, `high`, `xhigh` or `max`. `low` usually suits short chat answers. |
-| `Chat:Search:ModelPath` | (none; set in the container image) | The folder with the local search model, which helps the chat find work described in other words. Empty turns the search off. See [docs/search.md](docs/search.md). |
+| `Chat:Search:ModelPath` | (none; set in the container image) | The folder with the local search model, which helps the chat find work described in other words, and puts the projects closest to a job requirement first. Empty turns the search off. See [docs/search.md](docs/search.md). |
 | `Chat:Limits:QuestionsPerClientPerHour` | 30 | Per-visitor limit. Visitors are told apart by an HMAC of their address (see `Chat:ClientKeySecret`). |
+| `Chat:Limits:PostingsPerClientPerHour` | 20 | Per-visitor limit for job postings, counted apart from questions. |
 | `Chat:Limits:DailyTokenBudget` | 1,000,000 | Site-wide model tokens per UTC day (0 for no cap). Every model call first reserves an upper bound: one input token per UTF-8 byte (a byte-level tokenizer never needs more), a fixed allowance for the provider's framing, and the full `MaxOutputTokens`, which includes reasoning. The reservation is then settled to the real usage. Open reservations count, also across UTC midnight, and a call counts against the day it reserved on, so the cap holds across rounds, concurrent questions and the day change. The bound is several times typical usage, so set the budget with headroom. Cache reads count as full input tokens here, so the cap is in tokens, not dollars. |
 | `Chat:Limits:ReservationTimeoutMinutes` | 10 | In the SQLite or Table Storage store, when a reservation that was never settled (its server stopped mid-call) is closed and charged in full. A late settlement corrects it to real usage. Keep it longer than the slowest model call. |
 | `Chat:Log:RetentionDays` | 90 | How long conversations are kept, counted from their first question. |
@@ -125,13 +126,15 @@ Settings (in `appsettings.json`, or environment variables such as `Chat__Limits_
 | `Chat:ClientKeySecret` | (random per start) | At least 32 characters. With it set, a visitor keeps the same limit key across restarts and instances; without it, per-visitor limits start over on every restart. Keep it in a secret store. |
 | `Chat:MaxQuestionLength` | 1000 | Longest question, in characters. |
 | `Chat:MaxToolRounds` | 8 | Most model calls per question. A question that needs a second look (a miss, or a similar skill) can take six or seven. |
-| `Chat:MaxTurnsPerConversation` | 20 | Most questions in one conversation. |
+| `Chat:MaxTurnsPerConversation` | 20 | Most questions and job postings in one conversation. |
 | `Chat:TooLongAnswer` | (a short apology) | The reply when an answer hits `MaxOutputTokens`. |
 | `Chat:HistoryTurns` | 6 | Earlier turns sent to the model as context. |
 | `Chat:MaxSuggestions` | 3 | Most follow-up questions suggested with an answer (0 for none). |
 | `Chat:MaxSources` | 4 | Most sources (resume roles and projects) returned with an answer (0 for none). |
+| `Chat:Match:MaxPostingLength` | 8000 | Longest job posting, in characters. |
+| `Chat:Match:MaxRequirements` | 60 | Most requirement lines in one job posting. |
 | `Chat:ExtraInstructions` | (none) | Your own style rules, added after the engine's rules. |
-| `Chat:AllowedOrigins` | (none) | Origins allowed to call `/chat` from a browser (CORS). |
+| `Chat:AllowedOrigins` | (none) | Origins allowed to call the chat API from a browser (CORS). |
 | `Chat:HumanCheck:Provider` | `altcha` | Self-hosted proof-of-work check before any model call (`none` turns it off; Development turns it off). See [docs/hosting.md](docs/hosting.md#human-check). |
 | `Chat:HumanCheck:Secret` | `Chat:ClientKeySecret`, else random | Signs puzzles and session tokens (32+ characters). Same value on every instance. |
 | `Chat:HumanCheck:MaxNumber` | 100,000 | Puzzle size. |
@@ -139,7 +142,7 @@ Settings (in `appsettings.json`, or environment variables such as `Chat__Limits_
 | `Chat:Proxy:TrustedProxies` | (none) | Addresses or CIDR ranges of the proxies in front of the API. Only they may set the visitor's address. (`Chat:TrustedProxies` still works.) |
 | `Chat:Proxy:ForwardedForHeader` | `X-Forwarded-For` | The header that carries the visitor's address, for an edge service that sends its own. |
 | `Chat:Proxy:ForwardLimit` | 1 | How many proxies sit in front of the API. |
-| `Chat:RateLimits:PerClientPerMinute` | 10 | Requests per visitor per minute on the chat endpoints, before the usage guard or model (0 for none). |
+| `Chat:RateLimits:PerClientPerMinute` | 10 | Requests per visitor per minute on the chat endpoints and `POST /match`, before the usage guard or model (0 for none). |
 | `Chat:RateLimits:AllClientsPerMinute` | 300 | Requests from everyone together per minute (0 for none). |
 | `Chat:RateLimits:MaxConcurrent` | 32 | Requests handled at once (0 for none). |
 
@@ -149,9 +152,27 @@ All settings are checked at startup: a missing model id, an unknown effort level
 
 Custom hosts can also wire `ChatClientChatModel` around any other `Microsoft.Extensions.AI` `IChatClient` (OpenAI, Azure OpenAI, Gemini, Ollama). Any provider backed by `IHttpClientFactory` should configure its own timeouts or opt out of `ServiceDefaults`'s 10s default attempt timeout so long model calls are not cut off.
 
-Limits and the log are kept in a SQLite file by default, so they survive restarts; see [docs/hosting.md](docs/hosting.md) for the other stores and for running several instances. **What the log keeps.** For each turn: the time, the question and answer text, and the names of the tools called, under the random conversation id, for `Chat:Log:RetentionDays`. Email addresses and phone numbers are masked as `[email]` and `[phone]` before saving. No address or client key is stored. Anything else a visitor types stays in the text as typed, so a question like "I'm Sam from Contoso" identifies them. Say so in the notice by the chat box. A host that needs more than this should add its own redaction in its `IConversationLog`.
+Limits and the log are kept in a SQLite file by default, so they survive restarts; see [docs/hosting.md](docs/hosting.md) for the other stores and for running several instances. **What the log keeps.** For each turn: the time, the question and answer text, and the names of the tools called, under the random conversation id, for `Chat:Log:RetentionDays`. A job posting is a turn too, with the whole posting as the question and what was on record as the answer. Email addresses and phone numbers are masked as `[email]` and `[phone]` before saving. No address or client key is stored. Anything else a visitor types or pastes stays in the text, so a question like "I'm Sam from Contoso" identifies them, and a job posting can name a recruiter. Say so in the notice by the chat box. A host that needs more than this should add its own redaction in its `IConversationLog`.
 
-One question at a time per conversation is enforced inside one process. Across instances, the Table Storage log never loses a turn (two appends can't take the same turn number), but two overlapping follow-ups may each miss the other's turn, so run the chat API as a single instance unless that is acceptable.
+One question or job posting at a time per conversation is enforced inside one process. Across instances, the Table Storage log never loses a turn (two appends can't take the same turn number), but two overlapping follow-ups may each miss the other's turn, so run the chat API as a single instance unless that is acceptable.
+
+### Matching a job posting
+
+`POST /match` takes `{ "posting": "...", "conversationId": "..." }`, with the text of a whole job posting as a visitor pastes it, and shows what is on record for each requirement. No model is called, so it costs nothing, and works when the model is down or the daily token budget is spent.
+
+```
+curl -s localhost:5081/match -H 'Content-Type: application/json' -d '{"posting":"Requirements\n- 5+ years of C#\n- Azure SQL on Kubernetes\n- Kafka"}'
+```
+
+It returns `{ "conversationId", "outcome", "answer", "requirements", "skipped" }`. Each requirement has:
+
+- `text`, in the posting's own words, and `niceToHave`;
+- `matches`: every place in the text that names a skill on record (`start` and `length`, counted the way JavaScript counts characters), with that `skill`, its own `status` and its `note`;
+- `sources`: every project that shows one of those skills, best first, as in `POST /chat`, with the `skills` it shows.
+
+A match says that a word is on record, never that the requirement is met. `skipped` holds the posting's other lines, so nothing disappears silently. `outcome` is `Matched`, `NoRequirements`, `Rejected` (blank, too long, only a link, or too many requirements), `LimitReached` or `Unavailable`. When there is no result, `answer` says what to tell the visitor.
+
+The link `source`, the status codes, the request rate limits and the human check work as in `POST /chat`. The posting becomes a turn of the conversation, but none of its text goes to the model with a later question: only the names of the skills it matched. The front end doesn't use it yet. [docs/job-match.md](docs/job-match.md) has the plan, how a posting is read, and the reasons.
 
 ## Containers
 
@@ -176,7 +197,7 @@ dotnet run --project src/OnRecord.AppHost
 ```
 
 - **First-run parameters:** `knowledge-path` defaults to `examples/jordan-sample`. On the first run, the Aspire dashboard prompts for `chat-model` (for example, `claude-opus-5-5`) and `anthropic-api-key` (masked as a secret) and saves them to `OnRecord.AppHost`'s User Secrets. (Standalone `OnRecord.ChatApi` continues reading its own User Secrets or `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` directly.) Launch profiles: `https (Sample)` switches back to `examples/jordan-sample` and default site templates without editing User Secrets; `https (MEAI)` runs Claude through `Microsoft.Extensions.AI` (`anthropic-meai`) with `gen_ai.*` traces and metrics; `https (Gemini)` runs Google AI Studio Gemini (`gemini`) using its own `gemini-model` (for example a current Gemini Flash model id) and `gemini-api-key` User Secrets so you can switch between Claude and Gemini without overwriting keys; `http` runs without a local HTTPS dev certificate.
-- **Observability & health probes:** Both hosts call `AddServiceDefaults()` and `MapDefaultEndpoints()`, exposing plain-text readiness (`/health`) and liveness (`/alive`) probes suitable for container orchestrators, and emitting custom `System.Diagnostics` spans and metrics (`chat.ask`, `chat.model_call`, `chat.tool_call`, `mcp.tool_call`, token counts and durations) alongside standard `gen_ai.*` telemetry when using an `IChatClient` pipeline (`UseOpenTelemetry` with `EnableSensitiveData = false`). Telemetry contains operational metadata only — never visitor questions, answers, tool arguments, IP addresses or client keys. Export uses standard OTLP whenever `OTEL_EXPORTER_OTLP_ENDPOINT` is set (the local Aspire dashboard or any OTLP collector) and opts into Azure Monitor only when `APPLICATIONINSIGHTS_CONNECTION_STRING` is set (add `APPLICATIONINSIGHTS_AUTHENTICATION_STRING=Authorization=AAD;ClientId=<client id>` to send with a managed identity when the resource has local authentication off; see [docs/containers.md](docs/containers.md)).
+- **Observability & health probes:** Both hosts call `AddServiceDefaults()` and `MapDefaultEndpoints()`, exposing plain-text readiness (`/health`) and liveness (`/alive`) probes suitable for container orchestrators, and emitting custom `System.Diagnostics` spans and metrics (`chat.ask`, `chat.model_call`, `chat.tool_call`, `job.match`, `mcp.tool_call`, token counts and durations) alongside standard `gen_ai.*` telemetry when using an `IChatClient` pipeline (`UseOpenTelemetry` with `EnableSensitiveData = false`). Telemetry contains operational metadata only — never visitor questions, job postings, answers, tool arguments, IP addresses or client keys. Export uses standard OTLP whenever `OTEL_EXPORTER_OTLP_ENDPOINT` is set (the local Aspire dashboard or any OTLP collector) and opts into Azure Monitor only when `APPLICATIONINSIGHTS_CONNECTION_STRING` is set (add `APPLICATIONINSIGHTS_AUTHENTICATION_STRING=Authorization=AAD;ClientId=<client id>` to send with a managed identity when the resource has local authentication off; see [docs/containers.md](docs/containers.md)).
 - **Site preview:** the `site-preview` resource (`OnRecord.SitePreview`, dev only) builds the landing page, chat and resume page from `knowledge-path` at startup, points the chat at `chat-api` and adds its origin to `chat-api`'s `Chat:AllowedOrigins`. Open **Site preview** in the dashboard; restart the resource to pick up knowledge edits. To preview a site's own templates and `site.css`, set the optional `site-templates` parameter (for example `dotnet user-secrets set Parameters:site-templates <folder> --project src/OnRecord.AppHost`). See [docs/chat-front-end.md](docs/chat-front-end.md).
 - **Zero runtime lock-in:** `OnRecord.AppHost` is dev-time orchestration only and requires no Docker or cloud services. Both `OnRecord.ChatApi` and `OnRecord.McpServer` continue to run standalone (`dotnet run` or plain container images) with ordinary environment variables and User Secrets.
 

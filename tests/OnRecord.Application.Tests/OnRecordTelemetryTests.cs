@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Text.Json;
 using OnRecord.Application.Chat;
+using OnRecord.Application.JobMatch;
 using OnRecord.Application.Ports;
 using OnRecord.Application.Queries;
 using OnRecord.Application.Telemetry;
@@ -171,6 +172,43 @@ public sealed class OnRecordTelemetryTests
     }
 
     [Fact]
+    public async Task Records_a_job_match_by_its_counts_and_never_its_text()
+    {
+        const string secretErrorMessage = "SECRET-STORE-ERROR-662";
+        const string sentinelClientKey = "SECRET-CLIENT-KEY-773";
+        using var meterFactory = new TestMeterFactory();
+        var metrics = new OnRecordMetrics(meterFactory);
+        var activities = new ConcurrentBag<Activity>();
+        var measurements = new List<RecordedMeasurement>();
+
+        MatchJobPosting Match(IConversationLog log) =>
+            new(new RecordQueries(RecordQueriesTests.Knowledge()), _guard, log, _options, new JobMatchOptions(), metrics: metrics);
+
+        using var testRoot = new Activity("telemetry-test-root").Start();
+        using (StartActivityListener(testRoot.TraceId, activities))
+        using (StartMeterListener(meterFactory, measurements))
+        {
+            await Match(_log).MatchAsync(new JobPosting("Requirements\n- C# at sea\n- Kafka\nBenefits\n- Free lunch", null, sentinelClientKey));
+            await Match(_log).MatchAsync(new JobPosting(" ", null, sentinelClientKey));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => Match(new FailingLog(new InvalidOperationException(secretErrorMessage)))
+                .MatchAsync(new JobPosting("Kafka", null, sentinelClientKey)));
+        }
+
+        var spans = activities.Where(a => a.OperationName == "job.match").ToDictionary(a => (string)a.GetTagItem("onrecord.match.outcome")!);
+        Assert.Equal(["Matched", "Rejected", "Unavailable"], spans.Keys.Order());
+        Assert.Equal(2, spans["Matched"].GetTagItem("onrecord.match.requirements"));
+        Assert.Equal(1, spans["Matched"].GetTagItem("onrecord.match.requirements_found"));
+        Assert.Equal(1, spans["Matched"].GetTagItem("onrecord.match.lines_skipped"));
+        Assert.Equal(ActivityStatusCode.Error, spans["Unavailable"].Status);
+
+        Assert.Equal(
+            ["Matched", "Rejected", "Unavailable"],
+            measurements.Where(m => m.Name == "onrecord.match.postings").Select(m => (string)m.Tags["onrecord.match.outcome"]!).Order());
+        Assert.Equal(3, measurements.Count(m => m.Name == "onrecord.match.duration"));
+        AssertNoPii(activities, measurements, secretErrorMessage, sentinelClientKey, "C#", "at sea", "Kafka", "lunch");
+    }
+
+    [Fact]
     public void Domain_and_application_have_no_aspire_or_opentelemetry_dependencies()
     {
         var assemblies = new[]
@@ -296,6 +334,13 @@ public sealed class OnRecordTelemetryTests
 
             _meters.Clear();
         }
+    }
+
+    private sealed class FailingLog(Exception failure) : IConversationLog
+    {
+        public Task<Conversation?> GetAsync(ConversationId id, CancellationToken cancellationToken = default) => Task.FromResult<Conversation?>(null);
+
+        public Task AppendAsync(ConversationId id, ConversationTurn turn, CancellationToken cancellationToken = default) => Task.FromException(failure);
     }
 
     private sealed class FailingModel(Exception failure) : IChatModel

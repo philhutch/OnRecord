@@ -10,6 +10,8 @@ public class InMemoryUsageGuardTests
 
     private static UsageRequest From(string client) => new(client, ConversationId.New());
 
+    private static UsageRequest PostingFrom(string client) => From(client) with { Kind = UsageKind.Posting };
+
     [Fact]
     public async Task Limits_questions_per_client_per_hour()
     {
@@ -22,6 +24,24 @@ public class InMemoryUsageGuardTests
 
         _time.Now = _time.Now.AddMinutes(61);
         Assert.True((await guard.CheckAsync(From("a"))).Allowed);
+    }
+
+    [Fact]
+    public async Task Counts_postings_apart_from_questions()
+    {
+        var guard = new InMemoryUsageGuard(new UsageLimits { QuestionsPerClientPerHour = 1, PostingsPerClientPerHour = 2 }, _time);
+
+        Assert.True((await guard.CheckAsync(PostingFrom("a"))).Allowed);
+        Assert.True((await guard.CheckAsync(PostingFrom("a"))).Allowed);
+        var third = await guard.CheckAsync(PostingFrom("a"));
+        Assert.Equal((false, "Too many postings this hour."), (third.Allowed, third.Reason));
+        Assert.True((await guard.CheckAsync(PostingFrom("b"))).Allowed);
+        Assert.True((await guard.CheckAsync(From("a"))).Allowed);
+        var question = await guard.CheckAsync(From("a"));
+        Assert.Equal((false, "Too many questions this hour."), (question.Allowed, question.Reason));
+
+        _time.Now = _time.Now.AddMinutes(61);
+        Assert.True((await guard.CheckAsync(PostingFrom("a"))).Allowed);
     }
 
     [Fact]
@@ -54,7 +74,7 @@ public class InMemoryUsageGuardTests
     }
 
     [Fact]
-    public async Task A_spent_budget_also_stops_new_questions()
+    public async Task A_spent_budget_also_stops_new_questions_but_no_posting()
     {
         var guard = new InMemoryUsageGuard(new UsageLimits { DailyTokenBudget = 1000 }, _time);
 
@@ -62,6 +82,7 @@ public class InMemoryUsageGuardTests
         await guard.SettleAsync(held!, new ChatUsage(900, 100));
 
         Assert.False((await guard.CheckAsync(From("b"))).Allowed);
+        Assert.True((await guard.CheckAsync(PostingFrom("b"))).Allowed); // it costs no tokens
     }
 
     [Fact]
@@ -108,12 +129,19 @@ public class InMemoryUsageGuardTests
     }
 
     [Theory]
-    [InlineData(0, 1000)]
-    [InlineData(30, -1)]
-    public void Rejects_limits_out_of_range(int questionsPerHour, long dailyBudget)
+    [InlineData(0, 20, 1000)]
+    [InlineData(30, 0, 1000)]
+    [InlineData(30, 20, -1)]
+    public void Rejects_limits_out_of_range(int questionsPerHour, int postingsPerHour, long dailyBudget)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new InMemoryUsageGuard(
-            new UsageLimits { QuestionsPerClientPerHour = questionsPerHour, DailyTokenBudget = dailyBudget }, _time));
+        var limits = new UsageLimits
+        {
+            QuestionsPerClientPerHour = questionsPerHour,
+            PostingsPerClientPerHour = postingsPerHour,
+            DailyTokenBudget = dailyBudget,
+        };
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new InMemoryUsageGuard(limits, _time));
     }
 
     [Fact]

@@ -18,7 +18,7 @@ A change is **breaking** when a site that upgrades has to change something of it
 - the knowledge format ([knowledge-format.md](knowledge-format.md)), such as a renamed field or a new required file;
 - SiteBuilder options or the template files a site overrides with `--templates`;
 - host settings (configuration keys, environment variables, the image's paths or ports);
-- the shape of `POST /chat`, the MCP tools, or the eval suite format.
+- the shape of `POST /chat` or `POST /match`, the MCP tools, or the eval suite format.
 
 There are no floating tags such as `v0` or `v0.1`. A site pins one exact version, so a deploy never picks up an engine change that nobody reviewed.
 

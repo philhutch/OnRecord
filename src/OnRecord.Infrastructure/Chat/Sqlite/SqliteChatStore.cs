@@ -41,6 +41,7 @@ public sealed class SqliteChatStore
             question TEXT NOT NULL,
             answer TEXT NOT NULL,
             tools TEXT NOT NULL,
+            history_note TEXT,
             PRIMARY KEY (conversation_id, turn)
         );
         """;
@@ -101,12 +102,20 @@ public sealed class SqliteChatStore
     /// <summary>Brings a file made by an older version up to date. Each step only adds; nothing is rewritten.</summary>
     private static void AddMissingColumns(SqliteConnection connection)
     {
+        AddTextColumn(connection, "conversations", "source");
+        AddTextColumn(connection, "conversation_turns", "history_note");
+    }
+
+    private static void AddTextColumn(SqliteConnection connection, string table, string column)
+    {
         using var columns = connection.CreateCommand();
-        columns.CommandText = "SELECT COUNT(*) FROM pragma_table_info('conversations') WHERE name = 'source'";
+        columns.CommandText = "SELECT COUNT(*) FROM pragma_table_info($table) WHERE name = $column";
+        columns.Parameters.AddWithValue("$table", table);
+        columns.Parameters.AddWithValue("$column", column);
         if ((long)columns.ExecuteScalar()! == 0)
         {
             using var add = connection.CreateCommand();
-            add.CommandText = "ALTER TABLE conversations ADD COLUMN source TEXT";
+            add.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} TEXT";
             try
             {
                 add.ExecuteNonQuery();

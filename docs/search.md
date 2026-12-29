@@ -2,7 +2,7 @@
 
 Visitors don't use the record's own words. "How do you stop one customer from seeing another's data?" is a question about a project whose page says "tenant" and "query filter". The lookups match words and aliases, so without help the chat model may miss that project and answer that it isn't on record.
 
-The local search closes that gap. It runs a small AI model inside the chat API and tells the chat model where on record to look.
+The local search closes that gap. It runs a small AI model inside the chat API and tells the chat model where on record to look. It also [puts projects in order](#in-a-job-match) when a visitor pastes a job posting.
 
 ## What happens to a question
 
@@ -23,9 +23,15 @@ The local search closes that gap. It runs a small AI model inside the chat API a
 - **Nothing leaves the process.** The search model runs on the CPU, with ONNX Runtime. It makes no network calls.
 - **It doesn't write anything.** The model only compares texts. `RecordQueries`, the lookups behind every answer, doesn't use it, and neither does the MCP server.
 
+## In a job match
+
+For a [pasted job posting](job-match.md), the same passages and scores decide which projects come first. A line such as "C# and identity and access management" finds every project that shows C#, and the search puts the one about sign-in ahead of newer ones.
+
+It only changes the order. Every project is there because it shows a skill that the line names, and one that shows more of those skills still goes first. When the search is off or fails, the newest go first. A posting of 60 lines takes about half a second on a quarter of a CPU.
+
 ## Turning it on or off
 
-`Chat:Search:ModelPath` is the folder that holds the model. Without it, the search is off and the chat works as before.
+`Chat:Search:ModelPath` is the folder that holds the model. Without it, the search is off. The chat and the job match still work.
 
 - **Container image:** the model is in the image, and the search is on. To turn it off, set `Chat__Search__ModelPath` to an empty value.
 - **Running from source:** the search is off. To turn it on, get the model (22 MB) and point the setting at it:

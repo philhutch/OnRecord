@@ -1,13 +1,14 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using OnRecord.Application.Chat;
+using OnRecord.Application.JobMatch;
 
 namespace OnRecord.Application.Telemetry;
 
 /// <summary>
 /// DI-managed <see cref="Meter"/> instruments for OnRecord, created through the built-in <see cref="IMeterFactory"/>.
 /// Records operational metadata only (outcomes, round counts, known tool names, token counts, duration) — never
-/// visitor questions, answers, tool arguments, IP addresses or client keys.
+/// visitor questions, job postings, answers, tool arguments, IP addresses or client keys.
 /// </summary>
 public sealed class OnRecordMetrics
 {
@@ -17,6 +18,8 @@ public sealed class OnRecordMetrics
     private readonly Counter<long> _chatTokensReserved;
     private readonly Counter<long> _chatTokensInput;
     private readonly Counter<long> _chatTokensOutput;
+    private readonly Counter<long> _matchPostings;
+    private readonly Histogram<double> _matchDuration;
     private readonly Counter<long> _toolCalls;
     private readonly Histogram<double> _toolDuration;
 
@@ -55,6 +58,16 @@ public sealed class OnRecordMetrics
             unit: "{token}",
             description: "Actual output tokens reported by the chat model.");
 
+        _matchPostings = meter.CreateCounter<long>(
+            "onrecord.match.postings",
+            unit: "{posting}",
+            description: "Number of job postings handled.");
+
+        _matchDuration = meter.CreateHistogram<double>(
+            "onrecord.match.duration",
+            unit: "ms",
+            description: "End-to-end duration of matching a job posting.");
+
         _toolCalls = meter.CreateCounter<long>(
             "onrecord.tool.calls",
             unit: "{call}",
@@ -75,6 +88,13 @@ public sealed class OnRecordMetrics
         {
             _chatRounds.Record(rounds);
         }
+    }
+
+    public void RecordJobMatch(JobMatchOutcome outcome, TimeSpan duration)
+    {
+        var tags = new TagList { { "onrecord.match.outcome", outcome.ToString() } };
+        _matchPostings.Add(1, tags);
+        _matchDuration.Record(duration.TotalMilliseconds, tags);
     }
 
     public void RecordTokenReservation(long reservedTokens)

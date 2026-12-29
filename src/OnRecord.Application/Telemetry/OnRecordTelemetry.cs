@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using OnRecord.Application.Chat;
+using OnRecord.Application.JobMatch;
 using OnRecord.Application.Tools;
 
 namespace OnRecord.Application.Telemetry;
@@ -7,7 +8,7 @@ namespace OnRecord.Application.Telemetry;
 /// <summary>
 /// Built-in <see cref="System.Diagnostics"/> tracing helpers for OnRecord.
 /// Records operational metadata only (outcomes, round counts, known tool names, token counts, duration) — never
-/// visitor questions, answers, tool arguments, IP addresses or client keys.
+/// visitor questions, job postings, answers, tool arguments, IP addresses or client keys.
 /// </summary>
 public static class OnRecordTelemetry
 {
@@ -33,6 +34,9 @@ public static class OnRecordTelemetry
 
     public static Activity? StartChatAsk() =>
         ActivitySource.StartActivity("chat.ask", ActivityKind.Internal);
+
+    public static Activity? StartJobMatch() =>
+        ActivitySource.StartActivity("job.match", ActivityKind.Internal);
 
     public static Activity? StartModelCall(int round, long reservedTokens)
     {
@@ -88,6 +92,21 @@ public static class OnRecordTelemetry
         }
 
         metrics?.RecordChatOutcome(outcome, duration, rounds);
+    }
+
+    /// <summary>Records how many lines a posting gave and how many of them name a skill on record, never which.</summary>
+    public static void RecordJobMatch(Activity? activity, OnRecordMetrics? metrics, JobMatchResult result, TimeSpan duration)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (activity is not null)
+        {
+            activity.SetTag("onrecord.match.outcome", result.Outcome.ToString());
+            activity.SetTag("onrecord.match.requirements", result.Requirements.Count);
+            activity.SetTag("onrecord.match.requirements_found", result.Requirements.Count(r => r.Places.Count > 0));
+            activity.SetTag("onrecord.match.lines_skipped", result.Skipped.Count);
+        }
+
+        metrics?.RecordJobMatch(result.Outcome, duration);
     }
 
     public static void RecordModelUsage(Activity? activity, OnRecordMetrics? metrics, ChatUsage usage, ChatStopReason stopReason)

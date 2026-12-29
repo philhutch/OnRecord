@@ -12,6 +12,8 @@ public class DurableUsageGuardTests
 
     private static UsageRequest From(string client) => new(client, ConversationId.New());
 
+    private static UsageRequest PostingFrom(string client) => From(client) with { Kind = UsageKind.Posting };
+
     [Theory]
     [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
     public async Task Limits_questions_per_client_per_hour_across_restarts(string kind)
@@ -33,6 +35,29 @@ public class DurableUsageGuardTests
 
     [Theory]
     [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
+    public async Task Counts_postings_apart_from_questions_across_restarts(string kind)
+    {
+        var place = DurableStores.NewLocation(kind);
+        var limits = new UsageLimits { QuestionsPerClientPerHour = 1, PostingsPerClientPerHour = 2 };
+        var guard = place.Guard(limits, _time);
+
+        Assert.True((await guard.CheckAsync(PostingFrom("a"))).Allowed);
+        Assert.True((await guard.CheckAsync(PostingFrom("a"))).Allowed);
+
+        var restarted = place.Guard(limits, _time);
+        var third = await restarted.CheckAsync(PostingFrom("a"));
+        Assert.Equal((false, "Too many postings this hour."), (third.Allowed, third.Reason));
+        Assert.True((await restarted.CheckAsync(PostingFrom("b"))).Allowed);
+        Assert.True((await restarted.CheckAsync(From("a"))).Allowed);
+        var question = await restarted.CheckAsync(From("a"));
+        Assert.Equal((false, "Too many questions this hour."), (question.Allowed, question.Reason));
+
+        _time.Now = _time.Now.AddMinutes(61);
+        Assert.True((await restarted.CheckAsync(PostingFrom("a"))).Allowed);
+    }
+
+    [Theory]
+    [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
     public async Task Reservations_hold_the_budget_and_settle_to_real_usage_across_restarts(string kind)
     {
         var place = DurableStores.NewLocation(kind);
@@ -49,6 +74,7 @@ public class DurableUsageGuardTests
         Assert.NotNull(await restarted.ReserveAsync(From("b"), 800)); // 200 used, 800 free
         Assert.Null(await restarted.ReserveAsync(From("b"), 1));
         Assert.False((await restarted.CheckAsync(From("c"))).Allowed); // a spent budget also stops new questions
+        Assert.True((await restarted.CheckAsync(PostingFrom("c"))).Allowed); // but no posting, which costs no tokens
     }
 
     [Theory]

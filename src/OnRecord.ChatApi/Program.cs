@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Anthropic;
 using Anthropic.Models.Messages;
 using OnRecord.Application.Chat;
+using OnRecord.Application.JobMatch;
 using OnRecord.Application.Ports;
 using OnRecord.Application.Queries;
 using OnRecord.Application.Search;
@@ -21,7 +22,8 @@ using System.Text.Json.Nodes;
 using ChatOptions = OnRecord.Application.Chat.ChatOptions;
 
 // A thin host: it loads one knowledge folder and answers visitors' questions with a language model that can only
-// call the RecordQueries lookups. Nothing here decides what is true.
+// call the RecordQueries lookups. It also matches a pasted job posting with the record, without that model. Nothing here
+// decides what is true.
 // "--cleanup" deletes expired conversations and limit rows, then exits: for a scheduled job next to a host that
 // scales to zero and so may never run its own cleanup timer.
 var cleanupOnly = args.Contains("--cleanup", StringComparer.Ordinal);
@@ -48,11 +50,13 @@ builder.Services.AddSingleton<RecordToolbox>();
 
 var chatSection = builder.Configuration.GetSection("Chat");
 var chatOptions = chatSection.Get<ChatOptions>() ?? new ChatOptions();
+var matchOptions = chatSection.GetSection("Match").Get<JobMatchOptions>() ?? new JobMatchOptions();
 var limits = chatSection.GetSection("Limits").Get<UsageLimits>() ?? new UsageLimits();
 var modelOptions = chatSection.GetSection("Model").Get<AnthropicChatModelOptions>() ?? new AnthropicChatModelOptions();
 var retentionDays = chatSection.GetValue("Log:RetentionDays", 90);
 
 builder.Services.AddSingleton(chatOptions);
+builder.Services.AddSingleton(matchOptions);
 builder.Services.AddSingleton(TimeProvider.System);
 limits.Validate();
 chatOptions.Validate();
@@ -187,28 +191,35 @@ if (!string.IsNullOrWhiteSpace(searchModelPath))
         var search = new RecordSearch(
             services.GetRequiredService<KnowledgeBase>(),
             services.GetRequiredService<ITextEmbedder>(),
-            ex => logger.LogError(ex, "The local search failed. This question is answered without search hints."));
+            ex => logger.LogError(ex, "The local search failed. This question or job posting goes on without it."));
         logger.LogInformation("Local search is on: {Count} passages read in {Milliseconds} ms.",
             search.PassageCount, (int)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         return search;
     });
 }
 
+builder.Services.AddSingleton<ConversationGates>();
 builder.Services.AddSingleton<AnswerVisitorQuestion>();
+builder.Services.AddSingleton<MatchJobPosting>();
 builder.Services.AddSingleton(services => new ClientKeys(services.GetRequiredService<IConfiguration>()["Chat:ClientKeySecret"]));
 
-// An OpenAPI document and a Swagger page for trying /chat by hand. Only served in Development (see below).
+// An OpenAPI document and a Swagger page for trying /chat and /match by hand. Only served in Development (see below).
 if (builder.Environment.IsDevelopment())
 {
     builder.Services.AddOpenApi(openApi => openApi.AddOperationTransformer((operation, context, _) =>
     {
-        // Prefill the POST /chat form with a first question rather than a blank body.
-        if (HttpMethods.IsPost(context.Description.HttpMethod ?? "")
-            && string.Equals(context.Description.RelativePath, "chat", StringComparison.OrdinalIgnoreCase)
+        // Prefill the forms with a first question and a short posting rather than a blank body.
+        JsonObject? example = context.Description.RelativePath?.ToLowerInvariant() switch
+        {
+            "chat" => new JsonObject { ["message"] = "What has this person built with Azure?" },
+            "match" => new JsonObject { ["posting"] = "Requirements\n- 5+ years of C# and .NET\n- Kafka\nNice to have\n- Kubernetes" },
+            _ => null,
+        };
+        if (example is not null
             && operation.RequestBody?.Content?.TryGetValue("application/json", out var json) == true
             && json is OpenApiMediaType media)
         {
-            media.Example = new JsonObject { ["message"] = "What has this person built with Azure?" };
+            media.Example = example;
         }
 
         return Task.CompletedTask;
@@ -239,6 +250,7 @@ if (cleanupOnly)
 
 // Load the folder and check the model, limit and log settings now, so a broken setup stops the server at startup.
 _ = app.Services.GetRequiredService<AnswerVisitorQuestion>();
+_ = app.Services.GetRequiredService<MatchJobPosting>();
 if (humanCheck)
 {
     _ = app.Services.GetRequiredService<StartVisitorSession>();
@@ -263,7 +275,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapDefaultEndpoints();
-app.MapGet("/", () => "OnRecord chat API. POST a question to /chat.").ExcludeFromDescription();
+app.MapGet("/", () => "OnRecord chat API. POST a question to /chat, or a job posting to /match.").ExcludeFromDescription();
 if (humanCheck)
 {
     app.MapHumanCheck();
@@ -281,9 +293,21 @@ var chatEndpoint = app.MapPost("/chat", ChatEndpoint.HandleAsync)
     .Produces<ChatResponseBody>(StatusCodes.Status429TooManyRequests)
     .Produces<ChatResponseBody>(StatusCodes.Status401Unauthorized)
     .Produces<ChatResponseBody>(StatusCodes.Status503ServiceUnavailable);
+var matchEndpoint = app.MapPost("/match", MatchEndpoint.HandleAsync)
+    .RequireChatRateLimits()
+    .WithTags("Job match")
+    .WithSummary("Show what is on record for each requirement of a job posting.")
+    .WithDescription("Paste the posting's text as it is. Each requirement line comes back with the words in it that name a skill on record, "
+        + "and the projects that show those skills. No model is called. A match says that a word is on record, not that the requirement is met.")
+    .Produces<MatchResponseBody>(StatusCodes.Status200OK)
+    .Produces<MatchResponseBody>(StatusCodes.Status400BadRequest)
+    .Produces<MatchResponseBody>(StatusCodes.Status429TooManyRequests)
+    .Produces<ChatResponseBody>(StatusCodes.Status401Unauthorized)
+    .Produces<MatchResponseBody>(StatusCodes.Status503ServiceUnavailable);
 if (humanCheck)
 {
     chatEndpoint.RequireSessionToken();
+    matchEndpoint.RequireSessionToken();
 }
 
 app.Run();
