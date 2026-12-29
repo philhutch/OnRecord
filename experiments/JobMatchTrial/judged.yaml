@@ -1,0 +1,279 @@
+# Sentences that a version or the local search picked and that lines.yaml doesn't list, judged one by one from the line and the
+# sentence alone. The rule is in README.md.
+
+- line: "Angular or Vue.js"
+  sentence: "Put Azure Front Door in front of the shops, with rules that stop common attacks before they reach the servers."
+  fits: false
+  why: "other work"
+- line: "PostgreSQL or MySQL"
+  sentence: "Rewrote the eleven slowest queries and their indexes, and halved the load on the database."
+  fits: true
+  why: "tuning queries on a relational database"
+- line: "Testing two versions of a page with real users"
+  sentence: "Compared every new version page by page with 500 saved forms."
+  fits: false
+  why: "compares printed forms, without users"
+- line: "Provisioning cloud infrastructure from code"
+  sentence: "Moved the code from a network drive to Git, and showed the team how to work with branches."
+  fits: false
+  why: "other work"
+- line: "Terraform or Pulumi"
+  sentence: "Ran in Docker containers on Azure Container Apps, with more of them before the holidays."
+  fits: false
+  why: "other work"
+- line: "Disaster recovery, including regular restore tests"
+  sentence: "Built the Azure DevOps pipelines that run the tests, release to a staging slot and wait for one approval."
+  fits: false
+  why: "other work"
+- line: "HashiCorp Nomad"
+  sentence: "Groups in the retailer's directory decide what a person may do, so that a new employee has the right access on the first day."
+  fits: false
+  why: "other work"
+- line: "Modelling complex business rules together with domain experts"
+  sentence: "Kept those rules in a core project that knows nothing about the database or the web framework."
+  fits: true
+  why: "about the business rules in the code, a part of what the line asks for"
+- line: "Java with Spring Boot"
+  sentence: "Drew 6,000 trucks on a map that moves as their positions come in."
+  fits: false
+  why: "other work"
+- line: "Detecting and preventing payment fraud"
+  sentence: "Finance corrected about 400 payments by hand each month, and nobody could say later why."
+  fits: false
+  why: "other work"
+- line: "Presenting to executives and customers"
+  sentence: "Customers watch their freight move on a map."
+  fits: false
+  why: "other work"
+- line: "Kanban"
+  sentence: "Drew 6,000 trucks on a map that moves as their positions come in."
+  fits: false
+  why: "other work"
+- line: "Taking part in hiring decisions"
+  sentence: "Started one-page decision records, so that a new colleague can read why something is the way it is."
+  fits: false
+  why: "other work"
+- line: "Subversion or Mercurial"
+  sentence: "Split the checkout into six services that each team can release on its own."
+  fits: false
+  why: "other work"
+- line: "Choosing suppliers and comparing their offers"
+  sentence: "Shoppers find a product by the words they use, not the supplier's."
+  fits: false
+  why: "other work"
+- line: "Apache Kafka"
+  sentence: "Used k6 to send ten times the normal traffic before each winter sale."
+  fits: false
+  why: "other work"
+- line: "Describing an HTTP interface so that other teams can generate clients"
+  sentence: "Sets the technical direction of two teams and helps their nine developers grow."
+  fits: false
+  why: "other work"
+- line: "GraphQL"
+  sentence: "Sent each supplier a list of the rows that made no sense, with the reason for each."
+  fits: false
+  why: "other work"
+- line: "Serverless computing"
+  sentence: "Read files of several gigabytes line by line, so that the server never runs out of memory."
+  fits: false
+  why: "other work"
+- line: "Relational databases"
+  sentence: "Brings the database back from a backup every quarter to prove that it can be done, in under two hours."
+  fits: true
+  why: "running a relational database"
+- line: "Tableau"
+  sentence: "Wrote to the old and the new table at once, compared them for three weeks, then switched in one step."
+  fits: false
+  why: "other work"
+- line: "Dealing with bad data from outside sources"
+  sentence: "Checkout was one large application, and a bad release took payments down for everyone."
+  fits: false
+  why: "other work"
+- line: "Elasticsearch"
+  sentence: "Kept the results that people ask for most in Redis for five minutes."
+  fits: false
+  why: "about a cache"
+- line: "Finding and fixing common web vulnerabilities"
+  sentence: "Kept those rules in a core project that knows nothing about the database or the web framework."
+  fits: false
+  why: "other work"
+- line: "Deleting personal data when a customer asks"
+  sentence: "Took the customer's details from the company's ERP system, so that nobody types them twice."
+  fits: false
+  why: "other work"
+- line: "NUnit or MSTest"
+  sentence: "Built the Azure DevOps pipelines that run the tests, release to a staging slot and wait for one approval."
+  fits: false
+  why: "runs tests, but is about pipelines"
+- line: "Amazon S3"
+  sentence: "The old pages were slow on phones, and some shoppers couldn't use them at all."
+  fits: false
+  why: "other work"
+- line: "Following one request through several services"
+  sentence: "Put every message on Azure Service Bus, with a queue for each carrier, so that a slow one doesn't hold up the rest."
+  fits: false
+  why: "other work"
+- line: "Datadog or New Relic"
+  sentence: "Read files of several gigabytes line by line, so that the server never runs out of memory."
+  fits: false
+  why: "other work"
+- line: "Being on call for live systems"
+  sentence: "SignalR sends each change to the browser, so that pages don't have to ask every few seconds."
+  fits: false
+  why: "other work"
+- line: "Load testing before busy periods"
+  sentence: "Wrote xUnit tests for each rule before the code, about 900 in the end."
+  fits: false
+  why: "other work"
+- line: "Limiting how often a client may call an API"
+  sentence: "Published the search as an API with an OpenAPI description, and four partner shops built on it."
+  fits: false
+  why: "an API, but no limits"
+- line: "Automating server work with scripts"
+  sentence: "Fixed names that came out as empty squares by choosing a font for each script."
+  fits: false
+  why: "other work"
+- line: "NHibernate"
+  sentence: "Built warehouse, carrier and customer systems for a freight company with nine distribution centres."
+  fits: false
+  why: "other work"
+- line: "Bash"
+  sentence: "People who write to the log can't read it, and the other way round."
+  fits: false
+  why: "other work"
+- line: "Building and releasing software automatically"
+  sentence: "Moved retailers from their own copies of the software to one shared platform."
+  fits: false
+  why: "other work"
+- line: "Selenium or Cypress"
+  sentence: "Built the pages from about forty React components that three shops share."
+  fits: false
+  why: "other work"
+- line: "Working in short iterations with regular planning"
+  sentence: "Cut the nightly run from six hours to 40 minutes."
+  fits: false
+  why: "other work"
+- line: "LaunchDarkly"
+  sentence: "Moved retailers from their own copies of the software to one shared platform."
+  fits: false
+  why: "not about switching features on or off"
+- line: "Learning what users need by watching them work"
+  sentence: "Customers watch their freight move on a map."
+  fits: false
+  why: "other work"
+- line: "Checking other people's changes before they are merged"
+  sentence: "Tied each entry to the one before it with a checksum, so that a change anywhere shows."
+  fits: false
+  why: "other work"
+- line: "Google Cloud Platform"
+  sentence: "Moved retailers from their own copies of the software to one shared platform."
+  fits: false
+  why: "doesn't say that it is about a cloud"
+- line: "Memcached"
+  sentence: "Read files of several gigabytes line by line, so that the server never runs out of memory."
+  fits: false
+  why: "other work"
+- line: "Cloudflare or Akamai"
+  sentence: "Compared three hosting companies on price and service, and wrote the advice that the board followed."
+  fits: false
+  why: "other work"
+- line: "Keeping bulk e-mail out of spam folders"
+  sentence: "Sixty spreadsheets went around by e-mail, and no two agreed."
+  fits: false
+  why: "other work"
+- line: "AWS Lambda"
+  sentence: "Put Azure Front Door in front of the shops, with rules that stop common attacks before they reach the servers."
+  fits: false
+  why: "other work"
+- line: "Angular or Vue.js"
+  sentence: "Fetches files that partners leave on a server."
+  fits: false
+  why: "other work"
+- line: "Automated tests that click through a site like a user would"
+  sentence: "Asked each manager to confirm or remove access with one click."
+  fits: false
+  why: "other work"
+- line: "Testing two versions of a page with real users"
+  sentence: "Gave a six-week course on writing tests to developers from other departments."
+  fits: false
+  why: "other work"
+- line: "HashiCorp Nomad"
+  sentence: "Wrote the result to the team's chat channel."
+  fits: false
+  why: "other work"
+- line: "Java with Spring Boot"
+  sentence: "Listed the systems that each person could open, taken from the company directory."
+  fits: false
+  why: "other work"
+- line: "Kanban"
+  sentence: "Copied each choice to the mailing system within a minute."
+  fits: false
+  why: "other work"
+- line: "Subversion or Mercurial"
+  sentence: "Fetches files that partners leave on a server."
+  fits: false
+  why: "other work"
+- line: "GraphQL"
+  sentence: "Read the length of each queue every thirty seconds and drew it on one page."
+  fits: false
+  why: "other work"
+- line: "Relational databases"
+  sentence: "Old years made up most of the database."
+  fits: false
+  why: "only the word database"
+- line: "Tableau"
+  sentence: "Kept the table for Canada under two million rows."
+  fits: false
+  why: "other work"
+- line: "Dealing with bad data from outside sources"
+  sentence: "Halved the data that shoppers in Canada download."
+  fits: false
+  why: "other work"
+- line: "Keeping records for as long as the law requires"
+  sentence: "Keeps the books of closed years out of the way."
+  fits: true
+  why: "keeping the records of closed years"
+- line: "Finding and fixing common web vulnerabilities"
+  sentence: "Fixed 140 findings from an outside WCAG audit, starting with the places where keyboard users got stuck."
+  fits: false
+  why: "accessibility, not security"
+- line: "Deleting personal data when a customer asks"
+  sentence: "Deleted old rows in small batches at night."
+  fits: false
+  why: "old sign-ins, and nobody asked"
+- line: "Apps that keep working without a connection"
+  sentence: "Updated 400 rugged Android scanners overnight without anyone touching them."
+  fits: false
+  why: "the same scanners, but about updates"
+- line: "Amazon S3"
+  sentence: "Saved a third of the storage in Brazil."
+  fits: false
+  why: "other work"
+- line: "Datadog or New Relic"
+  sentence: "Someone looked for new files each morning."
+  fits: false
+  why: "other work"
+- line: "Load testing before busy periods"
+  sentence: "Gave a six-week course on writing tests to developers from other departments."
+  fits: false
+  why: "other work"
+- line: "JMeter or Gatling"
+  sentence: "Read the length of each queue every thirty seconds and drew it on one page."
+  fits: false
+  why: "other work"
+- line: "Limiting how often a client may call an API"
+  sentence: "Partners make and retire their own API keys."
+  fits: false
+  why: "keys, not limits"
+- line: "Selenium or Cypress"
+  sentence: "Fetches files that partners leave on a server."
+  fits: false
+  why: "other work"
+- line: "Learning what users need by watching them work"
+  sentence: "Read the length of each queue every thirty seconds and drew it on one page."
+  fits: false
+  why: "other work"
+- line: "Cloudflare or Akamai"
+  sentence: "Keeps infected files away from the help desk."
+  fits: false
+  why: "other work"

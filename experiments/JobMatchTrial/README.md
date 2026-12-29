@@ -55,4 +55,25 @@ dotnet run --no-build -c Release --project experiments/JobMatchTrial -- check se
 
 ## Results
 
+### The local search's own two jobs (29 December, no calls)
+
+| | 20 projects | 100 projects |
+| --- | --- | --- |
+| A right project is among the first three, newest first | 14 of 45 | 7 of 45 |
+| The same, closest first | 33 of 45 | 29 of 45 |
+
+**The order:** closest first is built. It needed 10 more lines in 100, and got 42.
+
+| On its own, held-back lines | Limit | 20 projects, score 0.43 | 100 projects, score 0.47 |
+| --- | --- | --- | --- |
+| Rows that are right | 8 in 10 | 5 of 7 | 3 of 5 |
+| Lines with the work on record that get the right work | 4 in 10 | 5 of 18 | 3 of 18 |
+| Lines with nothing on record that get a row | at most 2 in 10 | 0 of 9 | 0 of 9 |
+
+**The stand-in:** it isn't built, because it misses two of the three limits. On the other eight postings the chosen score gave 16 right rows of 19, for 15 of 36 lines. No other score helps: a low one adds more wrong rows, and at 0.30 it still finds the work for only 8 of the 18 held-back lines.
+
+69 sentences weren't in `lines.yaml` and are in `judged.yaml`. Four of them fit.
+
+### What the chat model reads
+
 Not run yet.
