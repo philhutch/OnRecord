@@ -1,0 +1,264 @@
+using System.Text.RegularExpressions;
+
+namespace OnRecord.Application.JobMatch;
+
+/// <summary>One line of a posting that asks for something, in the posting's own words.</summary>
+public sealed record RequirementLine(string Text, bool NiceToHave);
+
+/// <summary>A posting's requirements, and the other lines that say something, both in the posting's order.</summary>
+public sealed record PostingRequirements(IReadOnlyList<RequirementLine> Requirements, IReadOnlyList<string> Skipped);
+
+/// <summary>
+/// Finds the requirement lines in a pasted job posting, with fixed word lists and no model. No line disappears: it is a
+/// requirement, a heading in well-known words, or one of the skipped lines. docs/job-match.md, "Reading a posting", has
+/// the rules.
+/// </summary>
+public sealed partial class PostingReader
+{
+    private const int MaxBareLineWords = 25;
+    private const int MaxItemWords = 6;
+    private const int MinItemsOnOneLine = 3;
+
+    private readonly Func<string, bool> _namesASkill;
+    private readonly List<PostingLine> _lines;
+    private readonly List<Section> _sections;
+    private readonly bool _hasRequirementsHeading;
+    private readonly bool _isBareList;
+
+    private PostingReader(List<PostingLine> lines, Func<string, bool> namesASkill)
+    {
+        _lines = lines;
+        _namesASkill = namesASkill;
+        _sections = Sections(lines, namesASkill);
+        _hasRequirementsHeading = _sections.Exists(s => s.Kind == SectionKind.Required);
+        _isBareList = _sections.TrueForAll(s => s.Kind is SectionKind.None or SectionKind.Unknown)
+            && lines.TrueForAll(l => !l.IsBullet && !l.IsPartOfParagraph && l.WordCount <= MaxBareLineWords);
+        SettleUnknownSections();
+    }
+
+    /// <param name="posting">The text as the visitor pasted it, with or without bullets and headings.</param>
+    /// <param name="namesASkill">
+    /// Whether a text names a skill on record. It settles doubt, so that a match isn't lost: whether a list under an unknown
+    /// heading still belongs to the requirements, and which duties count in a posting that lists nothing else.
+    /// </param>
+    public static PostingRequirements Read(string posting, Func<string, bool> namesASkill)
+    {
+        ArgumentNullException.ThrowIfNull(posting);
+        ArgumentNullException.ThrowIfNull(namesASkill);
+
+        var lines = PostingText.Lines(posting);
+        return lines is [var only] && ItemsOnOneLine(only.Text) is { } items
+            ? new PostingRequirements(items, [])
+            : new PostingReader(lines, namesASkill).Read();
+    }
+
+    private PostingRequirements Read()
+    {
+        var counting = _sections.SelectMany(LinesOfAList).ToHashSet(ReferenceEqualityComparer.Instance);
+        if (!_sections.Exists(s => s.Kind == SectionKind.Required && s.Lines.Exists(counting.Contains)))
+        {
+            counting.UnionWith(_sections.SelectMany(s => s.Lines.Where(l => CountsWithoutAList(s, l))));
+        }
+
+        // A posting that only describes the work still shows what it takes.
+        if (counting.Count == 0)
+        {
+            counting.UnionWith(_sections.Where(s => s.Kind == SectionKind.Duties)
+                .SelectMany(s => s.Lines.Where(l => (l.IsBullet || !s.HasBullets) && !IsSomethingElse(l))));
+        }
+
+        var requirements = new List<RequirementLine>();
+        var skipped = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var section in _sections)
+        {
+            if (section.Title is { } title)
+            {
+                skipped.Add(title);
+            }
+
+            PostingLine? optional = null;
+            foreach (var line in section.Lines)
+            {
+                // "Any of these is an asset:" goes for the bullets inside it.
+                optional = optional is not null && line.IsUnder(optional) ? optional : line.LeadsIn && IsNiceToHave(line) ? line : null;
+                if (!counting.Contains(line))
+                {
+                    skipped.Add(line.Text);
+                }
+                else if (seen.Add(line.Text))
+                {
+                    requirements.Add(new RequirementLine(line.Text, section.Kind == SectionKind.NiceToHave || optional is not null || IsNiceToHave(line)));
+                }
+            }
+        }
+
+        return new PostingRequirements(requirements, skipped);
+    }
+
+    /// <summary>
+    /// The lines that count under a requirements or nice-to-have heading. Every bullet does, but a line without one has to look
+    /// like a requirement when there are bullets, because then it is a remark above or below them.
+    /// </summary>
+    private IEnumerable<PostingLine> LinesOfAList(Section section)
+    {
+        if (!section.IsRequirements)
+        {
+            return [];
+        }
+
+        var lines = section.Lines;
+        return section.HasBullets
+            ? lines.Where((l, i) => l.IsBullet
+                ? !(l.LeadsIn && i + 1 < lines.Count && lines[i + 1].IsUnder(l) && !Names(l))
+                : l.IsHeadingToo || Asks(l) || (!l.EndsSentence && _namesASkill(l.Text) && !IsSomethingElse(l)))
+            : lines.Take(EndOfTheList(lines)).Where(l => !IsSomethingElse(l));
+    }
+
+    /// <summary>
+    /// Where a list without bullets ends. Its next heading can look like one more requirement, as in "Kafka", "Goodies", "Dental plan",
+    /// "Free lunch". Two benefits below the last line that asks for something show that the list is over, with the line above them.
+    /// </summary>
+    private int EndOfTheList(List<PostingLine> lines)
+    {
+        var last = lines.FindLastIndex(l => l.IsHeadingToo || Asks(l) || (_namesASkill(l.Text) && !IsSomethingElse(l)));
+        var benefits = Enumerable.Range(last + 1, lines.Count - last - 1).Where(i => lines[i].Has(PostingPhrases.Benefits)).Take(2).ToList();
+        return benefits.Count < 2 ? lines.Count : Math.Max(last + 1, benefits[0] - 1);
+    }
+
+    /// <summary>A line in a posting without a requirements heading.</summary>
+    private bool CountsWithoutAList(Section section, PostingLine line) => section.Kind switch
+    {
+        SectionKind.Duties => Asks(line) || (_namesASkill(line.Text) && !IsSomethingElse(line)),
+        SectionKind.None when _isBareList => !IsSomethingElse(line) && (line.Has(PostingPhrases.Requirement) || !line.StartsWith(PostingPhrases.AboutTheJob)),
+        SectionKind.None => line.IsBullet
+            ? !IsSomethingElse(line)
+            : Asks(line) || (!line.EndsSentence && line != _lines[0] && _namesASkill(line.Text) && !IsSomethingElse(line)),
+        _ => false,
+    };
+
+    /// <summary>
+    /// Decides what a list under a heading in unknown words is, by what it holds. Below the requirements it ends them, unless
+    /// it asks for something or names a skill on record, or such headings divide them: "Requirements", "Backend", a list,
+    /// "Frontend", a list.
+    /// </summary>
+    private void SettleUnknownSections()
+    {
+        var above = SectionKind.None;
+        var isDivided = false;
+        foreach (var section in _sections)
+        {
+            if (section.Kind != SectionKind.Unknown)
+            {
+                isDivided = section is { IsRequirements: true, Lines.Count: 0 };
+            }
+            else
+            {
+                section.Kind = KindOf(section, above, isDivided);
+                isDivided = section.IsRequirements && above is SectionKind.Required or SectionKind.NiceToHave;
+            }
+
+            above = section.Kind;
+        }
+    }
+
+    private SectionKind KindOf(Section section, SectionKind above, bool isDivided)
+    {
+        var asking = section.Lines.Count(Asks);
+        var somethingElse = section.Lines.Count(IsSomethingElse);
+        if (somethingElse > asking && somethingElse * 3 >= section.Lines.Count)
+        {
+            return SectionKind.Other;
+        }
+
+        var naming = section.Lines.Count(l => !Asks(l) && _namesASkill(l.Text));
+        if (above is SectionKind.Required or SectionKind.NiceToHave)
+        {
+            return isDivided || asking + naming > 0 ? above : SectionKind.Other;
+        }
+
+        var fitting = _hasRequirementsHeading ? asking : asking + naming;
+        return fitting == 0 || fitting * 2 < section.Lines.Count ? above
+            : _hasRequirementsHeading ? SectionKind.Required
+            : SectionKind.None;
+    }
+
+    private static List<Section> Sections(List<PostingLine> lines, Func<string, bool> namesASkill)
+    {
+        var sections = new List<Section> { new(SectionKind.None, null) };
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (PostingHeading.Of(lines, i, namesASkill) is not { } heading)
+            {
+                sections[^1].Lines.Add(lines[i]);
+                continue;
+            }
+
+            sections.Add(new Section(heading.Kind, heading.IsKnown || heading.HasText ? null : lines[i].Text));
+            if (heading.HasText)
+            {
+                sections[^1].Lines.Add(lines[i] with { IsHeadingToo = true });
+            }
+        }
+
+        return sections;
+    }
+
+    /// <summary>"C#, Kafka, Terraform" and nothing else: a visitor who pastes only the skills, on one line.</summary>
+    private static List<RequirementLine>? ItemsOnOneLine(string text)
+    {
+        var kind = PostingHeading.KindBeforeColon(text);
+        var list = kind is null ? text : text[(text.IndexOf(':') + 1)..];
+        var items = list.Split([',', ';', '|', '•', '·'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(i => LeadingAnd().Replace(i, ""))
+            .ToList();
+        return items.Count >= MinItemsOnOneLine && items.TrueForAll(i => i.Split(' ').Length <= MaxItemWords && !PostingText.EndsSentence(i))
+            ? items.ConvertAll(i => new RequirementLine(i, kind == SectionKind.NiceToHave))
+            : null;
+    }
+
+    private static bool Asks(PostingLine line) => line.Has(PostingPhrases.Requirement) && !IsSomethingElse(line);
+
+    /// <summary>Whether a line above a list says something the list doesn't: a number of years, or a skill.</summary>
+    private bool Names(PostingLine line) => line.Text.Any(char.IsAsciiDigit) || _namesASkill(line.Text);
+
+    private static bool IsNiceToHave(PostingLine line) =>
+        line.Has(PostingPhrases.NotRequired)
+        || ((line.Has(PostingPhrases.NiceToHave) || AnAsset().IsMatch(line.Words)) && !line.Has(PostingPhrases.Must));
+
+    /// <summary>Whether a line is about the company, pay, benefits, applying or the law, or is only a link.</summary>
+    private static bool IsSomethingElse(PostingLine line) =>
+        NotWords().IsMatch(line.Text)
+        || PostingHeading.IsFact(line.Text)
+        || (Money().IsMatch(line.Text) && (line.Has(PostingPhrases.Pay) || !line.Has(PostingPhrases.Requirement)))
+        || ((line.Has(PostingPhrases.Benefits) || line.Has(PostingPhrases.Closing)) && !line.Has(PostingPhrases.SubjectOfTheWork))
+        || (line.StartsWith(PostingPhrases.AboutTheCompany) && !line.Has(PostingPhrases.CompanyAsks));
+
+    private sealed class Section(SectionKind kind, string? title)
+    {
+        public SectionKind Kind { get; set; } = kind;
+
+        /// <summary>The heading, when its words could mean something to a visitor.</summary>
+        public string? Title { get; } = title;
+
+        public List<PostingLine> Lines { get; } = [];
+
+        public bool IsRequirements => Kind is SectionKind.Required or SectionKind.NiceToHave;
+
+        public bool HasBullets => Lines.Exists(l => l.IsBullet);
+    }
+
+    [GeneratedRegex(@"[$€£]\s?\d|\b\d{2,3}\s?k\b|\b\d{2,3},\d{3}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Money();
+
+    /// <summary>An email address anywhere, or a line of only web addresses or tags, such as #LI-Hybrid.</summary>
+    [GeneratedRegex(@"[^\s@]@[^\s@]+\.\p{L}|^(?:(?:https?://|www\.|#\p{L})\S*(?:\s+|$))+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NotWords();
+
+    /// <summary>"Kafka is an asset", but not "an asset management system".</summary>
+    [GeneratedRegex(@" an? (?:\w+ )?asset (?=$|for |but |if |in |to |and |or |when |here )")]
+    private static partial Regex AnAsset();
+
+    [GeneratedRegex(@"^(?:and|or)\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LeadingAnd();
+}

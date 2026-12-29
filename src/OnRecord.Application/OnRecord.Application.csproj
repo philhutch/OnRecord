@@ -5,5 +5,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="OnRecord.Application.Tests" />
     <InternalsVisibleTo Include="JobMatchTrial" />
+    <InternalsVisibleTo Include="PostingReaderCheck" />
   </ItemGroup>
 </Project>

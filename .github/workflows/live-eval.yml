@@ -1,76 +1,39 @@
 name: Live eval
 
-# This branch only: runs the job match trial in experiments/JobMatchTrial.
+# This branch only: reads two public sets of job postings with the posting reader. No model calls, so it costs nothing.
+# The trial's own steps are in the history of this file.
 on:
   workflow_dispatch:
     inputs:
-      stage:
-        description: tuning, final, long or example
-        required: true
-        type: choice
-        options: [tuning, final, long, example]
+      count:
+        description: How many postings of each set
+        default: "10000"
+      list:
+        description: How many lines to list under each heading
+        default: "300"
 
 permissions:
   contents: read
 
 jobs:
-  trial:
+  reader:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        reads: [everything, shortlist, pointers]
-        projects: [20, 100]
+        set: [djinni, linkedin]
     env:
-      STAGE: ${{ inputs.stage }}
-      READS: ${{ matrix.reads }}
-      PROJECTS: ${{ matrix.projects }}
+      COUNT: ${{ inputs.count }}
+      LIST: ${{ inputs.list }}
+      SET: ${{ matrix.set }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - run: scripts/get-search-model.sh search-model
       - run: |
-          python3 experiments/JobMatchTrial/build_record.py "record-$PROJECTS" "$PROJECTS"
-          dotnet build experiments/JobMatchTrial -c Release -v q
-      - name: Call the model
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: |
-          trial() { dotnet run --no-build -c Release --project experiments/JobMatchTrial -- "$@"; }
-          case "$STAGE" in
-            tuning) trial run search-model "record-$PROJECTS" "$READS" 1 tuning 10 ;;
-            final) trial run search-model "record-$PROJECTS" "$READS" 3 all 10 ;;
-            long)
-              # Two groups at the same time, each to its own file so that their lines don't mix.
-              failed=0
-              (for lines in 60 30 20; do trial run search-model "record-$PROJECTS" "$READS" 2 long "$lines"; done) > slow.log & slow=$!
-              (for lines in 10 6 4; do trial run search-model "record-$PROJECTS" "$READS" 2 long "$lines"; done) > fast.log & fast=$!
-              wait $slow || failed=1
-              wait $fast || failed=1
-              cat slow.log fast.log
-              exit $failed ;;
-            example) [ "$PROJECTS" = 100 ] || trial run search-model examples/jordan-sample "$READS" 3 example,example-2 10 ;;
-          esac
-
-  # Free: how much of each prompt changes from posting to posting, to work out what a cache would save.
-  count:
-    if: inputs.stage == 'final'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-      - run: scripts/get-search-model.sh search-model
-      - env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: |
-          dotnet build experiments/JobMatchTrial -c Release -v q
-          for projects in 20 100; do
-            python3 experiments/JobMatchTrial/build_record.py "record-$projects" "$projects"
-            dotnet run --no-build -c Release --project experiments/JobMatchTrial -- count search-model "record-$projects" 10
-          done
+          pip install --quiet pyarrow
+          python3 experiments/PostingReaderCheck/fetch.py "$SET" "$COUNT" postings.jsonl
+          dotnet build experiments/PostingReaderCheck -c Release -v q
+      - run: dotnet run --no-build -c Release --project experiments/PostingReaderCheck -- postings.jsonl "$LIST"
