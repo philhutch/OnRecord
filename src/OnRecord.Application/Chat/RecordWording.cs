@@ -44,6 +44,7 @@ internal sealed partial class RecordWording
     };
 
     private readonly Dictionary<string, string> _titles;
+    private readonly Dictionary<string, HashSet<string>> _titleWords;
     private readonly Dictionary<string, HashSet<string>> _projects;
     private readonly Dictionary<string, HashSet<string>> _summaries;
     private readonly Dictionary<string, int> _projectsUsing;
@@ -59,6 +60,7 @@ internal sealed partial class RecordWording
             StringComparer.Ordinal);
         _summaries = knowledge.Projects.ToDictionary(p => p.Id, p => Words($"{p.Title}\n{p.Summary}"), StringComparer.Ordinal);
         _titles = knowledge.Projects.ToDictionary(p => p.Id, p => p.Title, StringComparer.Ordinal);
+        _titleWords = knowledge.Projects.ToDictionary(p => p.Id, p => Words(p.Title), StringComparer.Ordinal);
         _projectsUsing = _projects.Values.SelectMany(w => w).GroupBy(w => w, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
 
@@ -111,7 +113,7 @@ internal sealed partial class RecordWording
             // The title itself is the claim, so it backs nothing.
             var words = Words(asserted);
             words.ExceptWith(_neutral);
-            words.ExceptWith(Words(_titles[named[0]]));
+            words.ExceptWith(_titleWords[named[0]]);
             if (StrongerElsewhere(words, _projects[named[0]], sources, MiscreditMargin) is { } source)
             {
                 return (named[0], source);
@@ -133,6 +135,36 @@ internal sealed partial class RecordWording
         return spans
             .Where(a => !spans.Any(b => b.End - b.Start > a.End - a.Start && a.Start >= b.Start && a.End <= b.End))
             .ToList();
+    }
+
+    /// <summary>
+    /// The projects the text describes, each with the first sentence that does: one whose words that project, of all those
+    /// on record, accounts for best. Words of its title aren't enough for that: "This layer protects the storefront"
+    /// needn't be about a "storefront access layer". A sentence two projects explain equally well describes neither.
+    /// </summary>
+    public IReadOnlyDictionary<string, (int Start, int End)> Described(string text)
+    {
+        var described = new Dictionary<string, (int Start, int End)>(StringComparer.Ordinal);
+        foreach (var sentence in Sentence().Matches(text).Cast<Match>())
+        {
+            var words = Words(sentence.Value);
+            words.ExceptWith(_neutral);
+            var best = _projects
+                .Select(p => (Id: p.Key, Shared: words.Where(p.Value.Contains).ToList()))
+                .Where(p => p.Shared.Count >= MinWords)
+                .Select(p => (p.Id, p.Shared, Weight: p.Shared.Sum(Weight)))
+                .OrderByDescending(p => p.Weight)
+                .Take(2)
+                .ToList();
+            if (best.Count > 0
+                && (best.Count == 1 || best[0].Weight - best[1].Weight > 1e-9)
+                && best[0].Shared.Except(_titleWords[best[0].Id]).Count() >= MinWords)
+            {
+                described.TryAdd(best[0].Id, (sentence.Index, sentence.Index + sentence.Length));
+            }
+        }
+
+        return described;
     }
 
     /// <summary>
@@ -304,6 +336,10 @@ internal sealed partial class RecordWording
 
     [GeneratedRegex(@"(?<=[.!?;])\s+")]
     private static partial Regex SentenceEnd();
+
+    /// <summary>A sentence, or a line: an answer's headings and list items often have no full stop.</summary>
+    [GeneratedRegex(@"\S(?:(?![.!?;]\s)[^\n])*[.!?;]?")]
+    private static partial Regex Sentence();
 
     /// <summary>Whether the answer names a skill, in the skill's own capitals: "Go" is a language, "go" usually isn't.</summary>
     private static bool Names(string answer, string skill) =>
