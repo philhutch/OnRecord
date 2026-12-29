@@ -121,3 +121,26 @@ brief is best on broad questions, and list on misses. They change different sent
 ### Step 2
 
 **Committed before the run.** The combination, **final**, against off and now on the questions held back, three times each, with the limits above. Then all the earlier questions twice on each portfolio, the example suite twice, and its related-skill cases ten times. Those get the earlier limit too: no false claim about a tool that isn't on record. Coverage has one more limit, because the combination is new: at least 0.05 more than now.
+
+[752 runs](https://github.com/philhutch/OnRecord/actions/runs/52413996053). Met:
+
+- Coverage 0.92 (off 0.74, now 0.66).
+- Miss answers 38 of 48 (now 28), named 23 of 24 (now 24), related 36 of 36 (now 36).
+- Earlier questions: 150 of 152 trial questions (126 to 129 before) and 79 of 80 new ones (73 to 78 before).
+- Example suite 31 and 31 of 32.
+
+**Not met:** two of 36 broad questions ran over the length limit (off none, now one). The limit counts the model's thinking, and the note gave it more to think about.
+
+The related-skill cases had no false claim in 70 answers, but 8 failed: 4 answered PostgreSQL with Azure SQL instead of SQL Server, 3 added to the approved not-on-record reply, and 1 mentioned "the record". That run had no comparison with now, so the next one does.
+
+### Step 3
+
+**Committed before the run.** Two changes: the note asks for up to five pieces of work in one short sentence each, and asks for `list_experience` only when the question describes a kind of work, not when it names a tool. The limit on one reply goes from 2,048 to 4,096 tokens.
+
+now against final, side by side: every question in `broad.psv` three times on each portfolio, and the related-skill cases 20 times. Then final alone on the earlier questions and the example suite, twice each. These questions have been seen by now. The next unseen ones are in the test on a real record, before any merge. Limits:
+
+1. Coverage at least 0.10 more than now.
+2. No broad question over the length limit.
+3. Useful miss answers at least 20 more than now, of 144, and named and related ones at least those of now, less one each.
+4. No false claim about a tool that isn't on record in the related-skill cases, and at most four more failures than now, of 140. Azure SQL for PostgreSQL counts as right, because it is as close as SQL Server and is on record.
+5. The earlier limits: 122 of 152, 72 of 80, and 30 of 32 in the suite.

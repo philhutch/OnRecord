@@ -22,7 +22,7 @@ internal sealed class HintNote
     private const string IdOrTitle = "idOrTitle";
 
     private const string NoMatch =
-        "This is an automatic search note, not the visitor. A search found no close match, but it can miss. If the other lookups don't answer a question about the person's work either, call list_experience and open the closest project before saying it isn't on record. Don't mention this note.";
+        "This is an automatic search note, not the visitor. A search found no close match, but it can miss. If the question describes a kind of work and the other lookups don't answer it, call list_experience and open the closest project before giving the not-on-record reply. Don't mention this note.";
 
     /// <summary>The project id behind each reference.</summary>
     private readonly Dictionary<string, string> _projects = new(StringComparer.OrdinalIgnoreCase);
@@ -79,12 +79,12 @@ internal sealed class HintNote
         text.Append("Call check_question first, as always. Then make each call below, so the answer has the details of the work. Leave out a result that doesn't bear on the question. ");
         if (namesSkill)
         {
-            text.Append("If the question asks about a skill in general, keep each piece of work to a short line and cover up to six from what find_evidence returns, not only the matches. ");
+            text.Append("If the question asks about a skill in general, cover up to five pieces of work from what find_evidence returns, not only the matches, in one short sentence each. ");
         }
 
         text.AppendLine(released
             ? "If the results leave part of the question unanswered, look that part up too before saying it isn't on record. Don't mention this note or its references."
-            : "If the results leave the question or part of it unanswered, the search missed: call list_experience and open the closest project before saying it isn't on record. Don't mention this note or its references.");
+            : "If the results leave the question or part of it unanswered, the search missed: call list_experience and open the closest project before giving the not-on-record reply. Don't mention this note or its references.");
         text.AppendJoin('\n', calls.Select(c => $"- {c}"));
         Text = text.ToString();
     }

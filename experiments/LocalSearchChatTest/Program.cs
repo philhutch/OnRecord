@@ -58,7 +58,7 @@ if (Environment.GetEnvironmentVariable("DRY_RUN") is not null)
 }
 
 var guard = new RunTokenBudget(budget);
-var model = EvalCommand.AnthropicModel(new LiveModelSettings("claude-haiku-5-5", null, new AnthropicChatModelOptions().MaxOutputTokens));
+var model = EvalCommand.AnthropicModel(new LiveModelSettings("claude-haiku-5-5", null, arm is "off" or "now" ? 2048 : new AnthropicChatModelOptions().MaxOutputTokens));
 var rows = new ConcurrentBag<Row>();
 var chats = questions.SelectMany(q => new[] { (q, On: arm != "off") });
 await Parallel.ForEachAsync(chats, new ParallelOptions { MaxDegreeOfParallelism = 6 }, async (chat, _) =>

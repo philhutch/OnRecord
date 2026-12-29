@@ -47,7 +47,7 @@ internal static class EvalCommand
           --live                     Run tier 2 as well.
           --model <id>               Tier 2: the Claude model id, such as claude-opus-5-5. Required with --live.
           --effort <level>           Tier 2: optional effort (low, medium, high, xhigh, max).
-          --max-output-tokens <n>    Tier 2: most tokens in one model reply. Default: 2048, as the chat API.
+          --max-output-tokens <n>    Tier 2: most tokens in one model reply. Default: 4096, as the chat API.
           --search-model <folder>    Tier 2: also use the chat's local search, with the model in this folder.
                                      See docs/search.md.
           --instructions <file>      Tier 2: your Chat:ExtraInstructions, so the eval uses your site's wording rules.

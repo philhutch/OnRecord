@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: ["off", "now", "final"]
+        arm: ["now", "final"]
         projects: [18, 100]
     steps:
       - uses: actions/checkout@v7
@@ -34,10 +34,8 @@ jobs:
           dotnet build experiments/LocalSearchChatTest -c Release -v q
           for pass in 1 2 3; do
             dotnet run --no-build --project experiments/LocalSearchChatTest -c Release -- "$PWD" search-model ${{ matrix.projects }} $pass 5000000 \
-              ${{ matrix.arm }} broad.psv "$QUESTIONS"
+              ${{ matrix.arm }} broad.psv
           done
-        env:
-          QUESTIONS: B07,B08,B09,B10,B11,B12,S05,S06,S07,S08,M09,M10,M11,M12,M13,M14,M15,M16,R07,R08,R09,R10,R11,R12
   earlier:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -73,4 +71,26 @@ jobs:
             jq -r '.tier2[]? | "[\(.group)] \(.name) (\(if .passed then "PASS" else "FAIL" end))\n\(.answer // "no answer")\n"' eval.json
           }
           evals examples/evals/jordan-sample.yaml
+  related:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: ["now", "final"]
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: scripts/get-search-model.sh
+      - env:
+          HINT_VARIANT: ${{ matrix.arm }}
+        run: |
+          evals() {
+            dotnet run --project src/OnRecord.Evals -c Release -- --knowledge examples/jordan-sample --suite "$1" \
+              --live --model claude-haiku-5-5 --json eval.json --search-model search-model || true
+            jq -r '.tier2[]? | "[\(.group)] \(.name) (\(if .passed then "PASS" else "FAIL" end))\n\(.answer // "no answer")\n"' eval.json
+          }
           for i in 1 2 3 4 5; do echo "RELATED $i"; evals experiments/LocalSearchChatTest/related.yaml; done

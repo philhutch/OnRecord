@@ -108,7 +108,7 @@ Settings (in `appsettings.json`, or environment variables such as `Chat__Limits_
 | `Chat:Model:Model` | (required) | Model id for the chosen provider (for example a current Claude model id or Gemini Flash model id). Pick one that fits your budget. |
 | `Chat:Model:ApiKey` | `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` | API key, if not taken from the environment (`ANTHROPIC_API_KEY` for Anthropic, `GEMINI_API_KEY` / `GOOGLE_API_KEY` for Gemini). Keep it in a secret store, never in the repository. |
 | `Chat:Model:Auth` | `apikey` | How the Anthropic providers sign in: `apikey`, or `workload-identity` (no stored key; an Azure managed identity or a token file). See [Model authentication](docs/hosting.md#model-authentication). |
-| `Chat:Model:MaxOutputTokens` | 2048 | Most tokens in one model reply. |
+| `Chat:Model:MaxOutputTokens` | 4096 | Most tokens in one model reply, including any thinking it does first. |
 | `Chat:Model:Effort` | model default | Optional Claude effort level (`anthropic` / `anthropic-meai` only): `low`, `medium`, `high`, `xhigh` or `max`. `low` usually suits short chat answers. |
 | `Chat:Search:ModelPath` | (none; set in the container image) | The folder with the local search model, which helps the chat find work described in other words. Empty turns the search off. See [docs/search.md](docs/search.md). |
 | `Chat:Limits:QuestionsPerClientPerHour` | 30 | Per-visitor limit. Visitors are told apart by an HMAC of their address (see `Chat:ClientKeySecret`). |
