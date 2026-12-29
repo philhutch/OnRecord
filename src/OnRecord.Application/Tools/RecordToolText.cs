@@ -43,7 +43,7 @@ public static class RecordToolText
     public const string FindEvidenceSkill = "One skill or technology, such as \"EF Core\" or \"OAuth\".";
 
     public const string MatchRequirementsDescription =
-        "Pairs each job requirement with the evidence on record: a status, the skills it matched (each skill's name and note, and matchedTerm when an alias matched rather than the skill's name; compare the name or matchedTerm with the requirement, since either can be only part of it) and the ids of the best projects that show them. Each project's details are listed once, under projects. moreProjects counts the projects left out; call find_evidence on a skill to see them all. A requirement with no match comes back NotOnRecord: check list_skills for a close skill and name it as what it is, or report plainly that there is none. Never guess.";
+        "Pairs each job requirement with the evidence on record: a status, the skills it matched (each skill's name, status and note, and matchedTerm when an alias matched rather than the skill's name; compare the name or matchedTerm with the requirement, since either can be only part of it) and the ids of the best projects that show them. A requirement is Evidenced when any skill in it is, so go by each skill's own status. Each project's details are listed once, under projects. moreProjects counts the projects left out; call find_evidence on a skill to see them all. A requirement with no match comes back NotOnRecord: check list_skills for a close skill and name it as what it is, or report plainly that there is none. Never guess.";
 
     public const string MatchRequirementsRequirements =
         "Job requirements, one technology or ability each. Split \"C# and Azure\" into two requirements.";

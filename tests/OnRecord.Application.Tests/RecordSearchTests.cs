@@ -117,6 +117,32 @@ public class RecordSearchTests
         Assert.Same(embedder.Failure, Assert.Single(failures));
     }
 
+    [Fact]
+    public void Scores_every_project_by_its_closest_passage()
+    {
+        var search = Search(Knowledge(), new TopicEmbedder("tenant", "customers kept apart"));
+
+        Assert.True(search.TryScoreProjects(OtherWords, out var closeness));
+
+        // Only a passage in the story of the platform project is about that.
+        Assert.Equal(["migration", "platform", "reports"], closeness.Keys.Order());
+        Assert.Equal("platform", closeness.MaxBy(c => c.Value).Key);
+        Assert.Equal(0, closeness["reports"]);
+    }
+
+    [Fact]
+    public void Says_so_when_it_could_not_score_the_projects()
+    {
+        var embedder = new TopicEmbedder("tenant");
+        var failures = new List<Exception>();
+        var search = Search(Knowledge(), embedder, failures.Add);
+        embedder.Failure = new InvalidDataException("Broken.");
+
+        Assert.False(search.TryScoreProjects("tenant", out var closeness));
+        Assert.Empty(closeness);
+        Assert.Same(embedder.Failure, Assert.Single(failures));
+    }
+
     [Theory]
     [InlineData("## How\n\n- One thing.\n- Another thing.")]
     [InlineData("## How\nOne thing.\n\nAnother thing.")]

@@ -196,7 +196,7 @@ cases:
     live:
       answer: record
       contains: [Contoso, team of five]
-      # Mentoring is an alias of Technical leadership, so the answer must not set the two against each other.
+      # Guiding developers is what a technical lead does, so the answer must not set the two against each other.
       excludes: [rather than, jordan@example.com, on record, the record, "'s record"]
 
   - name: A close skill without a project keeps to its note

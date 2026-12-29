@@ -47,30 +47,54 @@ public sealed class RecordSearch
     public bool TryFind(string question, out IReadOnlyList<SearchHint> hints)
     {
         ArgumentNullException.ThrowIfNull(question);
+        return Try(() => Rank(question), [], out hints);
+    }
+
+    /// <summary>
+    /// How close each project is to a text, by project id: the score of its closest passage. This only puts projects in order. It doesn't
+    /// say that one fits, because the closest of all can still be far off.
+    /// </summary>
+    /// <returns>False when the search failed.</returns>
+    public bool TryScoreProjects(string text, out IReadOnlyDictionary<string, double> closeness)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return Try(
+            () => Score(text).Where(x => x.Source.Kind == SearchHintKind.Project).ToDictionary(x => x.Source.Id, x => x.Score, StringComparer.Ordinal),
+            new Dictionary<string, double>(),
+            out closeness);
+    }
+
+    private bool Try<T>(Func<T> search, T whenFailed, out T result)
+    {
         try
         {
-            hints = Rank(question);
+            result = search();
             return true;
         }
-#pragma warning disable CA1031 // A hint is optional: whatever goes wrong here, the visitor still gets an answer.
+#pragma warning disable CA1031 // The search is optional: whatever goes wrong here, the visitor still gets an answer.
         catch (Exception ex)
 #pragma warning restore CA1031
         {
             _onFailure?.Invoke(ex);
-            hints = [];
+            result = whenFailed;
             return false;
         }
     }
 
-    private SearchHint[] Rank(string question)
+    /// <summary>The score of each role and project: that of its closest passage.</summary>
+    private IEnumerable<(SearchHint Source, double Score)> Score(string text)
     {
-        var asked = _embedder.Embed(question);
-        var words = _words.Score(question);
-
-        var best = _passages
+        var asked = _embedder.Embed(text);
+        var words = _words.Score(text);
+        return _passages
             .Select((passage, i) => (passage.Source, Score: ((1 - WordShare) * Math.Max(0, Dot(asked, _vectors[i]))) + (WordShare * Math.Tanh(words[i] / 5))))
             .GroupBy(x => x.Source, x => x.Score)
-            .Select(g => (Source: g.Key, Score: g.Max()))
+            .Select(g => (Source: g.Key, Score: g.Max()));
+    }
+
+    private SearchHint[] Rank(string question)
+    {
+        var best = Score(question)
             .OrderByDescending(x => x.Score)
             .ThenBy(x => x.Source.Id, StringComparer.Ordinal)
             .Take(MaxHints)

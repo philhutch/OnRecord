@@ -201,7 +201,7 @@ public sealed class RecordQueries
             return new SkillEvidence(query, EvidenceStatus.NotOnRecord, null, []);
         }
 
-        var projects = RankProjects([skill]).Select(Summarize).ToList();
+        var projects = RankProjects([skill]).Select(p => Summarize(p.Project)).ToList();
         var status = projects.Count > 0 ? EvidenceStatus.Evidenced : EvidenceStatus.ListedWithoutEvidence;
         return new SkillEvidence(query, status, new SkillSummary(skill.Name, skill.Category, skill.Note), projects);
     }
@@ -277,12 +277,57 @@ public sealed class RecordQueries
             matches
                 .Select(m => new MatchedSkill(
                     m.Skill.Name,
+                    StatusOf(m.Skill),
                     string.Equals(m.Term, m.Skill.Name, StringComparison.OrdinalIgnoreCase) ? null : m.Term,
                     m.Skill.Note))
                 .ToList(),
-            ranked.Take(projectsPerRequirement).Select(p => p.Id).ToList(),
+            ranked.Take(projectsPerRequirement).Select(p => p.Project.Id).ToList(),
             left > 0 ? left : null);
     }
+
+    /// <summary>
+    /// What is on record for one line of a job posting. It finds the same skills as <see cref="MatchRequirements"/>, and also says where in
+    /// the line each one is and which project shows which. Every project is listed. Those showing the most of the line's skills come
+    /// first, except that each skill with evidence has a project ahead of any that add nothing new.
+    /// </summary>
+    /// <param name="closeness">
+    /// How close each project is to the line, by project id. It decides between projects that show equally many of the skills. Without
+    /// it, the newest goes first.
+    /// </param>
+    public LineMatch MatchLine(string line, IReadOnlyDictionary<string, double>? closeness = null)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        var places = PlacesIn(line).OrderBy(p => p.Start).ThenByDescending(p => p.Length).ToList();
+        var projects = RankProjects(places.Select(p => p.Skill).Distinct().ToList(), closeness);
+        return new LineMatch(
+            places.Select(p => new SkillPlace(p.Start, p.Length, p.Skill.Name, StatusOf(p.Skill), p.Skill.Note)).ToList(),
+            EverySkillFirst(projects).Select(p => new ShowingProject(p.Project.Id, p.Project.Title, p.Skills.Select(s => s.Name).ToList())).ToList());
+    }
+
+    /// <summary>
+    /// Moves projects up so that every skill has one near the top: again and again the one that shows the most skills not shown yet,
+    /// or the best of those that show equally many. The rest follow in their order.
+    /// </summary>
+    private static IEnumerable<(Project Project, List<Skill> Skills)> EverySkillFirst(List<(Project Project, List<Skill> Skills)> ranked)
+    {
+        var rest = ranked.ToList();
+        var notShown = ranked.SelectMany(p => p.Skills).ToHashSet();
+        while (notShown.Count > 0)
+        {
+            var next = rest.MaxBy(p => p.Skills.Count(notShown.Contains));
+            rest.Remove(next);
+            notShown.ExceptWith(next.Skills);
+            yield return next;
+        }
+
+        foreach (var project in rest)
+        {
+            yield return project;
+        }
+    }
+
+    private EvidenceStatus StatusOf(Skill skill) =>
+        skill.EvidenceProjectIds.Any(_projectsById.ContainsKey) ? EvidenceStatus.Evidenced : EvidenceStatus.ListedWithoutEvidence;
 
     /// <summary>
     /// The skills on record that a text names, each as the text writes it. <see cref="FindEvidence"/> takes any of them.
@@ -293,31 +338,33 @@ public sealed class RecordQueries
         return MatchSkills(text).Select(m => m.Term).ToList();
     }
 
+    /// <summary>The skills that a text names, in file order, each with its longest term in the text.</summary>
+    private List<(Skill Skill, string Term)> MatchSkills(string text) =>
+        PlacesIn(text)
+            .GroupBy(place => place.Skill)
+            .Select(group => (Skill: group.Key, Longest: group.MaxBy(place => place.Length)))
+            .Select(x => (x.Skill, text.Substring(x.Longest.Start, x.Longest.Length)))
+            .ToList();
+
     /// <summary>
-    /// Skills named in the requirement. A longer name wins over a shorter one inside it, so
-    /// "Azure SQL" matches the Azure SQL skill, not also SQL Server's "sql" alias or "azure".
+    /// Every place in a text that names a skill. A longer name wins over a shorter one inside it, so "Azure SQL" matches the
+    /// Azure SQL skill, not also SQL Server's "sql" alias or "azure".
     /// </summary>
-    private List<(Skill Skill, string Term)> MatchSkills(string requirement)
+    private List<(Skill Skill, int Start, int Length)> PlacesIn(string text)
     {
-        var spans = _knowledge.Skills
+        var places = _knowledge.Skills
             .SelectMany(skill => skill.Names
                 .Where(name => !string.IsNullOrWhiteSpace(name))
                 .Select(name => name.Trim())
-                .SelectMany(name => TermMatcher.IndexesOfTerm(requirement, name)
-                    .Select(start => (Skill: skill, Term: requirement.Substring(start, name.Length), Start: start, End: start + name.Length))))
+                .SelectMany(name => TermMatcher.IndexesOfTerm(text, name).Select(start => (Skill: skill, Start: start, name.Length))))
+            .Distinct()
             .ToList();
 
-        bool InsideALongerMatch((Skill Skill, string Term, int Start, int End) span) =>
-            spans.Any(other =>
-                !ReferenceEquals(other.Skill, span.Skill)
-                && other.Start <= span.Start
-                && span.End <= other.End
-                && other.End - other.Start > span.End - span.Start);
-
-        return spans
-            .Where(span => !InsideALongerMatch(span))
-            .GroupBy(span => span.Skill)
-            .Select(group => (Skill: group.Key, Term: group.MaxBy(span => span.End - span.Start).Term))
+        return places
+            .Where(place => !places.Exists(other =>
+                other.Length > place.Length
+                && other.Start <= place.Start
+                && place.Start + place.Length <= other.Start + other.Length))
             .ToList();
     }
 
@@ -377,20 +424,22 @@ public sealed class RecordQueries
             .Select(x => (x.Entry, x.Keyword!));
 
     /// <summary>
-    /// Projects that show the given skills: those showing the most of them first, then ongoing work,
-    /// then the most recently finished, with undated projects last.
+    /// Projects that show the given skills: those showing the most of them first, then the closest when
+    /// <paramref name="closeness"/> says how close each one is, then ongoing work, then the most recently finished, with undated
+    /// projects last.
     /// </summary>
-    private List<Project> RankProjects(IReadOnlyCollection<Skill> skills) =>
+    private List<(Project Project, List<Skill> Skills)> RankProjects(
+        IReadOnlyCollection<Skill> skills, IReadOnlyDictionary<string, double>? closeness = null) =>
         skills
-            .SelectMany(s => s.EvidenceProjectIds.Distinct(StringComparer.Ordinal))
-            .Where(_projectsById.ContainsKey)
-            .GroupBy(id => id, StringComparer.Ordinal)
-            .Select(group => (Project: _projectsById[group.Key], SkillCount: group.Count()))
-            .OrderByDescending(x => x.SkillCount)
+            .SelectMany(s => s.EvidenceProjectIds.Distinct(StringComparer.Ordinal).Select(id => (Id: id, Skill: s)))
+            .Where(x => _projectsById.ContainsKey(x.Id))
+            .GroupBy(x => x.Id, x => x.Skill, StringComparer.Ordinal)
+            .Select(group => (Project: _projectsById[group.Key], Skills: group.ToList()))
+            .OrderByDescending(x => x.Skills.Count)
+            .ThenByDescending(x => closeness?.GetValueOrDefault(x.Project.Id) ?? 0)
             .ThenByDescending(x => x.Project.Start is not null && x.Project.End is null)
             .ThenByDescending(x => x.Project.End ?? x.Project.Start)
             .ThenByDescending(x => x.Project.Start)
-            .Select(x => x.Project)
             .ToList();
 
     /// <summary>

@@ -40,13 +40,20 @@ The `get_overview` lookup (and MCP tool) gives a quick, fixed overview built onl
 
 ## skills.yaml
 
-Each skill has `name`, `category`, optional `aliases` (other names a recruiter might use, such as `ef core`), `evidence` (project ids) and an optional `note`.
+Each skill has `name`, `category`, optional `aliases` (other names for it, such as `ef core`; see [Aliases](#aliases)), `evidence` (project ids) and an optional `note`.
 
 `evidence` and the projects' own `skills` lists must agree both ways: a project in a skill's evidence names that skill, and a skill a project names lists that project. The order of `evidence` doesn't matter, because answers list projects newest first.
 
 A skill with no evidence is allowed. OnRecord reports it as "listed, no project on record" instead of overstating it. Names and aliases must be unique, ignoring case and surrounding spaces, and can't be blank.
 
 Use `note` for caveats a recruiter should hear with the skill, such as "design work, not day-to-day code" or which services a broad skill covers. Lookups return the note with every match.
+
+### Aliases
+
+An alias is another name for the same thing, such as `oidc` for OpenID Connect. A match on it counts as a match on the skill itself, for the chatbot, for AI tools and for a [job posting](job-match.md). So leave out what is only close:
+
+- **Another product, language or practice** becomes a skill of its own when a project shows it. The example person has T-SQL next to SQL Server, and .NET next to C#. When no project shows it, leave it out: the chatbot looks for the closest skill by itself.
+- **An ordinary word** also matches where nobody means the skill. `rest` matches "the rest of the team", so use `rest api` and `restful` instead.
 
 ## faq.yaml
 
@@ -110,6 +117,7 @@ Requirements and questions are matched against skill names and aliases as whole 
 
 - Symbols belong to the term: `C` doesn't match "C#" or "C++", and `js` doesn't match "Node.js". `.NET` matches "ASP.NET", and `C#` matches "C#12".
 - A longer name wins over a shorter one inside it: "Azure SQL" matches the Azure SQL skill, not also an `azure` or `sql` alias.
+- Each matched skill has its own status, because one requirement can name a skill that a project shows and one that none does. "Azure SQL on Kubernetes" is `Evidenced` as a whole, through Azure SQL, while Kubernetes in it is `ListedWithoutEvidence`.
 - A broad alias matches any phrase that contains it: `azure` matches "Azure Kubernetes Service". Each match says which words matched and carries the skill's `note`, so the caller can tell that only "Azure" did. Keep broad aliases when people really use them (a plain "Azure" requirement should still find your Azure work), and use `note` to say what they cover.
 
 ## What never goes in this folder
