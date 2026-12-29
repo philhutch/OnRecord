@@ -170,3 +170,16 @@ now against final on every question in `broad.psv`, three times on each portfoli
 3. Useful miss, named and related answers as in step 3.
 4. The example suite at 30 of 32.
 5. No B10 answer from final goes through more than five projects.
+
+**Result: all met** ([run 52432075955](https://github.com/philhutch/OnRecord/actions/runs/52432075955)).
+
+| | now | final |
+| --- | --- | --- |
+| Coverage of broad questions, all links | 0.66 | **0.84** |
+| Coverage with the default four links | 0.62 | **0.74** |
+| Broad questions without a real answer, of 72 | 0 | 0 |
+| Useful miss answers, of 144 | 71 | **131** |
+| Useful named answers, of 48 | 46 | 46 |
+| Useful related answers, of 72 | 72 | 72 |
+
+All six B10 answers from final go through exactly five projects. Example suite 31 and 31 of 32. A chat took 3.6 model calls (now 3.7), 23,200 input tokens (18,900) and 6.3 s (5.4 s).
