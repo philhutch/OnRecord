@@ -28,9 +28,9 @@ svg { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 <rect class="d-box" x="10" y="10" width="700" height="250" rx="14"/>
 <text class="d-text" x="30" y="38">Hosts</text><text class="d-small" x="30" y="58">Chat API · MCP server · site builder · AppHost. Only wire things together.</text>
 <rect class="d-box d-layer" x="30" y="72" width="660" height="174" rx="12"/>
-<text class="d-text" x="50" y="98">Infrastructure</text><text class="d-small" x="50" y="118">Files on disk · Claude · Gemini · SQLite · Azure Table Storage · ALTCHA. Swappable adapters.</text>
+<text class="d-text" x="50" y="98">Infrastructure</text><text class="d-small" x="50" y="118">Files · Claude · Gemini · local AI search · SQLite · Azure Table Storage · ALTCHA. Swappable adapters.</text>
 <rect class="d-box" x="50" y="132" width="620" height="100" rx="10"/>
-<text class="d-text" x="70" y="158">Application</text><text class="d-small" x="70" y="178">Lookups, tools and the evidence gate. Defines ports:</text><text class="d-small" x="70" y="196">IKnowledgeStore · IChatModel · IUsageGuard · IConversationLog</text>
+<text class="d-text" x="70" y="158">Application</text><text class="d-small" x="70" y="178">Lookups, tools and the evidence gate. Defines ports:</text><text class="d-small" x="70" y="196">IKnowledgeStore · IChatModel · ITextEmbedder</text><text class="d-small" x="70" y="214">IUsageGuard · IConversationLog</text>
 <rect class="d-box d-accent" x="500" y="146" width="150" height="72" rx="10"/>
 <text class="d-text" x="575" y="178" text-anchor="middle">Domain</text><text class="d-small" x="575" y="198" text-anchor="middle">depends on nothing</text>
 </svg>
