@@ -70,7 +70,7 @@ public sealed class EvalCommandTests : IDisposable
 
         // The model never calls a tool, so the evidence gate gives the not-on-record reply and the case fails.
         Assert.Equal(EvalCommand.CasesFailed, code);
-        Assert.Equal([new LiveModelSettings("claude-test", "low", 2048)], _models);
+        Assert.Equal([new LiveModelSettings("claude-test", "low", 4096)], _models);
         Assert.Contains("Keep answers short.", model.Instructions);
         var text = _output.ToString();
         Assert.Contains("Tier 2 (live model), 1 cases with claude-test", text);

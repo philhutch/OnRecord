@@ -321,7 +321,7 @@ public class RecordSearchTests
             new SearchHint(SearchHintKind.Role, "contoso"),
             new SearchHint(SearchHintKind.Project, "atlas"),
             new SearchHint(SearchHintKind.Role, "fabrikam"),
-        ]);
+        ], []);
 
         Assert.EndsWith("\n- get_project with \"search-match-1\"\n- list_experience\n- get_project with \"search-match-2\"", note.Text!.ReplaceLineEndings("\n"));
         Assert.Equal("atlas", Asked(note.Resolve(Call("get_project", "search-match-2"))));
@@ -366,7 +366,76 @@ public class RecordSearchTests
     }
 
     [Fact]
-    public void Without_hints_there_is_no_note() => Assert.Null(new HintNote(Knowledge(), []).Text);
+    public async Task A_skill_the_question_names_is_looked_up_in_the_visitors_words()
+    {
+        const string question = "What did Jordan do with T-Sql when customers kept apart their data?";
+        var (chat, model) = Chat(Search(Knowledge(), new TopicEmbedder("tenant", "customers kept apart")), LookUpAndSay());
+
+        await chat.AskAsync(new VisitorQuestion(question, null, "client"));
+
+        var note = model.Requests[0].Messages[^1].Content.Cast<TextContent>().Last().Text;
+        Assert.EndsWith("\n- find_evidence with \"T-Sql\"\n- get_project with \"search-match-1\"", note.ReplaceLineEndings("\n"));
+        Assert.DoesNotContain("SQL Server", note);
+        Assert.Contains("a skill in general", note);
+    }
+
+    [Fact]
+    public async Task A_skill_the_question_names_is_looked_up_when_the_search_finds_nothing()
+    {
+        const string question = "What has Jordan done with T-Sql?";
+        var (chat, model) = Chat(Search(Knowledge(), new TopicEmbedder("tenant", "customers kept apart")), LookUpAndSay());
+
+        await chat.AskAsync(new VisitorQuestion(question, null, "client"));
+
+        var note = model.Requests[0].Messages[^1].Content.Cast<TextContent>().Last().Text;
+        Assert.Contains("found no close match", note);
+        Assert.Contains("a skill in general", note);
+        Assert.Contains("list_experience", note);
+        Assert.EndsWith("\n- find_evidence with \"T-Sql\"", note);
+    }
+
+    [Fact]
+    public void A_question_that_names_no_skill_gets_no_line_about_skills()
+    {
+        var note = new HintNote(Knowledge(), [new SearchHint(SearchHintKind.Project, "platform")], []);
+
+        Assert.DoesNotContain("find_evidence", note.Text);
+        Assert.DoesNotContain("find_evidence", new HintNote(Knowledge(), [], []).Text);
+    }
+
+    [Theory]
+    [InlineData(HintNote.MaxSkills, true)]
+    [InlineData(HintNote.MaxSkills + 1, false)]
+    public void A_long_list_of_skills_is_not_looked_up_one_by_one(int count, bool lookedUp)
+    {
+        var skills = Enumerable.Range(1, count).Select(i => $"Skill {i}").ToArray();
+
+        var note = new HintNote(Knowledge(), [new SearchHint(SearchHintKind.Project, "platform")], skills);
+
+        Assert.Equal(lookedUp, note.Text!.Contains("find_evidence", StringComparison.Ordinal));
+        Assert.Equal(lookedUp, new HintNote(Knowledge(), [], skills).Text!.Contains("find_evidence", StringComparison.Ordinal));
+        Assert.EndsWith("- get_project with \"search-match-1\"", note.Text);
+    }
+
+    [Fact]
+    public async Task When_nothing_is_close_the_note_only_says_to_look_further()
+    {
+        const string question = "Do you play the piano?";
+        var (chat, model) = Chat(
+            Search(Knowledge(), new TopicEmbedder("tenant", "customers kept apart")),
+            ScriptedModel.CheckAnd(question, "list_experience", new { }),
+            ScriptedModel.Say(Knowledge().Policy.UnknownAnswer));
+
+        await chat.AskAsync(new VisitorQuestion(question, null, "client"));
+
+        var note = model.Requests[0].Messages[^1].Content.Cast<TextContent>().Last().Text;
+        Assert.Contains("found no close match", note);
+        Assert.Contains("list_experience", note);
+        Assert.DoesNotContain("search-match", note);
+    }
+
+    [Fact]
+    public void Without_a_search_there_is_no_note() => Assert.Null(HintNote.None.Text);
 
     /// <summary>A chat about a record with this project, or no project, and a search that finds invoices.</summary>
     private (AnswerVisitorQuestion Chat, ScriptedModel Model) ChatAbout(Project? project, params ChatModelReply[] replies)
@@ -379,7 +448,7 @@ public class RecordSearchTests
     }
 
     [Fact]
-    public async Task A_question_with_an_approved_reply_gets_no_hints()
+    public async Task A_question_with_an_approved_reply_gets_no_note()
     {
         var knowledge = Knowledge();
         var keyword = knowledge.Policy.DeclinedTopics[0].Keywords[0];
@@ -401,7 +470,7 @@ public class RecordSearchTests
         var answer = await chat.AskAsync(new VisitorQuestion(OtherWords, null, "client"));
 
         Assert.StartsWith("Jordan built the tenant platform", answer.Answer);
-        Assert.Single(model.Requests[0].Messages[^1].Content);
+        Assert.Equal(OtherWords, Assert.IsType<TextContent>(Assert.Single(model.Requests[0].Messages[^1].Content)).Text);
     }
 
     [Fact]

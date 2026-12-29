@@ -7,7 +7,7 @@ public sealed class ChatOptions
     public int MaxQuestionLength { get; set; } = 1000;
 
     /// <summary>Most model calls for one question. If the model still wants tools after that, the bot says the answer is not on record.</summary>
-    public int MaxToolRounds { get; set; } = 6;
+    public int MaxToolRounds { get; set; } = 8;
 
     /// <summary>Most questions in one conversation.</summary>
     public int MaxTurnsPerConversation { get; set; } = 20;

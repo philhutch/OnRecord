@@ -40,19 +40,25 @@ public sealed class RecordSearch
     public int PassageCount => _passages.Count;
 
     /// <summary>The closest matches, best first. Empty when nothing is close enough, or when the search failed.</summary>
-    public IReadOnlyList<SearchHint> Find(string question)
+    public IReadOnlyList<SearchHint> Find(string question) => TryFind(question, out var hints) ? hints : [];
+
+    /// <summary>Like <see cref="Find"/>, but false when the search failed, which says nothing about what is on record.</summary>
+    /// <param name="hints">The closest matches, best first. Empty when nothing is close enough.</param>
+    public bool TryFind(string question, out IReadOnlyList<SearchHint> hints)
     {
         ArgumentNullException.ThrowIfNull(question);
         try
         {
-            return Rank(question);
+            hints = Rank(question);
+            return true;
         }
 #pragma warning disable CA1031 // A hint is optional: whatever goes wrong here, the visitor still gets an answer.
         catch (Exception ex)
 #pragma warning restore CA1031
         {
             _onFailure?.Invoke(ex);
-            return [];
+            hints = [];
+            return false;
         }
     }
 

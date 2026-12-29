@@ -12,7 +12,7 @@ public sealed class ChatClientChatModelOptions
     public string? Model { get; set; }
 
     /// <summary>Most tokens in one model reply.</summary>
-    public int MaxOutputTokens { get; set; } = 2048;
+    public int MaxOutputTokens { get; set; } = 4096;
 
     /// <summary>
     /// Optional provider-specific factory forwarded to <see cref="Microsoft.Extensions.AI.ChatOptions.RawRepresentationFactory"/>
