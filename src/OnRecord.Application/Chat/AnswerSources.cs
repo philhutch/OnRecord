@@ -12,7 +12,9 @@ namespace OnRecord.Application.Chat;
 /// (<see cref="RecordWording"/>), so a project the model opened and didn't use is left out.</item>
 /// <item>A role or project that came back in a list (<c>find_evidence</c>, <c>match_requirements</c>,
 /// <c>list_experience</c>, <c>get_overview</c>) is a source only when the answer names it: the project's title, or
-/// at least half its words, or the role's employer (and its job title too, when several roles share the employer).
+/// at least half its words, side by side or with a sentence that describes the project
+/// (<see cref="RecordWording.Described"/>), or the role's employer (and its job title too, when several roles share the
+/// employer).
 /// A whole title wins over a partial one, and over a shorter title found only inside it; words inside a title named
 /// whole don't count toward another title, and a
 /// job title inside a longer one at the same employer ("Developer" in "Senior Developer") doesn't name that role.</item>
@@ -113,9 +115,10 @@ internal sealed class AnswerSources
         var reserved = kept.Select(k => (k.Start, k.End)).ToList();
 
         var found = new List<(int Position, int Rank, int Order, ChatSource Source, string RoleId)>();
+        var described = _wording.Described(answer);
         var positions = _projectIds.ToDictionary(
             id => id,
-            id => exact.TryGetValue(id, out var whole) ? (At: whole, Rank: 0) : (At: PartlyNamedAt(answer, _projects[id].Title, reserved), Rank: 1),
+            id => exact.TryGetValue(id, out var whole) ? (At: whole, Rank: 0) : (At: PartlyNamedAt(answer, id, reserved, described), Rank: 1),
             StringComparer.Ordinal);
         var named = _projectIds.Where(id => positions[id].At >= 0).ToList();
         var behind = _wording.ProjectsBehind(answer, _lookedUp, named, tied => NamedIn(question, tied)).ToList();
@@ -163,7 +166,8 @@ internal sealed class AnswerSources
         var titles = _wording.WholeTitles(question, _projectIds);
         var whole = ids.Where(id => titles.Any(t => t.Id == id)).ToList();
         var reserved = titles.Select(t => (t.Start, t.End)).ToList();
-        return whole.Count > 0 ? whole : ids.Where(id => PartlyNamedAt(question, _projects[id].Title, reserved) >= 0).ToList();
+        var described = _wording.Described(question);
+        return whole.Count > 0 ? whole : ids.Where(id => PartlyNamedAt(question, id, reserved, described) >= 0).ToList();
     }
 
     private void AddProjects(IEnumerable<string> ids)
@@ -224,26 +228,54 @@ internal sealed class AnswerSources
     }
 
     /// <summary>
-    /// Where the answer names a title in its own words: at least half the title's words (and two or more), as in "the
-    /// order platform migration" for "Live migration of the order platform". Words inside a <paramref name="reserved"/>
-    /// span (another title named whole) don't count. -1 when it doesn't.
+    /// Where the text names a project in its own words: at least half the title's words (and two or more), as in "the
+    /// order platform migration" for "Live migration of the order platform". Two ordinary words can both be in an answer
+    /// by accident, so they have to stand side by side. Words spread over the text count only when one of its sentences
+    /// describes the project (<paramref name="described"/>, by project id), and then that sentence is the place. Words
+    /// inside a <paramref name="reserved"/> span (another title named whole) don't count. -1 when it doesn't.
     /// </summary>
-    internal static int PartlyNamedAt(string answer, string title, IReadOnlyList<(int Start, int End)> reserved)
+    private int PartlyNamedAt(
+        string text, string id, IReadOnlyList<(int Start, int End)> reserved, IReadOnlyDictionary<string, int> described)
     {
-        var words = Words(title).Where(w => !MinorWords.Contains(w)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (words.Count < 2)
+        var words = Words(_projects[id].Title).Where(w => !MinorWords.Contains(w)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var needed = Math.Max(2, (words.Count + 1) / 2);
+        var hits = words
+            .SelectMany(w => TermMatcher.IndexesOfTerm(text, w).Select(i => (Word: w, Start: i, End: i + w.Length)))
+            .Where(h => !reserved.Any(span => h.Start >= span.Start && h.End <= span.End))
+            .OrderBy(h => h.Start)
+            .ToList();
+        if (hits.Select(h => h.Word).Distinct(StringComparer.OrdinalIgnoreCase).Count() < needed)
         {
             return -1;
         }
 
-        var positions = words
-            .Select(w => TermMatcher.IndexesOfTerm(answer, w)
-                .Where(i => !reserved.Any(span => i >= span.Start && i + w.Length <= span.End))
-                .DefaultIfEmpty(-1)
-                .First())
-            .Where(i => i >= 0)
-            .ToList();
-        return positions.Count >= 2 && positions.Count * 2 >= words.Count ? positions.Min() : -1;
+        var sideBySide = -1;
+        var run = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var (i, start) = (0, 0); i < hits.Count && sideBySide < 0; i++)
+        {
+            if (i > 0 && !SideBySide(text, hits[i - 1].End, hits[i].Start))
+            {
+                run.Clear();
+                start = i;
+            }
+
+            run.Add(hits[i].Word);
+            sideBySide = run.Count >= needed ? hits[start].Start : -1;
+        }
+
+        return (sideBySide, described.TryGetValue(id, out var sentence)) switch
+        {
+            (>= 0, true) => Math.Min(sideBySide, sentence),
+            (_, true) => sentence,
+            _ => sideBySide,
+        };
+    }
+
+    /// <summary>Whether only minor words ("of the") stand between two places, with no new sentence, clause or line.</summary>
+    private static bool SideBySide(string text, int end, int start)
+    {
+        var between = end < start ? text[end..start] : "";
+        return between.IndexOfAny(['.', '!', '?', ';', ':', '\n']) < 0 && Words(between).All(MinorWords.Contains);
     }
 
     /// <summary>The employer without a trailing company form, so "Contoso Ltd." is named by "Contoso".</summary>

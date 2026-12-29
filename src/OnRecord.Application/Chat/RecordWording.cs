@@ -136,6 +136,33 @@ internal sealed partial class RecordWording
     }
 
     /// <summary>
+    /// The projects the text describes, each with the start of the first sentence that does: one whose words that project,
+    /// of all those on record, accounts for best. A sentence two projects explain equally well describes neither.
+    /// </summary>
+    public IReadOnlyDictionary<string, int> Described(string text)
+    {
+        var described = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var sentence in Sentence().Matches(text).Cast<Match>())
+        {
+            var words = Words(sentence.Value);
+            words.ExceptWith(_neutral);
+            var best = _projects
+                .Select(p => (Id: p.Key, Shared: words.Where(p.Value.Contains).ToList()))
+                .Where(p => p.Shared.Count >= MinWords)
+                .Select(p => (p.Id, Weight: p.Shared.Sum(Weight)))
+                .OrderByDescending(p => p.Weight)
+                .Take(2)
+                .ToList();
+            if (best.Count == 1 || (best.Count == 2 && best[0].Weight - best[1].Weight > 1e-9))
+            {
+                described.TryAdd(best[0].Id, sentence.Index);
+            }
+        }
+
+        return described;
+    }
+
+    /// <summary>
     /// The one of <paramref name="candidates"/> that accounts for more of the <paramref name="words"/> than
     /// <paramref name="backing"/> does times <paramref name="margin"/>, counting only words the backing lacks, or null.
     /// </summary>
@@ -304,6 +331,10 @@ internal sealed partial class RecordWording
 
     [GeneratedRegex(@"(?<=[.!?;])\s+")]
     private static partial Regex SentenceEnd();
+
+    /// <summary>A sentence, or a line: an answer's headings and list items often have no full stop.</summary>
+    [GeneratedRegex(@"\S(?:(?![.!?;]\s)[^\n])*[.!?;]?")]
+    private static partial Regex Sentence();
 
     /// <summary>Whether the answer names a skill, in the skill's own capitals: "Go" is a language, "go" usually isn't.</summary>
     private static bool Names(string answer, string skill) =>
