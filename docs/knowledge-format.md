@@ -53,6 +53,7 @@ Use `note` for caveats a recruiter should hear with the skill, such as "design w
 An alias is another name for the same thing, such as `oidc` for OpenID Connect. A match on it counts as a match on the skill itself, for the chatbot, for AI tools and for a [job posting](job-match.md). So leave out what is only close:
 
 - **Another product, language or practice** becomes a skill of its own when a project shows it. The example person has T-SQL next to SQL Server, and .NET next to C#. When no project shows it, leave it out: the chatbot looks for the closest skill by itself.
+- **A broader name** matches the other products under it too. `entity framework` would count Entity Framework 6 as Entity Framework Core, so the example person has only `ef core`.
 - **An ordinary word** also matches where nobody means the skill. `rest` matches "the rest of the team", so use `rest api` and `restful` instead.
 
 ## faq.yaml

@@ -320,3 +320,8 @@ cases:
     group: lookup
     requirements: [C#, Azure SQL, Kubernetes, Go]
     expect: { statuses: [Evidenced, Evidenced, ListedWithoutEvidence, NotOnRecord] }
+
+  - name: Entity Framework 6 is another product than Entity Framework Core
+    group: lookup
+    requirements: [Experience maintaining Entity Framework 6 applications, 3+ years of EF Core, Entity Framework Core]
+    expect: { statuses: [NotOnRecord, Evidenced, Evidenced] }

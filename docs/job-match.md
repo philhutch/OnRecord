@@ -350,6 +350,7 @@ A knowledge folder may need a small fix first. A match on an alias is highlighte
 
 - **An ordinary word,** such as `rest`, is replaced by `rest api` and `restful`.
 - **Another practice or product,** however close, becomes a skill of its own if a project shows it. If none does, it goes, and AI can find it as related work. The example person needed this too. `domain-driven design` was an alias of Clean Architecture there, `.net` of C# and `t-sql` of SQL Server, and all three are skills of their own now. `entra id`, `mentoring` and `code review` went, and become test cases for related work in step 4.
+- **A broader name** also matches the other products under it. `entity framework` went from the example person, because it counted Entity Framework 6 as Entity Framework Core. It becomes a test case too.
 
 The [format guide](knowledge-format.md#aliases) says so.
 

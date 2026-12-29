@@ -2,7 +2,8 @@
 # skill back in its front matter. A skill with no evidence is allowed but reads
 # weaker; the MCP server reports it as "listed, no project on record".
 # An alias is another name for the same thing. Something else, however close, is a
-# skill of its own: T-SQL here is not an alias of SQL Server.
+# skill of its own: T-SQL here is not an alias of SQL Server. Nor is "entity
+# framework" one of Entity Framework Core, because it also matches Entity Framework 6.
 skills:
   - name: C#
     category: Languages
@@ -22,7 +23,7 @@ skills:
     evidence: [reporting-api]
   - name: Entity Framework Core
     category: Data
-    aliases: [ef core, entity framework]
+    aliases: [ef core]
     evidence: [order-platform-migration]
   - name: Clean Architecture
     category: Architecture
