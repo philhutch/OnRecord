@@ -160,7 +160,7 @@ The rest is the same in all three: the lines, the skills, the roles, the titles,
 **How the trial decides.** These rules are set before the first run:
 
 1. A version that breaks a limit in [the table below](#what-the-cases-pass-and-fail-on) is out.
-2. Of the rest, the one that finds the right work on the most lines is built.
+2. Of the rest, the one that finds the right work on the most lines is built. That means the first three kinds of line in the table, counting every run.
 3. Versions within 3 lines in 100 of the best count as equal, because the same prompt varies by a few lines from run to run. Of those, the one that sends the chat model the least is built.
 4. If none is left, nothing is built on it, and this plan changes first.
 
@@ -168,7 +168,7 @@ The rest is the same in all three: the lines, the skills, the roles, the titles,
 
 A skill such as C# can have ten projects, and a line shows three. In `match_requirements` the newest come first. Here, the projects that show the most of the line's skills still come first, but after that the local search puts the closest to the line first.
 
-In the first check, with "C# and" put in front of the same 32 lines, the right project was among the first three for 27 lines, against 4 with the newest first. With 100 projects it was 22 against none. This can't add a wrong link: each of those projects shows the skill, whatever the order. If the trial's lines don't show the same gain, the newest stay first.
+In the first check, with "C# and" put in front of the same 32 lines, the right project was among the first three for 27 lines, against 4 with the newest first. With 100 projects it was 22 against none. This can't add a wrong link: each of those projects shows the skill, whatever the order. The trial checks it once more on its own lines. The new order is built if the right project is among the first three on at least 10 more lines in 100 than with the newest first.
 
 ### When the chat model can't be used
 
@@ -183,22 +183,22 @@ When it is turned off, late, refused or out of budget, the local search stands i
 
 This picture shows what the live search really finds for the example posting. In the other pictures only the order of the projects is real. Their related work was picked by hand, because the chat model's part hasn't run yet.
 
-The trial sets the score a find needs, at no cost, because the search makes no calls. The stand-in is built only if, on the lines held back, at least 8 in 10 of its rows are right and at most 2 in 10 of the lines with nothing on record get one. Otherwise the visitor gets matching words only. In the first check, a score of 0.45 gave 19 rows for the 32 lines, 16 of them right, and none for 12 lines with nothing on record. With 100 projects it gave 22 rows, 18 of them right, and one for those 12 lines.
+The trial sets the score a find needs, on the lines that aren't held back. That costs nothing, because the search makes no calls. The stand-in is built only if, on the lines held back, at least 8 in 10 of its rows are right and at most 2 in 10 of the lines with nothing on record get one. Otherwise the visitor gets matching words only. In the first check, a score of 0.45 gave 19 rows for the 32 lines, 16 of them right, and none for 12 lines with nothing on record. With 100 projects it gave 22 rows, 18 of them right, and one for those 12 lines.
 
 ### Why it works this way
 
-- **The worst case is a weak link.** Neither model can add a skill, project, date or sentence that isn't on the record. They will sometimes pick something that isn't a good fit, and the page accepts that. Their picks have their own label, and show the skill or sentence that links them and the skill's note, so the visitor can judge.
+- **The worst case is a weak link.** A pick is never evidence: it doesn't change which words are highlighted, or whether a skill counts as shown. And neither model can add a skill, project, date or sentence that isn't on the record. They will sometimes pick something that isn't a good fit, and the page accepts that. Their picks have their own label, and show the skill or sentence that links them and the skill's note, so the visitor can judge.
 - **AI points and never writes.** In the trials for [#134](https://github.com/philhutch/OnRecord/issues/134), some chat answers added a detail the record doesn't have even with the right project open. None of the chat model's own words reach this page, so that can't happen here.
 - **A posting can hold instructions to the chat model.** It can only answer with names and numbers from the list, so the most they can cause is a poor pick on that visitor's own page.
 - **Years.** A line that asks for years can link to a role, shown as "Contoso Ltd., 2018 to now". When only part of the job fits, such as leading a team, the chat model is told to pick the sentence that says so instead. The page never adds years up, and never puts a role's dates beside a skill or a sentence: "Technical leadership" next to "2018 to now" would claim more years as a lead than the record does.
-- **Cost.** The local search is free. A call to the chat model returns at most 2,500 tokens, thinking included, and what goes in depends on the version. With a small, low-cost model at $0.10 and $0.50 per million tokens, 1,000 postings cost about:
+- **Cost.** The local search is free. A call to the chat model is counted here at 2,500 tokens out, thinking included, and what goes in depends on the version. With a small, low-cost model at $0.10 and $0.50 per million tokens, 1,000 postings cost about:
 
   | Record | Everything, with or without pointers | Shortlist |
   | --- | --- | --- |
   | 70 skills and 20 projects | $2.40 (11,500 tokens in) | $2.05 (8,000 tokens in) |
   | 70 skills and 100 projects | $5.90 (46,500 tokens in) | $2.25 (10,000 tokens in) |
 
-  These are estimates, to be checked with the first real calls.
+  These are estimates, to be checked with the first real calls. The trial's posting with 60 requirements sets the most a call may return.
 - **Budget.** Each call reserves its tokens from the same daily budget as the chat. When less than a quarter of it is left, the local search stands in, so that matching can't use up the chat's share.
 - **Settings.** The chat model's part and the stand-in each have a switch, and both start off. The chat model gets a time limit, 15 seconds by default. In earlier trials, a call that checked an answer against project text usually took about 5 seconds, and 9 at the slow end. This one hasn't been timed yet. The visitor sees the chat's waiting message meanwhile.
 - **Without the local search.** When `Chat:Search:ModelPath` isn't set, or the search fails, the newest projects come first, the chat model reads everything, and nothing stands in for it. If the trial rules "everything" out, the chat model's part stays off without the search.
@@ -309,9 +309,9 @@ These have no allowance, and are checked by ordinary tests as well: something on
    - The example person has only three projects, so the record is a larger made-up one with about 20 projects and 60 skills, like the one from [#134](https://github.com/philhutch/OnRecord/issues/134). That one decides. A second round with 100 projects shows whether a large record needs a different version.
    - It measures the picks, the tokens, the time and the cost. The local search's own two jobs, [the order](#the-order-of-the-projects) and [standing in](#when-the-chat-model-cant-be-used), are checked on the same lines.
    - The lines, their answers, the limits and the rules are committed before the first run. The calls cost a few dollars at most. If no version keeps within the limits, this plan changes first.
-2. **Engine and API.** Matching words only, with the projects in their new order: the reader, `MatchJobPosting`, a status for each skill (#5), `POST /match`, limits, log and history rule. Tests with the example person and a set of made-up postings in `examples/postings/`. [`AGENTS.md`](../AGENTS.md) says what the local search may do, so it gets a line for job match.
+2. **Engine and API.** Matching words only, with the projects in the order the trial chose: the reader, `MatchJobPosting`, a status for each skill (#5), `POST /match`, limits, log and history rule. Tests with the example person and a set of made-up postings in `examples/postings/`. [`AGENTS.md`](../AGENTS.md) says what the local search may do, so it gets a line for job match.
 3. **Page.** Paste box, long-paste handling, result, "Copy chat" and saved chats. Updates the [design guide](design.md) with the highlight and the result rows.
-4. **Related work.** The version that won the trial, the stand-in, their settings, the new evaluation cases, the related rows and the notice wording.
+4. **Related work.** The version that won the trial, the stand-in if the trial kept it, their settings, the new evaluation cases, the related rows and the notice wording.
 5. **Release.** Each site then picks it up with its version bump and its own wording, and turns on related work once its own evaluation cases pass and someone has read the picks.
 
 A knowledge folder may need a small fix first: an alias that is also an ordinary word, such as `rest`, should be replaced by `rest api` and `restful`. The [format guide](knowledge-format.md) will say so.
@@ -337,7 +337,7 @@ A knowledge folder may need a small fix first: an alias that is also an ordinary
 - "Ask about this" on the identity and access management line gets an answer about the sign-in work, not the approved answer about moving into management, which shares a keyword.
 - Every pick has its label, in words, on the page, in a copied chat and in the saved turn. One that is only close is never shown as related.
 - With a fake model that returns names or numbers not on the list, repeats a matched skill or returns broken data, none of it reaches the page.
-- With the chat model off, late, refused or out of budget, the local search stands in. Every row it adds is marked as closest, and no note says that the record lacks something.
+- With the chat model off, late, refused or out of budget, the local search stands in, if the trial kept that part. Every row it adds is marked as closest. With or without it, no note says that the record lacks something.
 - With the local search off or failing as well, the result is the same as matching words only.
 - With less than a quarter of the day's budget left, the chat still answers.
 - The result works at 390 px, by keyboard, in both themes and in contrast themes. With a screen reader, a listener can tell which words of "C#, Kafka and Terraform" matched.
