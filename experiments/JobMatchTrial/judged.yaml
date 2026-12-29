@@ -463,3 +463,9 @@
   sentence: "Sat beside five blind shoppers while they bought something, and changed the order of the page afterwards."
   fits: false
   why: "a test with real users, but not of two versions"
+
+# The fourth round (29 December)
+- line: "Apache Kafka"
+  sentence: "Read the length of each queue every thirty seconds and drew it on one page."
+  fits: true
+  why: "watching over message queues"

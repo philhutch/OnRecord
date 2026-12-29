@@ -132,7 +132,7 @@ By the rule, "everything" and "shortlist" get ten lines a call. Their slowest ru
 
 With 60 lines, a shortlist holds nearly every sentence of the smaller record, so it can't miss much here. The final round, with postings of ten lines, shows what it misses.
 
-**Fourth round of tuning.** Two lines still got nothing now and then, "Java with Spring Boot" and "GraphQL", although the record has work that does the same job. The prompt now says to look for that.
+**Fourth round of tuning.** Two lines still got nothing now and then, "Java with Spring Boot" and "GraphQL", although the record has work that does the same job. The prompt now says to look for that. On the same eight postings, now with ten lines a call, 60, 59 and 58 of 60 lines were right, and 60, 57 and 59 with 100 projects. "Everything" picked nothing that doesn't fit, and its slowest posting took 10.8 seconds. The prompt stays as it is from here on.
 
 ### What the chat model reads
 
