@@ -48,6 +48,16 @@ Okta is only an example of what someone might ask for. It is a test, and is neve
 
 That note is always the same. The page never says that the record doesn't mention something, because the matching words and the AI can both miss it.
 
+The introduction and the second group's heading depend on where the related work came from:
+
+| Picked by | Introduction, after "Highlighted words are on Jordan Sample's record." | Heading |
+| --- | --- | --- |
+| The chat model | For the rest of each line, AI points to related work, quoted word for word. "Closest on record" means similar, not the same, so ask to see how close it is. | Related on record |
+| The local search, [when the chat model can't be used](#when-the-chat-model-cant-be-used) | Where a line has none, AI points to the closest work it found, quoted word for word. That can be similar work, not the same, so ask to see how close it is. | Closest on record |
+| Nobody | The rest of a line isn't checked, and neither are years of experience. | No such group |
+
+The notice under the paste box leaves out the AI too when both of its [switches](#why-it-works-this-way) are off.
+
 A line in the first three groups can also have rows of related work. A row starts with a label, then the skill names in bold, then the projects that show them, then one sentence from the record that shows why:
 
 > Closest on record, picked by AI: **OAuth 2.0 / OpenID Connect** · Multi-tenant sign-in and authorization
@@ -70,7 +80,7 @@ Every line has "Ask about this", because part of a matched line can be open too,
 
 When a line matches several skills, each one keeps its own evidence. A project that shows only some of them names which. A skill with no project says so under the line: "Kubernetes: listed, with no project to show it."
 
-4. **Ask about this** sends that one line to the chat as a normal question, for example: `The posting asks for "Kafka or another message broker". Does Jordan Sample have that?` When the line has related work, the question names it, so the chat can start from there: `The posting asks for "Experience with Okta". What has Jordan Sample done that's close, such as OAuth 2.0 / OpenID Connect?` When only a sentence was picked, it names the project instead. The chat's evidence rules and limits apply. This is where years, soft skills and different wording get a proper answer. Lines over 300 characters don't get the button.
+4. **Ask about this** sends that one line to the chat as a normal question, for example: `The posting asks for "Kafka or another message broker". Does Jordan Sample have that?` When the line has related work, the question names it, so the chat can start from there: `The posting asks for "Experience with Okta". What has Jordan Sample done that's close, such as OAuth 2.0 / OpenID Connect?` When only a sentence was picked, it names the project instead, or the employer when the sentence is about a role. The chat's evidence rules and limits apply. This is where years, soft skills and different wording get a proper answer. Lines over 300 characters don't get the button.
 5. **Next steps.** Chips for the project that came up most, contacting the person, and matching another posting. "Contact" is an email link until the contact form ([#17](https://github.com/philhutch/OnRecord/issues/17)) exists.
 
 Other cases:
@@ -161,10 +171,14 @@ The rest is the same in all three: the lines, the skills, the roles, the titles,
 
 **How the trial decides.** These rules are set before the first run:
 
-1. A version that breaks a limit in [the table below](#what-the-cases-pass-and-fail-on) is out.
+1. A version that breaks a limit in [the table below](#what-the-cases-pass-and-fail-on) is out. So is one that is too slow: with ten lines, at least 19 in 20 calls must finish within the time limit of 15 seconds.
 2. Of the rest, the one that finds the right work on the most lines is built. That means the first three kinds of line in the table, counting every run.
 3. Versions within 3 lines in 100 of the best count as equal, because the same prompt varies by a few lines from run to run. Of those, the one that sends the chat model the least is built.
 4. If none is left, nothing is built on it, and this plan changes first.
+
+Time and cost count for a posting on its own. The provider can cache the part of a prompt that is the same for every posting: the whole record for "everything", but only the skills, roles and titles for a shortlist. By default the copy lasts five minutes and costs a quarter more to write, so it only pays off for a site that gets a posting every few minutes. The trial therefore also reports what each version would cost with a cache, but doesn't choose by it.
+
+A long posting may take too long in any version. The one with 60 requirements shows whether the lines have to be split over calls that run at the same time and come back as one result. Making the model think less to save time isn't tried, because accuracy comes first.
 
 ### The order of the projects
 
@@ -178,14 +192,20 @@ When it is turned off, late, refused or out of budget, the local search stands i
 
 - **A line with matching words** shows its projects in the same order, with no related work.
 - **A line without any** shows the search's best find, if its score is high enough: the project, or the role's employer, and the sentence closest to the line.
-- **The label is always "Closest on record, picked by AI",** because the search can't tell the same work from similar work. The row never has a skill name or dates.
+- **The label is always "Closest on record, picked by AI",** because the search can't tell the same work from similar work. The group's heading says "Closest on record" as well. The row never has a skill name or dates.
 - **Every other line** goes under "Worth asking about", with the usual note.
 
 ![The result for the same posting without the chat model: the same matching words, three lines with the closest work found by the local search and a sentence quoted from each, and four lines with no match, Okta among them](design/job-match/local-search-only.png)
 
 This picture shows what the live search really finds for the example posting. In the other pictures only the order of the projects is real. Their related work was picked by hand, because the chat model's part hasn't run yet.
 
-The trial sets the score a find needs, on the lines that aren't held back. That costs nothing, because the search makes no calls. The stand-in is built only if, on the lines held back, at least 8 in 10 of its rows are right and at most 2 in 10 of the lines with nothing on record get one. Otherwise the visitor gets matching words only. In the first check, a score of 0.45 gave 19 rows for the 32 lines, 16 of them right, and none for 12 lines with nothing on record. With 100 projects it gave 22 rows, 18 of them right, and one for those 12 lines.
+The trial sets the score a find needs, on the lines that aren't held back. That costs nothing, because the search makes no calls. The stand-in is built only if all of these hold on the held-back lines without matching words, the only ones it can add a row to. Otherwise the visitor gets matching words only.
+
+- At least 8 in 10 of its rows are right.
+- It shows the right work for at least 4 in 10 of the lines whose work is on record in other words or only in a description. Without this, a score so high that almost nothing shows would pass.
+- At most 2 in 10 of the lines with nothing on record get a row.
+
+In the first check, a score of 0.45 gave 19 rows for the 32 lines, 16 of them right, and none for 12 lines with nothing on record. With 100 projects it gave 22 rows, 18 of them right, and one for those 12 lines.
 
 ### Why it works this way
 
@@ -200,7 +220,7 @@ The trial sets the score a find needs, on the lines that aren't held back. That 
   | 70 skills and 20 projects | $2.40 (11,500 tokens in) | $2.05 (8,000 tokens in) |
   | 70 skills and 100 projects | $5.90 (46,500 tokens in) | $2.25 (10,000 tokens in) |
 
-  These are estimates, to be checked with the first real calls. The trial's posting with 60 requirements sets the most a call may return.
+  These are estimates without a cache, to be checked with the first real calls. The chat's calls always ask for one, so this call needs a way to leave it out. The trial's posting with 60 requirements sets the most a call may return.
 - **Budget.** Each call reserves its tokens from the same daily budget as the chat. When less than a quarter of it is left, the local search stands in, so that matching can't use up the chat's share.
 - **Settings.** The chat model's part and the stand-in each have a switch, and both start off. The chat model gets a time limit, 15 seconds by default. In earlier trials, a call that checked an answer against project text usually took about 5 seconds, and 9 at the slow end. This one hasn't been timed yet. The visitor sees the chat's waiting message meanwhile.
 - **Without the local search.** When `Chat:Search:ModelPath` isn't set, or the search fails, the newest projects come first, the chat model reads everything, and nothing stands in for it. If the trial rules "everything" out, the chat model's part stays off without the search.
@@ -221,9 +241,9 @@ The products in the cases are samples of what a visitor might ask for, so passin
 | The record shows it, in other words: "Guiding other developers" | The right skill is picked, as related or closest | It isn't picked | 9 in 10 must pass |
 | Only a description shows it: "Gradual releases with feature flags" | A sentence that shows it is picked, as related or closest | No such sentence is picked | 9 in 10 must pass |
 | The record shows something similar: "Experience with Okta", "PostgreSQL or MySQL" | The skill is picked as closest | It isn't picked, or it is called related | 8 in 10 must pass, and at most 1 in 10 called related |
-| Nothing sensible is on the record: "Fluent in French" | Nothing is picked | Anything is picked | At most 2 in 10 get a pick, always as closest |
+| Nothing sensible is on the record: "Fluent in French" | Nothing is picked | Anything is picked | At most 2 in 10 get a pick, and at most 1 in 30 one called related |
 
-Each case also lists the sentences that fit. A pick with any other sentence fails, because the visitor reads it as the reason.
+Each case also lists the sentences that fit. A pick with any other sentence fails, because the visitor reads it as the reason. A line that comes near something on the record, such as managing a team when the record shows leading one, isn't used as a case with nothing on record.
 
 These have no allowance, and are checked by ordinary tests as well: something on the page that isn't on the record, a sentence that isn't word for word or sits beside work it doesn't come from, a pick without its label, wording that says a requirement is met or that the person used the product asked for, or a skipped line sent to the chat model. Another ordinary test fails if the prompt contains the name of a product from the cases.
 
@@ -271,8 +291,8 @@ These have no allowance, and are checked by ordinary tests as well: something on
 - **The local search** is the chat's own `RecordSearch`, with the passages it read at startup. It gets a second method, which returns the passages for a line, each with its role or project, its sentences and its score, instead of hints. The MCP server doesn't use it.
 - **Highlights.** Every matching word is kept, even when two belong to one skill, such as "OAuth" and "OpenID Connect". Today's lookup keeps one term per skill. When matches overlap, the longest wins, then the first. Skills are still counted once for projects and notes.
 - **Evidence belongs to a skill, not a line.** Each match has its own status, and each source names the matched skills it shows. Projects are ranked as in `match_requirements`, with one change: a project that shows a skill not yet covered goes first, so every skill with evidence has a project beside it. If the trial keeps [the new order](#the-order-of-the-projects), there is a second one: among projects that show equally many of the line's skills, the closest to the line goes first. If not, it's the newest, as today. Every project is sent, best first. The page shows three, or more when a line needs them to cover every skill, and the "more" button opens the rest.
-- **`related`** has one entry for each row. `link` is `related` or `closest`. `quote` is one sentence from the record, or null, and always comes from the first source. `skills` is empty when only a sentence or a role was picked. `notes` holds the picked skills' own notes, each with its skill's name, and `sources` is empty when no project shows them. When the local search stands in, `link` is always `closest` and `skills` is empty.
-- **`relatedBy`** says who picked the related work: `chatModel`, `localSearch`, or null when neither could. The page fits its introduction to it.
+- **`related`** has one entry for each row. `link` is `related` or `closest`. `quote` is one sentence from the record, or null, and always comes from the first source. `skills` is empty when only a sentence or a role was picked. A role's `title` is its employer, with the dates only when the role was picked for a line about years. That differs from the chat's own sources, which start with the job title. `notes` holds the picked skills' own notes, each with its skill's name, and `sources` is empty when no project shows them. When the local search stands in, `link` is always `closest` and `skills` is empty.
+- **`relatedBy`** says who picked the related work: `chatModel`, `localSearch`, or null when neither could. The page takes [its introduction and heading](#what-the-visitor-sees) from it.
 - **Outcomes.** `Matched`, `NoRequirements`, `Rejected` (blank, too long, too many lines or only a link) and `LimitReached`, with the same status codes as `POST /chat`: 200, 200, 400 and 429.
 - **Limits.** 8,000 characters and 60 requirement lines for a posting, and 20 postings an hour for each visitor. All three are settings, and postings are counted apart from chat questions. The line limit is there for the related work: 60 lines take the local search about a second, and the chat model's answer has to have room for all of them. The human check applies as it does to the chat. `Matched` and `NoRequirements` count towards the hourly limit and the conversation's turn limit. `Rejected` counts towards neither.
 - **Log.** `Matched` and `NoRequirements` are saved as one turn in the visitor's conversation, masked and kept like any other. The answer is saved as plain text, with the AI's picks marked, so it can go with a contact message. Seeing which postings gave nothing shows where the reader needs work.
@@ -307,12 +327,12 @@ These have no allowance, and are checked by ordinary tests as well: something on
 ## Build steps
 
 1. **Trial: what the chat model should read.** On a test branch, before anything is built on it.
-   - The three [versions](#which-sentences-the-chat-model-reads) run on the real model with the same made-up postings: about 120 labelled lines, 30 of each kind in [the table above](#what-the-cases-pass-and-fail-on), laid out as twelve postings and run three times. One posting with 60 requirements sets the output limit.
+   - The three [versions](#which-sentences-the-chat-model-reads) run on the real model with the same made-up postings: about 120 labelled lines, 30 of each kind in [the table above](#what-the-cases-pass-and-fail-on), laid out as twelve postings and run three times. One posting with 60 requirements sets the output limit, and shows whether long postings have to be split.
    - The example person has only three projects, so the record is a larger made-up one with about 20 projects and 60 skills, like the one from [#134](https://github.com/philhutch/OnRecord/issues/134). That one decides. A second round with 100 projects shows whether a large record needs a different version.
    - It measures the picks, the tokens, the time and the cost. The local search's own two jobs, [the order](#the-order-of-the-projects) and [standing in](#when-the-chat-model-cant-be-used), are checked on the same lines.
    - The lines, their answers, the limits and the rules are committed before the first run. The calls cost a few dollars at most. If no version keeps within the limits, this plan changes first.
    - It settles three things: what the chat model reads, the order, and whether the local search stands in. This page is then updated to match, before anything is built.
-2. **Engine and API.** Matching words only, with the projects in the order the trial chose: the reader, `MatchJobPosting`, a status for each skill (#5), `POST /match`, limits, log and history rule. Tests with the example person and a set of made-up postings in `examples/postings/`. [`AGENTS.md`](../AGENTS.md) says what the local search may do, so it gets a line for job match.
+2. **Engine and API.** Matching words only, with the projects in the order the trial chose: the reader, `MatchJobPosting`, a status for each skill (#5), `POST /match`, limits, log and history rule. Tests with the example person and a set of made-up postings in `examples/postings/`, also laid out the way job sites leave them after copying: without bullets, or with requirements under "What you'll do". [`AGENTS.md`](../AGENTS.md) says what the local search may do, so it gets a line for job match.
 3. **Page.** Paste box, long-paste handling, result, "Copy chat" and saved chats. Updates the [design guide](design.md) with the highlight and the result rows.
 4. **Related work.** The version that won the trial, the stand-in if the trial kept it, their settings, the new evaluation cases, the related rows and the notice wording.
 5. **Release.** Each site then picks it up with its version bump and its own wording, and turns on related work once its own evaluation cases pass and someone has read the picks.
@@ -340,7 +360,7 @@ A knowledge folder may need a small fix first: an alias that is also an ordinary
 - "Ask about this" on the identity and access management line gets an answer about the sign-in work, not the approved answer about moving into management, which shares a keyword.
 - Every pick has its label, in words, on the page, in a copied chat and in the saved turn. One that is only close is never shown as related.
 - With a fake model that returns names or numbers not on the list, repeats a matched skill or returns broken data, none of it reaches the page.
-- With the chat model off, late, refused or out of budget, the local search stands in, if the trial kept that part. Every row it adds is marked as closest.
+- With the chat model off, late, refused or out of budget, the local search stands in, if the trial kept that part. Every row it adds is marked as closest, and so is their heading.
 - Nothing in the result says that the record doesn't mention something, whichever version the trial chose and whoever looked.
 - With the local search off or failing as well, the result is the same as matching words only.
 - With less than a quarter of the day's budget left, the chat still answers.
