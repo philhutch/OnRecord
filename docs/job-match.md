@@ -92,6 +92,7 @@ Other cases:
 | More than 60 requirement lines (`Rejected`) | "That's more than 60 requirements. Try pasting the ones that matter most." The text stays in the box |
 | Limit reached (`LimitReached`), or the server is down | The usual message. The text stays in the box |
 | The chat model is down, slow or out of budget | [Matching words only](#when-the-chat-model-cant-be-used), and the introduction says that the rest isn't checked |
+| The chat model got to only some of the lines | Those keep their related work. [Each of the others](#when-the-chat-model-cant-be-used) says "AI didn't get to this line" |
 
 ## Reading a posting
 
@@ -136,6 +137,7 @@ The small model that already runs inside the chat API ([search.md](search.md)) h
    It is told to include work when it isn't sure, and to call it closest rather than related. When two skills fit equally well, it picks the one a project shows. A line that is fully matched, or has nothing sensible on the record, gets nothing. It answers through one tool, `relate_lines`, so the call goes through `IChatModel` like the chat's do.
 3. **The code turns that into rows.**
    - A name or number that isn't on the list is dropped. So are a skill the line already matched, an answer for a line that wasn't sent, and a second answer for the same line. Everything the page shows is then copied from the record.
+   - An entry with only the line's number means that the chat model looked and found nothing. A line without an entry counts as [one it didn't get to](#when-the-chat-model-cant-be-used).
    - The chat model sometimes gives the number of the sentence next to the one it means. When the number and the first words don't agree, the words decide, if exactly one sentence starts that way. Otherwise the sentence is dropped.
    - The sentence's own project comes first, then others that show the skill, as for a matched skill: up to three in all for related skills, two for the closest ones, and "more".
    - A skill named both ways counts as closest. A skill that no project shows appears with its note and no project.
@@ -161,7 +163,7 @@ These are its real picks from the trial, the same in every run except for the se
 
 Much of what someone has done is in no skill name or title, only in the descriptions. So the chat model reads every sentence on the record, with every posting.
 
-[A trial](https://github.com/philhutch/OnRecord/blob/claude/project-thread-nqiq29/experiments/JobMatchTrial/README.md) on 29 December 2026 compared that with two ways to let the local search look first. It ran twelve made-up postings three times each: 90 lines with work on the record, and 30 with nothing. A third of the postings were held back until the prompt was final. The answers, the limits [in the table below](#what-the-cases-pass-and-fail-on) and the rules for choosing were fixed before the first run.
+[A trial](https://github.com/philhutch/OnRecord/blob/claude/project-thread-nqiq29/experiments/JobMatchTrial/README.md) on 29 December 2026 compared that with two ways to let the local search look first. It ran twelve made-up postings three times each: 90 lines with work on the record, and 30 with nothing. A third of the postings were held back until the prompt was final. The answers, the limits [in the table below](#what-the-cases-pass-and-fail-on) and the rules for choosing were fixed before the first run. Too slow meant that more than 1 in 20 postings took over 15 seconds.
 
 | The chat model reads | Lines right, of 270 | With 100 projects instead of 20 | Something picked, on 90 lines with nothing on record | Slowest posting |
 | --- | --- | --- | --- | --- |
@@ -177,7 +179,7 @@ Much of what someone has done is in no skill name or title, only in the descript
 The prompt changed three times before the final round. Three lessons belong in the build:
 
 - Say after each line what is on the page already, also when that is nothing. Without it, plain lines sometimes got nothing.
-- Ask for an entry for every line. Otherwise some are left out.
+- Ask for an entry for every line, also when there is nothing to show. The first prompt asked only for the others, so nobody could tell whether a missing line had been looked at. Since then, none was missing in 939 calls.
 - Say that a different product, language, framework or method is always closest, also when it does the same job.
 
 ### Long postings
@@ -196,7 +198,11 @@ The trial checked this without any calls, on 45 lines with "C# and" in front. A 
 
 When it is turned off, late, refused or out of budget, the visitor gets the matching words and their projects, in the same order. The introduction says that the rest of a line isn't checked, and the other lines go under "Worth asking about", with the usual note.
 
-When only one of a long posting's calls fails, the others still count. Each of its lines then says "AI didn't get to this line", so that nobody takes it for a gap.
+It can also get to only some of the lines. Those keep their related work, and each of the others says "AI didn't get to this line", so that nobody takes it for a gap. That goes for:
+
+- every line of a call that fails, doesn't fit in the budget, or isn't back when [the time is up](#why-it-works-this-way)
+- every line of an answer that was cut off or can't be read, because an entry in it could lack a part without anything to show it
+- a line that the answer leaves out
 
 The local search could stand in, with its best find marked as "Closest on record". The trial tried that too, but it was right on only 5 of 18 held-back lines, and 2 of its 7 finds were wrong. Its limits were 4 in 10 lines and 8 in 10 finds, so it isn't built.
 
@@ -215,8 +221,13 @@ The local search could stand in, with its best find marked as "Closest on record
 
   These are without a cache. The provider can keep a copy of the record between postings, which would bring the first column down to about $1.30 and $1.60. But by default the copy lasts five minutes and costs a quarter more to write, so it only pays off for a site that gets a posting every few minutes. The chat's calls always ask for one, so this call needs a way to leave it out.
 - **Room for the answer.** The longest answer to ten lines was 3,600 tokens, thinking included. A call may return 8,000, so that none is cut off.
-- **Budget.** Each call reserves its tokens from the same daily budget as the chat. When less than a quarter of it is left, matching goes on without the chat model, so that it can't use up the chat's share. With the default of a million tokens a day, that is enough for about 60 postings of ten lines on the smaller record, and 30 on the larger one.
-- **Settings.** The chat model's part has a switch, which starts off, and a time limit, 15 seconds by default. In the trial, half of the postings were ready within 9 seconds, and all of them within 13. The visitor sees the chat's waiting message meanwhile.
+- **Budget.** Each call reserves its tokens from the same daily budget as the chat, and a quarter of that budget is kept for the chat. A reservation says which of the two it is for. One for job match is refused when it would leave less than the chat's quarter, and the check is part of the same step that reserves the tokens. Otherwise, calls at the same time could each count on the same room.
+
+  As in the chat, a call reserves the most it could use, here about three times what it does use, and settles when it is back. One that fails or is stopped is charged in full, because the provider may still bill it. With the default of a million tokens a day, there is room for about 60 postings of ten lines on the smaller record, and 28 on the larger one.
+- **Time.** A posting has one time limit, 20 seconds by default. It starts when the server gets the posting, and covers reading it, every call, the wait before a refused call is tried again, and putting the result together. A second try gets no new time. When the time is up, the answers that are back count, and the other calls are stopped. The local search orders the projects while the calls run, because they don't need the order.
+
+  In the trial, the calls for ten or eleven lines were back within 13 seconds, half of them within 9, and those for sixty lines within 15. That is the chat model's part alone, and no call had to be tried again, so the limit leaves room for both. The build [measures the whole wait](#done-when). The visitor sees the chat's waiting message meanwhile.
+- **Switch.** The chat model's part can be turned on and off, and starts off.
 - **Without the local search.** When `Chat:Search:ModelPath` isn't set, or the search fails, the newest projects come first. Nothing else changes.
 - **Shared with the chat.** The chat already answers "Has Jordan Sample worked with Okta?" this way, so both use the same list of skills (`ListSkills`), the same written rules for "related" and "closest" (`RelatedWorkText.Rules`, in [#136](https://github.com/philhutch/OnRecord/pull/136)), and the same labelled cases. Only the way the chat model is called differs: the chat relates one skill inside its normal lookups, and job match relates up to ten lines in one call and also points to sentences.
 - **No product is hard-coded.** Nothing maps Okta to OpenID Connect: not the code, not the prompt, and not an alias in the skills data. An alias would also count as a match, so the page would highlight Okta as if it were on the record. The prompt explains "related" and "closest" in general words and names no product. The only skill names the chat model gets are the ones on the record and the ones in the posting, and it uses what it already knows to connect them. So a product nobody planned for works the same way.
@@ -357,9 +368,12 @@ The [format guide](knowledge-format.md) will say so.
 - With a fake model that gives a sentence's number and the first words of another, the words decide.
 - With a fake model that answers the lines in another order, twice, or for a line that wasn't sent, each pick is still under its own line, and each sentence beside the work it comes from.
 - In the live cases, a sign-in line and a staged release line in one posting each get their own sentence, in either order.
+- With a fake model that leaves one line out and answers another with only its number, the first has `related: null` and says that AI didn't get to it, and the second has `related: []` and doesn't. When an answer is cut off or can't be read, that goes for every line of its call.
 - With the chat model off, late, refused or out of budget, the result is the same as matching words only, and the introduction says that the rest isn't checked.
 - A posting of 60 lines goes out in six calls. When one of them fails, the lines of the other five keep their related work, and its own ten say that AI didn't get to them.
+- With a fake model that refuses two of those six calls at first and never answers a third, the result comes when the time is up, counted from when the server got the posting. It has the five answers, and marks the ten lines of the sixth.
+- The whole wait is measured from pressing "Match posting" to the result on the page, for ten lines and for sixty, on a server as small as a site would use. At least 19 in 20 postings come back with every line looked at.
 - Nothing in the result says that the record doesn't mention something.
 - With the local search off or failing, the newest projects come first, and nothing else changes.
-- With less than a quarter of the day's budget left, the chat still answers.
+- When six calls reserve tokens at the same time and only two fit above the chat's quarter, two go out and four are refused, with each kind of store (memory, SQLite and Azure Tables). The chat can still use its quarter.
 - The result works at 390 px, by keyboard, in both themes and in contrast themes. With a screen reader, a listener can tell which words of "C#, Kafka and Terraform" matched.
