@@ -41,8 +41,8 @@ jobs:
         run: |
           trial() { dotnet run --no-build -c Release --project experiments/JobMatchTrial -- "$@"; }
           case "$STAGE" in
-            tuning) trial run search-model "record-$PROJECTS" "$READS" 1 tuning 11 ;;
-            final) trial run search-model "record-$PROJECTS" "$READS" 3 all 11 ;;
+            tuning) trial run search-model "record-$PROJECTS" "$READS" 1 tuning 10 ;;
+            final) trial run search-model "record-$PROJECTS" "$READS" 3 all 10 ;;
             long)
               # Two groups at the same time, each to its own file so that their lines don't mix.
               failed=0
@@ -71,5 +71,5 @@ jobs:
           dotnet build experiments/JobMatchTrial -c Release -v q
           for projects in 20 100; do
             python3 experiments/JobMatchTrial/build_record.py "record-$projects" "$projects"
-            dotnet run --no-build -c Release --project experiments/JobMatchTrial -- count search-model "record-$projects" 11
+            dotnet run --no-build -c Release --project experiments/JobMatchTrial -- count search-model "record-$projects" 10
           done

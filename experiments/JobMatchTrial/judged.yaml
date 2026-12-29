@@ -365,3 +365,101 @@
   sentence: "Heavy reports run on a copy of the SQL Server database, so that they never slow down the leasing system."
   fits: true
   why: "running reports"
+
+# The posting of 60 lines (29 December)
+- line: "Automated tests that click through a site like a user would"
+  sentence: "Wrote integration tests around the old behaviour first, to notice when something changed."
+  fits: false
+  why: "automated tests, but not through the pages of a site"
+- line: "Disaster recovery, including regular restore tests"
+  skill: "Azure SQL"
+  fits: false
+  why: "a database, but the skill says nothing about recovery"
+- line: "Exchanging EDI documents with trading partners"
+  sentence: "Tells partners the moment something happens to a shipment."
+  fits: false
+  why: "sends partners events, not EDI documents"
+- line: "Exchanging EDI documents with trading partners"
+  skill: "Webhooks"
+  fits: true
+  why: "another way to send data to trading partners"
+- line: "Java with Spring Boot"
+  skill: "Microservices"
+  fits: true
+  why: "what Spring Boot is often used for"
+- line: "Java with Spring Boot"
+  sentence: "Split the checkout into six services that each team can release on its own."
+  fits: true
+  why: "building separate services, which is what Spring Boot is for"
+- line: "Keeping cloud costs under control"
+  skill: "Azure Functions"
+  fits: true
+  why: "paid by use, which a listed sentence gives as the reason for choosing it"
+- line: "Keeping records for as long as the law requires"
+  sentence: "Shows who approved what, and proves that nobody changed it later."
+  fits: false
+  why: "an audit trail, but nothing about how long it's kept"
+- line: "Making slow queries fast"
+  sentence: "Kept the results that people ask for most in Redis for five minutes."
+  fits: true
+  why: "keeping results ready is another way to make them quick"
+- line: "Making slow queries fast"
+  skill: "Redis"
+  fits: true
+  why: "keeping results ready is another way to make them quick"
+- line: "Oracle PL/SQL"
+  skill: "Database performance tuning"
+  fits: true
+  why: "work on SQL queries, like the sentence about it"
+- line: "PostgreSQL or MySQL"
+  skill: "Database performance tuning"
+  fits: true
+  why: "work on a relational database, like the sentence about it"
+- line: "Planning releases with product managers"
+  skill: "CI/CD"
+  fits: false
+  why: "releases software, but nothing about planning it"
+- line: "Planning releases with product managers"
+  sentence: "Runs two-week sprints with both teams, and drops the meetings that nobody misses."
+  fits: false
+  why: "planning with the developers, not releases with product managers"
+- line: "Telling other systems about events as they happen"
+  skill: "SignalR"
+  fits: false
+  why: "for a browser, not for other systems"
+- line: "Telling other systems about events as they happen"
+  sentence: "SignalR sends each change to the browser, so that pages don't have to ask every few seconds."
+  fits: false
+  why: "for a browser, not for other systems"
+- line: "Apache Kafka"
+  sentence: "Tells partners the moment something happens to a shipment."
+  fits: true
+  why: "sends events out to those who asked for them"
+- line: "Describing an HTTP interface so that other teams can generate clients"
+  sentence: "The services talk to each other with gRPC, and OpenTelemetry shows the path of one order through all six."
+  fits: false
+  why: "services calling each other, not a description that others build on"
+- line: "Exchanging EDI documents with trading partners"
+  sentence: "Fetches files that partners leave on a server."
+  fits: true
+  why: "exchanging files with partners"
+- line: "Exchanging EDI documents with trading partners"
+  sentence: "Put every message on Azure Service Bus, with a queue for each carrier, so that a slow one doesn't hold up the rest."
+  fits: true
+  why: "the messages to the carriers"
+- line: "Handling several currencies and exchange rates"
+  sentence: "Fetched the rates for each postcode every night from an outside service."
+  fits: false
+  why: "tax rates, not exchange rates"
+- line: "Offering a product in several languages"
+  skill: "React"
+  fits: false
+  why: "built the pages, but says nothing about languages"
+- line: "Oracle PL/SQL"
+  sentence: "Split an Azure SQL table of 900 million rows while shoppers kept ordering."
+  fits: true
+  why: "work on a SQL database"
+- line: "Testing two versions of a page with real users"
+  sentence: "Sat beside five blind shoppers while they bought something, and changed the order of the page afterwards."
+  fits: false
+  why: "a test with real users, but not of two versions"

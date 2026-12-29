@@ -27,7 +27,7 @@ internal static class Prompt
         1. After each line, square brackets say which skills are on the page for it already. Look at what else the line asks for. When none is, that is the whole line.
         2. Compare that with every skill and every sentence on the record. Much of the work is only in the sentences.
         3. Under related, give up to two related skills, and the one sentence that shows the work best. When no skill covers the work, give the sentence on its own. When no sentence shows the work by itself, give the skills on their own.
-        4. Under closest, do the same for work that is close. A different product, language, framework or method than the one asked for is always closest, also when it does the same job.
+        4. Under closest, do the same for work that is close. When a line asks for a product, language, framework or method that isn't on the record, look for the ones that do the same job. A different one is always closest, never related.
         5. When a line asks for a number of years, give the id of the role that fits it best. When only part of that job fits, such as leading a team, give the sentence that says so instead.
         Give a skill by its name in quotes, without its other names. Give a sentence by its number and its first four words, copied exactly.
 

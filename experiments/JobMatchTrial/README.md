@@ -113,7 +113,26 @@ With only the first of these changes, the same answers were right for 58, 58 and
 - A few plain lines got nothing, such as "Making slow queries fast", although a skill on record says the same. The prompt spoke of skills that a line "already matched", and the model seems to have counted its own finds as matched. Every line now says what is on the page already, or "none".
 - A skill sometimes came with a sentence that says too little, such as "Built warehouse, carrier and customer systems". The prompt now says to give the skill on its own then.
 
-**Third round,** the same eight postings. Right for 60, 58 and 60 of 60 lines, and for 60, 57 and 58 with 100 projects. The prompt stays as it is from here on. What was left is time: 1, 0 and 2 of the 8 calls took longer than 15 seconds, and with 100 projects 0, 0 and 3.
+**Third round,** the same eight postings. Right for 60, 58 and 60 of 60 lines, and for 60, 57 and 58 with 100 projects. What was left is time: 1, 0 and 2 of the 8 calls took longer than 15 seconds, and with 100 projects 0, 0 and 3. So the long posting came next.
+
+### How many lines go in one call (29 December)
+
+One posting of 60 lines, twice for each version and record. In each cell: the seconds until all calls were ready, in the four runs, and how many of the 180 lines with work on record were right.
+
+| Lines in one call | Everything | Shortlist | Pointers |
+| --- | --- | --- | --- |
+| 60 | 33, 33, 40, 41 (180) | 33, 37, 36, 39 (180) | 35, 41, 40, 44 (180) |
+| 30 | 27, 24, 23, 23 (177) | 21, 22, 20, 21 (177) | 23, 28, 26, 28 (180) |
+| 20 | 16, 15, 19, 18 (179) | 16, 17, 18, 17 (180) | 19, 23, 25, 22 (178) |
+| **10** | **13, 11, 11, 15 (177)** | **11, 13, 11, 11 (179)** | 16, 13, 15, 20 (177) |
+| 6 | 10, 9, 9, 11 (178) | 9, 11, 10, 8 (175) | 13, 11, 14, 16 (170) |
+| 4 | 10, 9, 9, 11 (173) | 7, 10, 9, 11 (176) | 10, 11, 18, 12 (165) |
+
+By the rule, "everything" and "shortlist" get ten lines a call. Their slowest runs took 14.99 and 12.5 seconds. No number was always quick enough for the pointers, so they get ten as well. Fewer than six lines a call is no quicker, because the model then thinks longer about each line. It also picks more that doesn't fit.
+
+With 60 lines, a shortlist holds nearly every sentence of the smaller record, so it can't miss much here. The final round, with postings of ten lines, shows what it misses.
+
+**Fourth round of tuning.** Two lines still got nothing now and then, "Java with Spring Boot" and "GraphQL", although the record has work that does the same job. The prompt now says to look for that.
 
 ### What the chat model reads
 
