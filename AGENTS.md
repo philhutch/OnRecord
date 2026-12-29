@@ -18,11 +18,13 @@ OnRecord is a generic engine. It must never contain a real person's data.
 
 Applies to every assistant reviewing a pull request here, and to self-review before opening one.
 
+- **Check the fix against the linked issue.** Verify the acceptance criteria and test variations of the reported failure, including edge cases. If a case the PR aims to fix still fails, tag it **Blocking**, even if the bug predates the PR. Suggest a separate issue for pre-existing bugs outside the PR's scope.
+- **Check follow-up changes for regressions.** Verify that the original failure is fixed, then test related cases that worked before the change.
 - **Label the review.** When several assistants share one GitHub account, start with a heading that names the reviewer, for example `### Antigravity review` or `**Claude:**`.
 - **Lead with a verdict** in one line: **Ready to merge**, **Needs changes** or **Comments only**. A reviewer never approves or merges; only the repository owner's merge counts as approval.
 - **Tag every finding** with one of:
-  - **Blocking:** breaks a rule in this file (real personal data or personal site plans, a dependency that crosses the Clean Architecture layers, a language model in the lookups, a format change without the docs and example), a failing test or check, or a bug that gives a wrong answer.
-  - **Should fix:** a real problem that isn't a rule break, such as unclear wording, a missing test or an edge case. The owner decides whether it holds up the merge.
+  - **Blocking:** a violation of a rule in this file (real personal data or personal site plans, a dependency that crosses the Clean Architecture layers, a language model in the lookups, a format change without the docs and example), a failing test or check, a bug that gives a wrong answer, or a case the PR aims to fix that still fails.
+  - **Should fix:** a real problem that doesn't meet the **Blocking** criteria, such as unclear wording, a missing test or an edge case. The owner decides whether it holds up the merge.
   - **Nit:** optional polish, such as style or word choice. Group nits in one comment.
 - **Point to the line and the source.** Comment inline where possible, and cite the rule or evidence behind the finding (a section of this file, a doc, a test). Offer a fix, using a GitHub suggestion block for small text changes.
 - **Don't repeat sensitive text.** When flagging a privacy problem, point to the line and name the rule; don't quote the confidential detail back in the comment.
