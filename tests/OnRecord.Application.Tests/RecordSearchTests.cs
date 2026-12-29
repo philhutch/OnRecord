@@ -380,11 +380,27 @@ public class RecordSearchTests
     }
 
     [Fact]
+    public async Task A_skill_the_question_names_is_looked_up_when_the_search_finds_nothing()
+    {
+        const string question = "What has Jordan done with T-Sql?";
+        var (chat, model) = Chat(Search(Knowledge(), new TopicEmbedder("tenant", "customers kept apart")), LookUpAndSay());
+
+        await chat.AskAsync(new VisitorQuestion(question, null, "client"));
+
+        var note = model.Requests[0].Messages[^1].Content.Cast<TextContent>().Last().Text;
+        Assert.Contains("found no close match", note);
+        Assert.Contains("a skill in general", note);
+        Assert.Contains("list_experience", note);
+        Assert.EndsWith("\n- find_evidence with \"T-Sql\"", note);
+    }
+
+    [Fact]
     public void A_question_that_names_no_skill_gets_no_line_about_skills()
     {
         var note = new HintNote(Knowledge(), [new SearchHint(SearchHintKind.Project, "platform")], []);
 
         Assert.DoesNotContain("find_evidence", note.Text);
+        Assert.DoesNotContain("find_evidence", new HintNote(Knowledge(), [], []).Text);
     }
 
     [Theory]
@@ -397,6 +413,7 @@ public class RecordSearchTests
         var note = new HintNote(Knowledge(), [new SearchHint(SearchHintKind.Project, "platform")], skills);
 
         Assert.Equal(lookedUp, note.Text!.Contains("find_evidence", StringComparison.Ordinal));
+        Assert.Equal(lookedUp, new HintNote(Knowledge(), [], skills).Text!.Contains("find_evidence", StringComparison.Ordinal));
         Assert.EndsWith("- get_project with \"search-match-1\"", note.Text);
     }
 
@@ -453,7 +470,7 @@ public class RecordSearchTests
         var answer = await chat.AskAsync(new VisitorQuestion(OtherWords, null, "client"));
 
         Assert.StartsWith("Jordan built the tenant platform", answer.Answer);
-        Assert.DoesNotContain("search-match", Assert.IsType<TextContent>(model.Requests[0].Messages[^1].Content[^1]).Text);
+        Assert.Equal(OtherWords, Assert.IsType<TextContent>(Assert.Single(model.Requests[0].Messages[^1].Content)).Text);
     }
 
     [Fact]

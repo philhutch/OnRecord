@@ -158,3 +158,15 @@ now against final, side by side: every question in `broad.psv` three times on ea
 | Related-skill cases: false claims, of 140 | 1 | 0 |
 
 final on the earlier questions: 145 of 152 trial questions and 79 of 80 new ones. Example suite 30 and 31 of 32. A chat took 3.6 model calls (now 3.7), 22,500 input tokens (19,100) and 6.2 s (5.6 s).
+
+### Step 4, after review
+
+**Committed before the run.** The review found that a skill gets no `find_evidence` line when the search finds nothing (B10, about C#), and that coverage is counted over up to 50 source links while the API returns four. The note now has that line, a failed search sends no note, and a question can take eight model calls instead of six.
+
+now against final on every question in `broad.psv`, three times on each portfolio, and final on the example suite twice. The other parts aren't repeated: their questions get the same note as before. `CoveredByFour` counts only the first four links. Limits:
+
+1. Coverage at least 0.10 more than now, and at least 0.05 more with four links.
+2. No broad question over the length limit.
+3. Useful miss, named and related answers as in step 3.
+4. The example suite at 30 of 32.
+5. No B10 answer from final goes through more than five projects.

@@ -123,7 +123,7 @@ Settings (in `appsettings.json`, or environment variables such as `Chat__Limits_
 | `Chat:Store:CleanupIntervalHours` | 6 | How often the server deletes expired conversations and idle limit rows (0 turns the timer off; run `--cleanup` as a scheduled job instead). |
 | `Chat:ClientKeySecret` | (random per start) | At least 32 characters. With it set, a visitor keeps the same limit key across restarts and instances; without it, per-visitor limits start over on every restart. Keep it in a secret store. |
 | `Chat:MaxQuestionLength` | 1000 | Longest question, in characters. |
-| `Chat:MaxToolRounds` | 6 | Most model calls per question. |
+| `Chat:MaxToolRounds` | 8 | Most model calls per question. A question that needs a second look (a miss, or a similar skill) can take six or seven. |
 | `Chat:MaxTurnsPerConversation` | 20 | Most questions in one conversation. |
 | `Chat:TooLongAnswer` | (a short apology) | The reply when an answer hits `MaxOutputTokens`. |
 | `Chat:HistoryTurns` | 6 | Earlier turns sent to the model as context. |

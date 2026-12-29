@@ -268,7 +268,7 @@ public sealed class AnswerVisitorQuestion
 
     /// <summary>
     /// Where to look for this question. A question that may have an approved or declined answer isn't searched, so
-    /// nothing pulls the model away from that answer.
+    /// nothing pulls the model away from that answer. A failed search gets no note either: it found out nothing.
     /// </summary>
     private HintNote SearchNote(string question, AskStats stats)
     {
@@ -277,7 +277,11 @@ public sealed class AnswerVisitorQuestion
             return HintNote.None;
         }
 
-        var hints = _search.Find(question);
+        if (!_search.TryFind(question, out var hints))
+        {
+            return HintNote.None;
+        }
+
         stats.SearchHints = hints.Count;
         return new HintNote(_knowledge, hints, _toolbox.SkillsNamedIn(question));
     }

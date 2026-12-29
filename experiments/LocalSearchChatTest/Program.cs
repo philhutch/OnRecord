@@ -79,7 +79,7 @@ async Task<Row> AskAsync(Question q, bool on)
     {
         var meter = new Meter(model);
         var chat = new AnswerVisitorQuestion(meter, new RecordToolbox(queries, portfolio), guard,
-            new InMemoryConversationLog(TimeSpan.FromHours(1)), portfolio, new ChatOptions { MaxSources = q.Kind is "broad" or "related" ? 50 : 4 }, search: on ? search : null);
+            new InMemoryConversationLog(TimeSpan.FromHours(1)), portfolio, new ChatOptions { MaxSources = q.Kind is "broad" or "related" ? 50 : 4, MaxToolRounds = arm is "off" or "now" ? 6 : new ChatOptions().MaxToolRounds }, search: on ? search : null);
         var watch = Stopwatch.StartNew();
         try
         {
@@ -94,9 +94,10 @@ async Task<Row> AskAsync(Question q, bool on)
             var wanted = q.Projects.SelectMany(p => p.Replace("any:", "").Split("skill:") is [_, var skill]
                 ? portfolio.Projects.Where(x => x.Skills.Contains(skill)).Select(x => x.Id) : [p.Replace("any:", "")]).ToArray();
             var covered = wanted.Intersect(links).Count();
+            var coveredByFour = wanted.Intersect(links.Take(4)).Count();
             var linked = q.Kind is "broad" or "related" ? covered > 0 : covered == wanted.Length;
             return new Row(size, pass, q.Id, q.Kind, arm, hints, q.Facts.All(f => Regex.IsMatch(answer.Answer, f, RegexOptions.IgnoreCase)),
-                linked, covered, wanted.Length, links, [.. meter.Tools], meter.Calls, meter.Usage.InputTokens, meter.Usage.OutputTokens,
+                linked, covered, coveredByFour, wanted.Length, links, [.. meter.Tools], meter.Calls, meter.Usage.InputTokens, meter.Usage.OutputTokens,
                 meter.Usage.CacheReadTokens, watch.Elapsed.TotalSeconds, answer.Outcome.ToString(), answer.Answer, [.. meter.Checks]);
         }
         catch (Exception ex) when (attempt < 4)
@@ -109,7 +110,7 @@ async Task<Row> AskAsync(Question q, bool on)
 
 internal sealed record Question(string Id, string Kind, string[] Projects, string[] Facts, string Text);
 
-internal sealed record Row(int Size, int Pass, string Id, string Kind, string Method, string[] Hints, bool Facts, bool Linked, int Covered, int Wanted, string[] Links,
+internal sealed record Row(int Size, int Pass, string Id, string Kind, string Method, string[] Hints, bool Facts, bool Linked, int Covered, int CoveredByFour, int Wanted, string[] Links,
     string[] Tools, int Calls, long Input, long Output, long CacheRead, double Seconds, string Outcome, string Answer, string[] Checks);
 
 internal sealed class Meter(IChatModel inner) : IChatModel

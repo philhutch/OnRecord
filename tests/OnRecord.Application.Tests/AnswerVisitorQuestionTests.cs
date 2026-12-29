@@ -508,6 +508,19 @@ public class AnswerVisitorQuestionTests
     }
 
     [Fact]
+    public async Task Leaves_room_for_an_answer_after_six_rounds_of_lookups()
+    {
+        var lookups = Enumerable.Range(2, 5).Select(i => ScriptedModel.Call($"c{i}", "get_profile", new { }));
+        var model = new ScriptedModel(
+            [ScriptedModel.CheckAnd("Who is Jordan?", "get_profile", new { }), .. lookups, ScriptedModel.Say("Done.")]);
+
+        var answer = await Chat(model).AskAsync(Ask("Who is Jordan?"));
+
+        Assert.Equal("Done.", answer.Answer);
+        Assert.Equal(7, model.Requests.Count);
+    }
+
+    [Fact]
     public async Task Gives_the_unknown_answer_when_the_model_declines()
     {
         var model = new ScriptedModel(new ChatModelReply([new TextContent("partial")], ChatStopReason.Refused, new ChatUsage(10, 1)));
