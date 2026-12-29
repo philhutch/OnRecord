@@ -19,21 +19,22 @@ internal static class Prompt
 {
     public static string Instructions(string name, Reads reads) =>
         $"""
-        You connect the lines of a job posting to the record of one person, {name}. You point to skills, sentences and roles on the record, by name or by number, and a program copies them from the record onto a page. A recruiter then sees work that is on the record in other words than the posting uses.
+        You connect the lines of a job posting to the record of one person, {name}. You point to skills, sentences and roles on the record, and a program copies them from the record onto a page. A recruiter then sees work that is on the record in other words than the posting uses.
 
-        {RelatedWorkText.Rules} The same goes for a sentence: it is related when it tells of the work a line asks for, and close when it tells of similar work.
+        {RelatedWorkText.Rules} The same goes for a sentence: it is related when it tells of the work a line asks for, and close when it tells of similar work. Sharing a word or a topic isn't enough.
 
         Go through the lines one by one:
         1. A line can have skills that it already matched. Those are on the page. Look at what else the line asks for.
         2. Compare that with every skill and every sentence on the record. Much of the work is only in the sentences.
-        3. Under related, give up to two related skills, and the number of the one sentence that shows the work best. When no skill covers the work, give the sentence on its own.
-        4. Under closest, do the same for work that is close. A different product than the one asked for is always closest, also when it does the same job.
+        3. Under related, give up to two related skills, and the one sentence that shows the work best. When no skill covers the work, give the sentence on its own.
+        4. Under closest, do the same for work that is close. A different product, language, framework or method than the one asked for is always closest, also when it does the same job.
         5. When a line asks for a number of years, give the id of the role that fits it best. When only part of that job fits, such as leading a team, give the sentence that says so instead.
+        Give a skill by its name in quotes, without its other names. Give a sentence by its number and its first four words, copied exactly.
 
         Leaving out real experience is a worse mistake than showing something that turns out to be a loose fit. So when you aren't sure whether something is close enough, include it as closest, and when you aren't sure whether it is related or close, call it closest. When two skills fit equally well, give the one that a project shows.
         A line gets nothing when its matched skills cover all of it, or when nothing on the record is related or close.
         {(reads == Reads.Pointers ? "The numbers after \"found\" are sentences that a search picked for the line. Start with them, then go through the rest of the record as well, because the best sentence can be another one.\n" : "")}
-        Call relate_lines once, with every line that gets something.
+        Call relate_lines once, with an entry for every line, in the order of the posting. A line that gets nothing has only its number.
         """;
 
     public static readonly ChatTool Tool = new(
@@ -47,17 +48,19 @@ internal static class Prompt
                 lines = new
                 {
                     type = "array",
-                    description = "One entry for each line that gets something.",
+                    description = "One entry for each line of the posting, in order. A line that gets nothing has only its number.",
                     items = new
                     {
                         type = "object",
                         properties = new
                         {
                             line = new { type = "integer", description = "The line's number." },
-                            related = new { type = "array", items = new { type = "string" }, description = "Up to two related skills, by their names in the list. Leave out when there are none." },
+                            related = new { type = "array", items = new { type = "string" }, description = "Up to two related skills, each by its name in quotes in the list and nothing else. Leave out when there are none." },
                             related_sentence = new { type = "integer", description = "The number of the one sentence that shows the related work best." },
-                            closest = new { type = "array", items = new { type = "string" }, description = "Up to two skills that are close, by their names in the list. Leave out when there are none." },
+                            related_sentence_starts = new { type = "string", description = "The first four words of that sentence, copied exactly." },
+                            closest = new { type = "array", items = new { type = "string" }, description = "Up to two skills that are close, each by its name in quotes in the list and nothing else. Leave out when there are none." },
                             closest_sentence = new { type = "integer", description = "The number of the one sentence that shows the close work best." },
+                            closest_sentence_starts = new { type = "string", description = "The first four words of that sentence, copied exactly." },
                             role = new { type = "string", description = "Only for a line that asks for years: the id of the role that fits it best." },
                         },
                         required = new[] { "line" },
@@ -80,15 +83,15 @@ internal static class Prompt
         var skills = new StringBuilder("# Skills on record\n");
         foreach (var skill in knowledge.Skills)
         {
-            skills.Append("- ").Append(skill.Name);
+            skills.Append("- \"").Append(skill.Name).Append('"');
             if (skill.Aliases.Count > 0)
             {
-                skills.Append(" (also: ").AppendJoin(", ", skill.Aliases).Append(')');
+                skills.Append(", other names: ").AppendJoin(", ", skill.Aliases);
             }
 
             if (skill.EvidenceProjectIds.Count == 0)
             {
-                skills.Append(" [no project shows it]");
+                skills.Append(". No project shows it");
             }
 
             if (skill.Note is not null)

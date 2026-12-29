@@ -277,3 +277,61 @@
   sentence: "Keeps infected files away from the help desk."
   fits: false
   why: "other work"
+
+# The first round with the chat model (29 December)
+- line: "Azure, including queues and publish/subscribe messaging"
+  sentence: "Tells partners the moment something happens to a shipment."
+  fits: true
+  why: "sends events out to those who asked for them"
+- line: "Azure, including queues and publish/subscribe messaging"
+  skill: "Webhooks"
+  fits: true
+  why: "a way to send events to those who asked for them"
+- line: "Choosing suppliers and comparing their offers"
+  sentence: "Reads the price lists of 45 suppliers every night."
+  fits: false
+  why: "reads their files, but doesn't choose between them"
+- line: "Java with Spring Boot"
+  sentence: "Published the search as an API with an OpenAPI description, and four partner shops built on it."
+  fits: true
+  why: "building a web API, which is what Spring Boot is for"
+- line: "Java with Spring Boot"
+  skill: "REST APIs"
+  fits: true
+  why: "what Spring Boot is used for most"
+- line: "Modelling complex business rules together with domain experts"
+  sentence: "A refund is a new entry that points to the one it corrects."
+  fits: false
+  why: "one of the rules, but nothing about working them out"
+- line: "Oracle PL/SQL"
+  sentence: "Rewrote the eleven slowest queries and their indexes, and halved the load on the database."
+  fits: true
+  why: "writing SQL"
+- line: "Relational databases"
+  sentence: "Rewrote the eleven slowest queries and their indexes, and halved the load on the database."
+  fits: true
+  why: "tuning queries on a relational database"
+- line: "Tableau"
+  sentence: "Wrote reporting, import and audit tools for the finance department of a company that leases equipment."
+  fits: true
+  why: "building reports for a finance department"
+- line: "Dealing with bad data from outside sources"
+  sentence: "Checked each file before a colleague could open it."
+  fits: false
+  why: "about safe files, not about the data in them"
+- line: "Pushing live updates to the browser"
+  sentence: "Tells partners the moment something happens to a shipment."
+  fits: false
+  why: "to other systems, not to a browser"
+- line: "Pushing live updates to the browser"
+  skill: "Webhooks"
+  fits: false
+  why: "for other systems, not for a browser"
+- line: "Tableau"
+  sentence: "Sixty spreadsheets went around by e-mail, and no two agreed."
+  fits: false
+  why: "tells what was wrong, not what was built"
+- line: "Testing two versions of a page with real users"
+  sentence: "Sent each change to one percent of shoppers first, then to more in steps, and turned it off by itself within ten seconds when payment errors rose."
+  fits: false
+  why: "releases a change in steps, but doesn't compare two versions"

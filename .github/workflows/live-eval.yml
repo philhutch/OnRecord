@@ -43,7 +43,7 @@ jobs:
           case "$STAGE" in
             tuning) trial run search-model "record-$PROJECTS" "$READS" 1 tuning ;;
             final) trial run search-model "record-$PROJECTS" "$READS" 3 all ;;
-            long) for lines in 60 30 20; do trial long search-model "record-$PROJECTS" "$READS" 2 "$lines"; done ;;
+            long) for lines in 60 30 20 10; do trial long search-model "record-$PROJECTS" "$READS" 2 "$lines"; done ;;
           esac
 
   # Free: how much of each prompt changes from posting to posting, to work out what a cache would save.

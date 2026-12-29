@@ -33,7 +33,8 @@ internal sealed class Picks
             var matched = record.Matched(lines[number - 1]);
             string[] Skills(string name)
             {
-                var given = Names(entry, name).ToArray();
+                // The model sometimes copies the whole entry, such as "Bicep (also: ...)". The name is what comes before the bracket.
+                var given = Names(entry, name).Select(n => skills.ContainsKey(n) ? n : n.Split(" (")[0]).ToArray();
                 var known = given.Where(skills.ContainsKey).Select(n => skills[n]).Where(s => !matched.Contains(s)).Distinct().ToArray();
                 Dropped += given.Length - known.Length;
                 return known;
@@ -41,12 +42,23 @@ internal sealed class Picks
 
             Sentence? Sentence(string name)
             {
-                if (Number(entry, name) is not { } n)
+                var number = Number(entry, name);
+                var starts = Names(entry, name + "_starts").FirstOrDefault()?.Trim(' ', '"', '.', '…');
+                if (number is null && string.IsNullOrEmpty(starts))
                 {
                     return null;
                 }
 
-                var found = record.Sentences.FirstOrDefault(s => s.Number == n && (shown is null || shown.Contains(n)));
+                // The model names a sentence twice, because it sometimes gives the number of the one next to it. Then its words decide.
+                var sent = record.Sentences.Where(s => shown is null || shown.Contains(s.Number)).ToArray();
+                var found = sent.FirstOrDefault(s => s.Number == number);
+                if (!string.IsNullOrEmpty(starts) && found?.Text.StartsWith(starts, StringComparison.OrdinalIgnoreCase) != true)
+                {
+                    var same = sent.Where(s => s.Text.StartsWith(starts, StringComparison.OrdinalIgnoreCase)).ToArray();
+                    found = same.Length == 1 ? same[0] : null;
+                    Corrected += found is null ? 0 : 1;
+                }
+
                 Dropped += found is null ? 1 : 0;
                 return found;
             }
@@ -87,6 +99,9 @@ internal sealed class Picks
     /// <summary>How many names, numbers and entries the checks dropped.</summary>
     public int Dropped { get; private set; }
 
+    /// <summary>How many sentences had another number than their first words say.</summary>
+    public int Corrected { get; private set; }
+
     public LinePicks this[int number] => _lines.GetValueOrDefault(number) ?? new LinePicks([], null);
 
     private static IEnumerable<JsonElement> Entries(JsonElement? answer)
@@ -120,7 +135,7 @@ internal sealed class Picks
 
     private static IEnumerable<string> Names(JsonElement entry, string name) =>
         !entry.TryGetProperty(name, out var v) ? []
-        : v.ValueKind == JsonValueKind.Array ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!.Trim())
-        : v.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(v.GetString()) ? [v.GetString()!.Trim()]
+        : v.ValueKind == JsonValueKind.Array ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!.Trim(' ', '"'))
+        : v.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(v.GetString()) ? [v.GetString()!.Trim(' ', '"')]
         : [];
 }

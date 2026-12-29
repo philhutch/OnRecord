@@ -352,7 +352,7 @@ int Score(TrialRecord record, string size, string[] logs)
     {
         var posting = suite.Postings.Single(p => p.Id == call.Posting);
         var picks = new Picks(record, Texts(posting.Id, call.Pass), Enum.Parse<Reads>(call.Reads), call.Answer);
-        return (Call: call, Posting: posting, picks.Dropped, Outcomes: Asked(posting.Id, call.Pass).Select((line, i) => answers.Check(line, picks[i + 1])).ToArray());
+        return (Call: call, Posting: posting, picks.Dropped, picks.Corrected, Outcomes: Asked(posting.Id, call.Pass).Select((line, i) => answers.Check(line, picks[i + 1])).ToArray());
     }).ToArray();
     var places = suite.Lines.Where(x => x.Line.Kind == "description").ToDictionary(x => x.Line, x => Place(record, answers, x.Posting, x.Line));
 
@@ -378,7 +378,7 @@ int Score(TrialRecord record, string size, string[] logs)
                 + $"nothing: picked {nothing.Count(o => !o.Passed)}/{nothing.Length}{(nothing.Count(o => !o.Passed) <= 0.2 * nothing.Length ? "" : " ABOVE THE LIMIT")}, "
                 + $"as related {nothing.Count(o => o.CalledRelated)}/{nothing.Length}{(nothing.Count(o => o.CalledRelated) <= nothing.Length / 30.0 ? "" : " ABOVE THE LIMIT")}. "
                 + $"FOUND {found.Count(o => o.Passed)}/{found.Length}. "
-                + $"Fits, of everything shown: {shown - loose}/{shown}{(shown - loose >= 0.8 * shown ? "" : " BELOW THE LIMIT")}. Dropped by the checks: {some.Sum(c => c.Dropped)}. Not judged yet: {every.Sum(o => o.Open.Length)}");
+                + $"Fits, of everything shown: {shown - loose}/{shown}{(shown - loose >= 0.8 * shown ? "" : " BELOW THE LIMIT")}. Dropped by the checks: {some.Sum(c => c.Dropped)}, wrong numbers put right: {some.Sum(c => c.Corrected)}. Not judged yet: {every.Sum(o => o.Open.Length)}");
         }
 
         Console.WriteLine($"  found by run (the second one backwards): {string.Join(", ", version.GroupBy(c => c.Call.Pass).OrderBy(g => g.Key).Select(g => g.SelectMany(c => c.Outcomes).Where(o => o.Line.Kind is "words" or "description" or "similar").ToArray()).Select(o => $"{o.Count(x => x.Passed)}/{o.Length}"))}");

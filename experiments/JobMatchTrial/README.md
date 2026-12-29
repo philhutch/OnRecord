@@ -57,7 +57,7 @@ dotnet build experiments/JobMatchTrial -c Release
 dotnet run --no-build -c Release --project experiments/JobMatchTrial -- check search-model record-20
 ```
 
-`check`, `prompt`, `best` and `score` make no calls. `run` and `long` need `ANTHROPIC_API_KEY`, and run in the **Live eval** workflow of this branch: `tuning` is one run of the eight postings that aren't held back, `final` is three runs of all twelve, and `long` is the posting of 60 lines in one, two and three calls.
+`check`, `prompt`, `best` and `score` make no calls. `run` and `long` need `ANTHROPIC_API_KEY`, and run in the **Live eval** workflow of this branch: `tuning` is one run of the eight postings that aren't held back, `final` is three runs of all twelve, and `long` is the posting of 60 lines in one, two, three and six calls.
 
 ## Results
 
@@ -94,6 +94,17 @@ For the 30 lines that only a description shows:
 So a shortlist can find at most 89 of the 90 lines with work on record, and 87 with 100 projects.
 
 Of the ten held-back lines, nine rank 1 to 4 and one ranks 41, which only comes back through another line. With 100 projects, four of them rank 5, 15, 28 and 123. The lines were written before anyone looked at their ranks, and none was added or changed afterwards, because choosing lines by rank would favour one version.
+
+### Tuning (29 December)
+
+**First round,** one run of the eight postings that aren't held back. Most misses had nothing to do with what the model read:
+
+- It often copied a skill's whole entry, such as "Bicep (also: arm templates)", and the code dropped it as an unknown name. The names are now in quotes, and the code takes what comes before a bracket.
+- It sometimes gave the number of the sentence next to the one it meant. It now also gives the sentence's first four words. When the two don't agree, the words decide if exactly one sentence starts that way, and otherwise the sentence is dropped.
+- It left out a line now and then. It now answers every line, also with nothing.
+- It saw another language or method as something else entirely. The prompt now says that a different product, language, framework or method for the same job is close, and that sharing a word or a topic isn't enough.
+
+With only the first of these changes, the same answers were right for 58, 58 and 59 of 60 lines (everything, shortlist, pointers), and for 58, 54 and 58 with 100 projects.
 
 ### What the chat model reads
 
