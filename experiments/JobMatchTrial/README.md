@@ -106,6 +106,11 @@ Of the ten held-back lines, nine rank 1 to 4 and one ranks 41, which only comes 
 
 With only the first of these changes, the same answers were right for 58, 58 and 59 of 60 lines (everything, shortlist, pointers), and for 58, 54 and 58 with 100 projects.
 
+**Second round,** the same eight postings. Right for 58, 56 and 58 of 60 lines, and for 60, 56 and 60 with 100 projects. What was left:
+
+- A few plain lines got nothing, such as "Making slow queries fast", although a skill on record says the same. The prompt spoke of skills that a line "already matched", and the model seems to have counted its own finds as matched. Every line now says what is on the page already, or "none".
+- A skill sometimes came with a sentence that says too little, such as "Built warehouse, carrier and customer systems". The prompt now says to give the skill on its own then.
+
 ### What the chat model reads
 
 Not run yet.

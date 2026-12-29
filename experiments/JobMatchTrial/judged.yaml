@@ -335,3 +335,33 @@
   sentence: "Sent each change to one percent of shoppers first, then to more in steps, and turned it off by itself within ten seconds when payment errors rose."
   fits: false
   why: "releases a change in steps, but doesn't compare two versions"
+
+# The second round (29 December)
+- line: "Apache Kafka"
+  sentence: "Messages that fail wait in a list with the reason, and staff can send them again without doing anything twice."
+  fits: true
+  why: "handling messages that fail"
+- line: "Disaster recovery, including regular restore tests"
+  sentence: "Used yesterday's rates when the service was down."
+  fits: false
+  why: "a way around one outage, not recovery"
+- line: "Java with Spring Boot"
+  sentence: "Built warehouse, carrier and customer systems for a freight company with nine distribution centres."
+  fits: false
+  why: "too broad, it could be any language or tool"
+- line: "Modelling complex business rules together with domain experts"
+  sentence: "Asked two retired developers why some of the rules existed."
+  fits: true
+  why: "working out the rules with people who know them"
+- line: "Modelling complex business rules together with domain experts"
+  sentence: "Replaced corrections in spreadsheets with a ledger that explains every cent."
+  fits: false
+  why: "tells the result, not the work on the rules"
+- line: "Planning releases with product managers"
+  skill: "Azure DevOps"
+  fits: false
+  why: "releases software, but nothing about planning it"
+- line: "Tableau"
+  sentence: "Heavy reports run on a copy of the SQL Server database, so that they never slow down the leasing system."
+  fits: true
+  why: "running reports"

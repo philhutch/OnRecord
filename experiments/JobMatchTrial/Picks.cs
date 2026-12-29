@@ -40,10 +40,10 @@ internal sealed class Picks
                 return known;
             }
 
-            Sentence? Sentence(string name)
+            Sentence? Sentence(string kind)
             {
-                var number = Number(entry, name);
-                var starts = Names(entry, name + "_starts").FirstOrDefault()?.Trim(' ', '"', '.', '…');
+                var number = Number(entry, kind + "_sentence");
+                var starts = Names(entry, kind + "_starts").FirstOrDefault()?.Trim(' ', '"', '.', '…');
                 if (number is null && string.IsNullOrEmpty(starts))
                 {
                     return null;
@@ -66,8 +66,8 @@ internal sealed class Picks
             var closest = Skills("closest");
             var related = Skills("related").Except(closest).Take(2).ToArray();
             closest = closest.Take(2).ToArray();
-            var closestSentence = Sentence("closest_sentence");
-            var relatedSentence = Sentence("related_sentence");
+            var closestSentence = Sentence("closest");
+            var relatedSentence = Sentence("related");
             relatedSentence = relatedSentence == closestSentence ? null : relatedSentence;
 
             var rows = new List<Row>();
