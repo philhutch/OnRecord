@@ -11,4 +11,7 @@ public sealed class AnthropicChatModelOptions
 
     /// <summary>Optional effort level (low, medium, high, xhigh, max). Leave empty for the model's default.</summary>
     public string? Effort { get; set; }
+
+    /// <summary>Ask the provider to keep the prompt in a cache. Off for a call whose prompt nobody sends again.</summary>
+    public bool Cache { get; set; } = true;
 }

@@ -54,7 +54,7 @@ public sealed class AnthropicChatModel : IChatModel
             Messages = request.Messages.Select(ToMessageParam).ToList(),
             Tools = request.Tools.Select(t => (ToolUnion)ToTool(t)).ToList(),
             // The instructions and tools are the same on every call, so cache them.
-            CacheControl = new CacheControlEphemeral(),
+            CacheControl = _options.Cache ? new CacheControlEphemeral() : null,
         };
 
         if (_effort is { } effort)

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- A one-off experiment on a test branch. It isn't part of the product. -->
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);CA1305;CA1861;CA1852;CA1812;CA2007;CA1303;CA1304;CA1311;CA1308;CA1031</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/OnRecord.Infrastructure/OnRecord.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/OnRecord.Infrastructure.LocalSearch/OnRecord.Infrastructure.LocalSearch.csproj" />
+  </ItemGroup>
+</Project>
