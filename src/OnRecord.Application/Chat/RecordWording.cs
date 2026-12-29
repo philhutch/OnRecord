@@ -44,6 +44,7 @@ internal sealed partial class RecordWording
     };
 
     private readonly Dictionary<string, string> _titles;
+    private readonly Dictionary<string, HashSet<string>> _titleWords;
     private readonly Dictionary<string, HashSet<string>> _projects;
     private readonly Dictionary<string, HashSet<string>> _summaries;
     private readonly Dictionary<string, int> _projectsUsing;
@@ -59,6 +60,7 @@ internal sealed partial class RecordWording
             StringComparer.Ordinal);
         _summaries = knowledge.Projects.ToDictionary(p => p.Id, p => Words($"{p.Title}\n{p.Summary}"), StringComparer.Ordinal);
         _titles = knowledge.Projects.ToDictionary(p => p.Id, p => p.Title, StringComparer.Ordinal);
+        _titleWords = knowledge.Projects.ToDictionary(p => p.Id, p => Words(p.Title), StringComparer.Ordinal);
         _projectsUsing = _projects.Values.SelectMany(w => w).GroupBy(w => w, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
 
@@ -111,7 +113,7 @@ internal sealed partial class RecordWording
             // The title itself is the claim, so it backs nothing.
             var words = Words(asserted);
             words.ExceptWith(_neutral);
-            words.ExceptWith(Words(_titles[named[0]]));
+            words.ExceptWith(_titleWords[named[0]]);
             if (StrongerElsewhere(words, _projects[named[0]], sources, MiscreditMargin) is { } source)
             {
                 return (named[0], source);
@@ -156,7 +158,7 @@ internal sealed partial class RecordWording
                 .ToList();
             if (best.Count > 0
                 && (best.Count == 1 || best[0].Weight - best[1].Weight > 1e-9)
-                && best[0].Shared.Except(Words(_titles[best[0].Id])).Count() >= MinWords)
+                && best[0].Shared.Except(_titleWords[best[0].Id]).Count() >= MinWords)
             {
                 described.TryAdd(best[0].Id, (sentence.Index, sentence.Index + sentence.Length));
             }

@@ -203,6 +203,7 @@ public class AnswerSourcesTests
     [InlineData("Jordan protected the public API from scraper bursts at the edge. Another layer kept storefront endpoints up.")]
     [InlineData("Jordan built public API edge protection for the storefront. Access: a separate topic.")]
     [InlineData("Jordan built Public API edge protection. This layer protects the storefront.")] // a sentence with nothing but title words
+    [InlineData("Jordan built Public API edge protection for the storefront, and a layer of rate limiting guarded endpoints.")] // a comma between them
     public async Task Leaves_out_a_project_whose_title_words_only_turn_up_apart(string text)
     {
         var answer = await AskAboutStorefronts(text);
@@ -212,7 +213,8 @@ public class AnswerSourcesTests
 
     [Theory]
     [InlineData("Jordan built the access layer for the storefront.")] // side by side, with only minor words between
-    [InlineData("Jordan built the storefront's own multi-tenant access.")]
+    [InlineData("Jordan built the storefront's access.")]
+    [InlineData("Jordan built the **storefront**\u2019s access.")]
     [InlineData("Jordan built the storefront **access** layer.")] // the bold marks aren't words
     [InlineData("Jordan built the _access_ **for** the `storefront`.")]
     [InlineData("Jordan moved single-customer storefront deployments onto a shared multi-tenant backend.")] // apart, in a sentence about it
@@ -247,14 +249,15 @@ public class AnswerSourcesTests
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData(" The storefront access layer enforced strict data boundaries.")]
-    public async Task A_project_described_first_stays_first_when_it_is_named_again(string ending)
+    [InlineData("storefront deployments onto a shared multi-tenant backend.", "")]
+    [InlineData("storefront deployments onto a shared multi-tenant backend.", " The storefront access layer enforced strict data boundaries.")]
+    [InlineData("deployments onto a shared backend with strict data boundaries.", " The storefront access layer enforced strict data boundaries.")] // no title word at first
+    public async Task A_project_described_first_stays_first_when_it_is_named_again(string first, string ending)
     {
         _options.MaxSources = 1;
 
         var answer = await AskAboutStorefronts(
-            "Jordan moved single-customer storefront deployments onto a shared multi-tenant backend. Jordan also built Public API edge protection." + ending);
+            $"Jordan moved single-customer {first} Jordan also built Public API edge protection.{ending}");
 
         Assert.Equal(["project-tenants"], answer.Sources.Select(s => s.Anchor));
     }

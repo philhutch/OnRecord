@@ -165,9 +165,14 @@ internal sealed class AnswerSources
     {
         var titles = _wording.WholeTitles(question, _projectIds);
         var whole = ids.Where(id => titles.Any(t => t.Id == id)).ToList();
+        if (whole.Count > 0)
+        {
+            return whole;
+        }
+
         var reserved = titles.Select(t => (t.Start, t.End)).ToList();
         var described = _wording.Described(question);
-        return whole.Count > 0 ? whole : ids.Where(id => PartlyNamedAt(question, id, reserved, described) >= 0).ToList();
+        return ids.Where(id => PartlyNamedAt(question, id, reserved, described) >= 0).ToList();
     }
 
     private void AddProjects(IEnumerable<string> ids)
@@ -231,8 +236,8 @@ internal sealed class AnswerSources
     /// Where the text names a project in its own words: at least half the title's words (and two or more), as in "the
     /// order platform migration" for "Live migration of the order platform". Two ordinary words can both be in an answer
     /// by accident, so they have to stand side by side. Words spread over the text count only when one of its sentences
-    /// describes the project (<paramref name="described"/>, by project id), and then the place is the first of them from
-    /// that sentence on. Words inside a <paramref name="reserved"/> span (another title named whole) don't count. -1 when
+    /// describes the project (<paramref name="described"/>, by project id), and then the place is the first of them in that
+    /// sentence, or its start. Words inside a <paramref name="reserved"/> span (another title named whole) don't count. -1 when
     /// it doesn't.
     /// </summary>
     private int PartlyNamedAt(
@@ -270,18 +275,23 @@ internal sealed class AnswerSources
             return sideBySide;
         }
 
-        return hits.Select(h => h.Start).Where(i => i >= sentence.Start).DefaultIfEmpty(sentence.Start).First();
+        return hits.Select(h => h.Start).Where(i => i >= sentence.Start && i < sentence.End).DefaultIfEmpty(sentence.Start).First();
     }
 
     /// <summary>
-    /// Whether only minor words ("of the") stand between two places, with no new sentence, clause or line. The marks around
-    /// bold, italic and code text aren't words.
+    /// Whether only minor words ("of the") stand between two places, with no new sentence, clause or line. A possessive "'s"
+    /// and the marks around bold, italic and code text aren't words.
     /// </summary>
     private static bool SideBySide(string text, int end, int start)
     {
         var between = end < start ? text[end..start] : "";
-        return between.IndexOfAny(['.', '!', '?', ';', ':', '\n']) < 0
-            && Words(between.Replace('*', ' ').Replace('_', ' ').Replace('`', ' ')).All(MinorWords.Contains);
+        if (between.IndexOfAny(['.', '!', '?', ';', ':', ',', '\n']) >= 0)
+        {
+            return false;
+        }
+
+        between = between.Replace('*', ' ').Replace('_', ' ').Replace('`', ' ').Replace('\u2019', '\'').TrimStart();
+        return Words(between.StartsWith("'s ", StringComparison.OrdinalIgnoreCase) ? between[3..] : between).All(MinorWords.Contains);
     }
 
     /// <summary>The employer without a trailing company form, so "Contoso Ltd." is named by "Contoso".</summary>
