@@ -16,9 +16,9 @@ internal sealed class Picks
 {
     private readonly Dictionary<int, LinePicks> _lines = [];
 
-    public Picks(TrialRecord record, IReadOnlyList<string> lines, Reads reads, JsonElement? answer)
+    public Picks(TrialRecord record, IReadOnlyList<string> posting, IReadOnlyList<string> lines, Reads reads, JsonElement? answer)
     {
-        var shown = reads == Reads.Shortlist ? lines.SelectMany(record.Pick).Select(s => s.Number).ToHashSet() : null;
+        var shown = reads == Reads.Shortlist ? posting.SelectMany(record.Pick).Select(s => s.Number).ToHashSet() : null;
         var skills = record.Knowledge.Skills.SelectMany(s => s.Names.Select(n => (Name: n, Skill: s.Name)))
             .GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Skill, StringComparer.OrdinalIgnoreCase);
 

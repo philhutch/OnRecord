@@ -41,9 +41,17 @@ jobs:
         run: |
           trial() { dotnet run --no-build -c Release --project experiments/JobMatchTrial -- "$@"; }
           case "$STAGE" in
-            tuning) trial run search-model "record-$PROJECTS" "$READS" 1 tuning ;;
-            final) trial run search-model "record-$PROJECTS" "$READS" 3 all ;;
-            long) for lines in 60 30 20 10; do trial long search-model "record-$PROJECTS" "$READS" 2 "$lines"; done ;;
+            tuning) trial run search-model "record-$PROJECTS" "$READS" 1 tuning 11 ;;
+            final) trial run search-model "record-$PROJECTS" "$READS" 3 all 11 ;;
+            long)
+              # Two groups at the same time, each to its own file so that their lines don't mix.
+              failed=0
+              (for lines in 60 30 20; do trial run search-model "record-$PROJECTS" "$READS" 2 long "$lines"; done) > slow.log & slow=$!
+              (for lines in 10 6 4; do trial run search-model "record-$PROJECTS" "$READS" 2 long "$lines"; done) > fast.log & fast=$!
+              wait $slow || failed=1
+              wait $fast || failed=1
+              cat slow.log fast.log
+              exit $failed ;;
           esac
 
   # Free: how much of each prompt changes from posting to posting, to work out what a cache would save.
@@ -63,5 +71,5 @@ jobs:
           dotnet build experiments/JobMatchTrial -c Release -v q
           for projects in 20 100; do
             python3 experiments/JobMatchTrial/build_record.py "record-$projects" "$projects"
-            dotnet run --no-build -c Release --project experiments/JobMatchTrial -- count search-model "record-$projects"
+            dotnet run --no-build -c Release --project experiments/JobMatchTrial -- count search-model "record-$projects" 11
           done

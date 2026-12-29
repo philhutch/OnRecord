@@ -72,12 +72,13 @@ internal static class Prompt
 
     /// <summary>
     /// The three blocks of the message, in an order that puts what is the same for every posting first: the skills, the roles and
-    /// projects with their sentences, and the lines.
+    /// projects with their sentences, and the lines. A shortlist holds what was picked for the whole posting, also when a call only
+    /// asks some of its lines, because the right sentence is sometimes picked for another line.
     /// </summary>
-    public static ChatRequest Build(TrialRecord record, IReadOnlyList<string> lines, Reads reads)
+    public static ChatRequest Build(TrialRecord record, IReadOnlyList<string> posting, IReadOnlyList<string> lines, Reads reads)
     {
-        var picks = reads == Reads.Everything ? [] : lines.Select(record.Pick).ToArray();
-        var shown = reads == Reads.Shortlist ? picks.SelectMany(p => p).Select(s => s.Number).ToHashSet() : null;
+        var picks = reads == Reads.Pointers ? lines.Select(record.Pick).ToArray() : [];
+        var shown = reads == Reads.Shortlist ? posting.SelectMany(record.Pick).Select(s => s.Number).ToHashSet() : null;
         var knowledge = record.Knowledge;
 
         var skills = new StringBuilder("# Skills on record\n");

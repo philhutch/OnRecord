@@ -12,7 +12,7 @@ Everything here is made up: the person, the employers, the record and the postin
 | Shortlist | The same skills, roles and titles, but only the sentences that the local search picked for the posting's lines |
 | Pointers | Everything, plus the numbers of the sentences that the local search picked for each line |
 
-The rest of the prompt is the same (`Prompt.cs`). The model is `claude-haiku-5-5` with its default effort. Each posting is one call, without a cache.
+The rest of the prompt is the same (`Prompt.cs`). The model is `claude-haiku-5-5` with its default effort, without a cache. A posting goes out in one call, or its lines are [split over calls](#rules) that run at the same time.
 
 ## The record and the lines
 
@@ -35,12 +35,14 @@ A line passes or fails by the table "What the cases pass and fail on" in the pla
 
 **Which version is built** is decided on the record with 20 projects, over three runs of all twelve postings:
 
-1. A version is out when it misses a limit in the plan's table, over all lines or over the held-back ones. That includes the last row: at least 8 in 10 of all the skills, sentences and roles it shows must fit, on every line, also those with nothing on record. It is also out when fewer than 19 in 20 calls finish within 15 seconds. A call that the provider refused because of its rate limit is sent again and isn't counted as slow.
+1. A version is out when it misses a limit in the plan's table, over all lines or over the held-back ones. That includes the last row: at least 8 in 10 of all the skills, sentences and roles it shows must fit, on every line, also those with nothing on record. It is also out when fewer than 19 in 20 postings are ready within 15 seconds. When a posting is split, its slowest call counts. A call that the provider refused because of its rate limit is sent again and isn't counted as slow.
 2. Of the rest, the one that is right on the most lines wins, counting the first three kinds.
 3. Versions within 3 lines in 100 of the best are equal. Of those, the one with the fewest tokens in wins.
 4. If none is left, none is built, and the plan changes first.
 
-The record with 100 projects shows whether a large record needs a different version. One posting of 60 lines, made from P01 to P06, shows how long an answer gets, and whether long postings have to be split over calls that run at the same time.
+The record with 100 projects shows whether a large record needs a different version.
+
+**How many lines go in one call.** One posting of 60 lines, made from P01 to P06, is asked in calls of 60, 30, 20, 10, 6 and 4 lines that run at the same time, twice for each version and record. In the final round, each version uses the most lines at which all four of its runs were ready within 15 seconds. A shortlist holds the sentences that were picked for the whole posting, not only for the call's own lines, because the right one is sometimes picked for another line. This rule was written on 29 December, after the third round of tuning and before the first run of the long posting: with ten or eleven lines in one call, 6 of the 48 calls in that round had taken longer than 15 seconds.
 
 **A miss by the search or by the chat model?** For the 30 lines that only a description shows, the results are split by where the search has the right sentence: in the line's own ten passages, only in another line's, or in none, which a shortlist doesn't send at all.
 
@@ -57,7 +59,7 @@ dotnet build experiments/JobMatchTrial -c Release
 dotnet run --no-build -c Release --project experiments/JobMatchTrial -- check search-model record-20
 ```
 
-`check`, `prompt`, `best` and `score` make no calls. `run` and `long` need `ANTHROPIC_API_KEY`, and run in the **Live eval** workflow of this branch: `tuning` is one run of the eight postings that aren't held back, `final` is three runs of all twelve, and `long` is the posting of 60 lines in one, two, three and six calls.
+`check`, `prompt`, `best` and `score` make no calls. `run` needs `ANTHROPIC_API_KEY`, and runs in the **Live eval** workflow of this branch: `tuning` is one run of the eight postings that aren't held back, `final` is three runs of all twelve, and `long` is the posting of 60 lines in 1, 2, 3, 6, 10 and 15 calls.
 
 ## Results
 
@@ -110,6 +112,8 @@ With only the first of these changes, the same answers were right for 58, 58 and
 
 - A few plain lines got nothing, such as "Making slow queries fast", although a skill on record says the same. The prompt spoke of skills that a line "already matched", and the model seems to have counted its own finds as matched. Every line now says what is on the page already, or "none".
 - A skill sometimes came with a sentence that says too little, such as "Built warehouse, carrier and customer systems". The prompt now says to give the skill on its own then.
+
+**Third round,** the same eight postings. Right for 60, 58 and 60 of 60 lines, and for 60, 57 and 58 with 100 projects. The prompt stays as it is from here on. What was left is time: 1, 0 and 2 of the 8 calls took longer than 15 seconds, and with 100 projects 0, 0 and 3.
 
 ### What the chat model reads
 
