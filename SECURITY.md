@@ -30,4 +30,4 @@ Not in scope:
 
 ## Supported versions
 
-Fixes go to `main` and ship in the next release. Only the latest release is supported: upgrade to it rather than expecting a fix in an older version. Until the first release (`v0.1.0`) is published, `main` is the only supported version. See [docs/releases.md](docs/releases.md).
+Fixes go to `main` and ship in the next release. Only the latest release is supported: upgrade to it rather than expecting a fix in an older version. See [docs/releases.md](docs/releases.md).

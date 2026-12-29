@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 310" width="720" height="310" role="img" aria-labelledby="t d">
-<title id="t">How a question is answered</title><desc id="d">The visitor's question passes the human check and rate limits to the chat API, which asks the language model. The model can only call deterministic lookup tools over the owner's knowledge folder. The evidence gate sends the answer only if the question was checked against the record and a lookup ran, or the answer is an approved reply word for word; otherwise the visitor gets the owner's not-on-record reply.</desc>
+<title id="t">How a question is answered</title><desc id="d">The visitor's question passes the human check and rate limits to the chat API, which asks the language model. An optional local AI search over the owner's knowledge folder suggests where to look, but never answers. The model can only call deterministic lookup tools over the same folder. The evidence gate sends the answer only if the question was checked against the record, a lookup found something and the projects the answer describes were looked up, or the answer is an approved reply word for word; otherwise the visitor gets the owner's not-on-record reply.</desc>
 <style>
 svg { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 .d-box { fill: #f7f7f5; stroke: #e3e5e8; stroke-width: 1.5; }
@@ -29,9 +29,10 @@ svg { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 <rect class="d-box" x="195" y="20" width="150" height="54" rx="10"/><text class="d-text" x="270.0" y="44" text-anchor="middle">Human check</text><text class="d-small" x="270.0" y="62" text-anchor="middle">proof of work, limits</text>
 <rect class="d-box d-strong" x="380" y="20" width="150" height="54" rx="10"/><text class="d-text" x="455.0" y="44" text-anchor="middle">Chat API</text><text class="d-small" x="455.0" y="62" text-anchor="middle">ASP.NET Core</text>
 <rect class="d-box" x="560" y="20" width="150" height="54" rx="10"/><text class="d-text" x="635.0" y="44" text-anchor="middle">Language model</text><text class="d-small" x="635.0" y="62" text-anchor="middle">Claude or Gemini</text>
+<rect class="d-box" x="10" y="130" width="150" height="54" rx="10"/><text class="d-text" x="85.0" y="154" text-anchor="middle">Local AI search</text><text class="d-small" x="85.0" y="172" text-anchor="middle">never answers</text>
 <rect class="d-box" x="195" y="130" width="150" height="54" rx="10"/><text class="d-text" x="270.0" y="154" text-anchor="middle">Knowledge folder</text><text class="d-small" x="270.0" y="172" text-anchor="middle">the owner's facts</text>
 <rect class="d-box" x="380" y="130" width="150" height="54" rx="10"/><text class="d-text" x="455.0" y="154" text-anchor="middle">Lookup tools</text><text class="d-small" x="455.0" y="172" text-anchor="middle">deterministic code</text>
-<rect class="d-box d-strong" x="560" y="130" width="150" height="54" rx="10"/><text class="d-text" x="635.0" y="154" text-anchor="middle">Evidence gate</text><text class="d-small" x="635.0" y="172" text-anchor="middle">lookups ran?</text>
+<rect class="d-box d-strong" x="560" y="130" width="150" height="54" rx="10"/><text class="d-text" x="635.0" y="154" text-anchor="middle">Evidence gate</text><text class="d-small" x="635.0" y="172" text-anchor="middle">backed by lookups?</text>
 <rect class="d-box" x="380" y="245" width="150" height="54" rx="10"/><text class="d-text" x="455.0" y="269" text-anchor="middle">Not on record</text><text class="d-small" x="455.0" y="287" text-anchor="middle">owner's own reply</text>
 <rect class="d-box d-accent" x="560" y="245" width="150" height="54" rx="10"/><text class="d-text" x="635.0" y="269" text-anchor="middle">Answer sent</text><text class="d-small" x="635.0" y="287" text-anchor="middle">with follow-ups</text>
 <path class="d-line" d="M160 47 L193 47" marker-end="url(#a)"/>
@@ -40,8 +41,10 @@ svg { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 <path class="d-line" d="M635 74 L635 128" marker-end="url(#a)"/>
 <text class="d-label" x="677" y="106" text-anchor="middle">draft answer</text>
 <path class="d-line" d="M455 74 L455 128" marker-end="url(#a)"/>
-<text class="d-label" x="413" y="106" text-anchor="middle">tool calls</text>
+<text class="d-label" x="488" y="106" text-anchor="middle">tool calls</text>
 <path class="d-line" d="M345 157 L378 157" marker-end="url(#a)"/>
+<path class="d-line" d="M195 157 L162 157" marker-end="url(#a)"/>
+<path class="d-line" d="M85 130 L85 102 L415 102 L415 76" marker-end="url(#a)" marker-start="url(#a)"/><text class="d-label" x="250" y="95" text-anchor="middle">where to look</text>
 <path class="d-line" d="M530 157 L558 157" marker-end="url(#a)"/>
 <path class="d-line" d="M635 184 L635 243" marker-end="url(#a)"/>
 <text class="d-label" x="655" y="218" text-anchor="middle">yes</text>
