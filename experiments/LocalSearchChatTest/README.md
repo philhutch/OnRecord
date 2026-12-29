@@ -183,3 +183,5 @@ now against final on every question in `broad.psv`, three times on each portfoli
 | Useful related answers, of 72 | 72 | 72 |
 
 All six B10 answers from final go through exactly five projects. Example suite 31 and 31 of 32. A chat took 3.6 model calls (now 3.7), 23,200 input tokens (18,900) and 6.3 s (5.4 s).
+
+Coverage counts source links to projects that have the skill, not what the answer says. The matcher can link a project the answer doesn't mention (#149). It does so for both arms.
