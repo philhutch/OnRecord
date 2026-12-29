@@ -233,10 +233,8 @@ public sealed class AnswerVisitorQuestion
             messages.Add(ChatMessage.Assistant(turn.Answer));
         }
 
-        // The hints follow the question, so the instructions, tools and history stay the same and can be cached.
-        var hints = SearchHints(text);
-        stats.SearchHints = hints.Count;
-        var note = new HintNote(_knowledge, hints);
+        // The note follows the question, so the instructions, tools and history stay the same and can be cached.
+        var note = SearchNote(text, stats);
         messages.Add(note.Text is null
             ? ChatMessage.User(text)
             : new ChatMessage(ChatRole.User, [new TextContent(text), new TextContent(note.Text)]));
@@ -269,11 +267,20 @@ public sealed class AnswerVisitorQuestion
     }
 
     /// <summary>
-    /// Where to look for this question. A question that may have an approved or declined answer gets no hints, so
+    /// Where to look for this question. A question that may have an approved or declined answer isn't searched, so
     /// nothing pulls the model away from that answer.
     /// </summary>
-    private IReadOnlyList<SearchHint> SearchHints(string question) =>
-        _search is null || _toolbox.CheckQuestion(question).Candidates.Count > 0 ? [] : _search.Find(question);
+    private HintNote SearchNote(string question, AskStats stats)
+    {
+        if (_search is null || _toolbox.CheckQuestion(question).Candidates.Count > 0)
+        {
+            return HintNote.None;
+        }
+
+        var hints = _search.Find(question);
+        stats.SearchHints = hints.Count;
+        return new HintNote(_knowledge, hints, _toolbox.SkillsNamedIn(question));
+    }
 
     private SourceTag? ApprovedSource(string? text) =>
         SourceTag.TryParse(text, out var tag) && _sourceTags.Contains(tag.Value.Value) ? tag : null;

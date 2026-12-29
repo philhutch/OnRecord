@@ -285,6 +285,15 @@ public sealed class RecordQueries
     }
 
     /// <summary>
+    /// The skills on record that a text names, each as the text writes it. <see cref="FindEvidence"/> takes any of them.
+    /// </summary>
+    public IReadOnlyList<string> SkillsNamedIn(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return MatchSkills(text).Select(m => m.Term).ToList();
+    }
+
+    /// <summary>
     /// Skills named in the requirement. A longer name wins over a shorter one inside it, so
     /// "Azure SQL" matches the Azure SQL skill, not also SQL Server's "sql" alias or "azure".
     /// </summary>
