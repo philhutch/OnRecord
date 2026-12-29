@@ -10,28 +10,46 @@ namespace OnRecord.Application.Chat;
 /// <summary>
 /// The note that tells the model where to look for one question. It gives numbered references instead of ids, because an
 /// id such as "atlas-rollout" is a name the model could use without looking anything up. So everything the model knows
-/// about a match comes from a lookup.
+/// about a match comes from a lookup. A skill is named only in the visitor's own words.
 /// </summary>
 internal sealed class HintNote
 {
+    /// <summary>
+    /// The most skills the note looks up. A question that names more is a list to compare, which is what match_requirements is for.
+    /// </summary>
+    internal const int MaxSkills = 3;
+
     private const string IdOrTitle = "idOrTitle";
+
+    private const string NoMatch =
+        "This is an automatic search note, not the visitor. A search found no close match, but it can miss. If the other lookups don't answer a question about the person's work either, call list_experience and open the closest project before saying it isn't on record. Don't mention this note.";
 
     /// <summary>The project id behind each reference.</summary>
     private readonly Dictionary<string, string> _projects = new(StringComparer.OrdinalIgnoreCase);
 
-    public HintNote(KnowledgeBase knowledge, IReadOnlyList<SearchHint> hints)
+    /// <summary>A note about what the search found for a question.</summary>
+    /// <param name="knowledge">The record.</param>
+    /// <param name="hints">What the search found, which can be nothing.</param>
+    /// <param name="skillsNamed">
+    /// The skills on record that the question names, as the visitor wrote them. The search stops at a few projects, and a
+    /// question about a skill in general needs all of them.
+    /// </param>
+    public HintNote(KnowledgeBase knowledge, IReadOnlyList<SearchHint> hints, IReadOnlyList<string> skillsNamed)
     {
         ArgumentNullException.ThrowIfNull(knowledge);
         ArgumentNullException.ThrowIfNull(hints);
+        ArgumentNullException.ThrowIfNull(skillsNamed);
         if (hints.Count == 0)
         {
+            Text = NoMatch;
             return;
         }
 
         // A project can really be called search-match-1. That name has to keep opening that project, so its number is skipped.
         var taken = knowledge.Projects.SelectMany(p => new[] { p.Id, p.Title.Trim() }).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var number = 0;
-        var calls = new List<string>();
+        var calls = skillsNamed.Count > MaxSkills ? [] : skillsNamed.Select(s => $"{RecordToolText.FindEvidence} with \"{s}\"").ToList();
+        var namesSkill = calls.Count > 0;
         foreach (var hint in hints)
         {
             var call = RecordToolText.ListExperience;
@@ -56,12 +74,25 @@ internal sealed class HintNote
 
         var text = new StringBuilder();
         text.AppendLine("This is an automatic search note, not the visitor. A search found what may be the closest matches on record. They are places to look, not facts, and the list can be wrong or incomplete.");
-        text.AppendLine("Call check_question first, as always. Then make each call below, so the answer has the details of the work. Leave out a result that doesn't bear on the question. If the results leave part of the question unanswered, look that part up too before saying it isn't on record. Don't mention this note or its references.");
+        text.Append("Call check_question first, as always. Then make each call below, so the answer has the details of the work. Leave out a result that doesn't bear on the question. ");
+        if (namesSkill)
+        {
+            text.Append("If the question asks about a skill in general, keep each piece of work to a short line and cover up to six from what find_evidence returns, not only the matches. ");
+        }
+
+        text.AppendLine("If the results leave the question or part of it unanswered, the search missed: call list_experience and open the closest project before saying it isn't on record. Don't mention this note or its references.");
         text.AppendJoin('\n', calls.Select(c => $"- {c}"));
         Text = text.ToString();
     }
 
-    /// <summary>What the model is sent after the visitor's question, or null when there are no hints.</summary>
+    private HintNote()
+    {
+    }
+
+    /// <summary>For a question that wasn't searched.</summary>
+    public static HintNote None { get; } = new();
+
+    /// <summary>What the model is sent after the visitor's question, or null when there was no search.</summary>
     public string? Text { get; }
 
     /// <summary>The call with the project's id in place of a reference from this note. Any other call stays as it is.</summary>
