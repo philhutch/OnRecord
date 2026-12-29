@@ -8,5 +8,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OnRecord.Evals.Tests" />
+    <InternalsVisibleTo Include="LocalSearchChatTest" />
   </ItemGroup>
 </Project>
