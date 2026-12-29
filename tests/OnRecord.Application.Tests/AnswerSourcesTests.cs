@@ -213,6 +213,8 @@ public class AnswerSourcesTests
     [Theory]
     [InlineData("Jordan built the access layer for the storefront.")] // side by side, with only minor words between
     [InlineData("Jordan built the storefront's own multi-tenant access.")]
+    [InlineData("Jordan built the storefront **access** layer.")] // the bold marks aren't words
+    [InlineData("Jordan built the _access_ **for** the `storefront`.")]
     [InlineData("Jordan moved single-customer storefront deployments onto a shared multi-tenant backend.")] // apart, in a sentence about it
     public async Task Cites_a_listed_project_the_answer_names_in_its_own_words(string text)
     {

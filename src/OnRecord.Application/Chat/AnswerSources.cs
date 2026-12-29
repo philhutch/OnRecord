@@ -273,11 +273,15 @@ internal sealed class AnswerSources
         return hits.Select(h => h.Start).Where(i => i >= sentence.Start).DefaultIfEmpty(sentence.Start).First();
     }
 
-    /// <summary>Whether only minor words ("of the") stand between two places, with no new sentence, clause or line.</summary>
+    /// <summary>
+    /// Whether only minor words ("of the") stand between two places, with no new sentence, clause or line. The marks around
+    /// bold, italic and code text aren't words.
+    /// </summary>
     private static bool SideBySide(string text, int end, int start)
     {
         var between = end < start ? text[end..start] : "";
-        return between.IndexOfAny(['.', '!', '?', ';', ':', '\n']) < 0 && Words(between).All(MinorWords.Contains);
+        return between.IndexOfAny(['.', '!', '?', ';', ':', '\n']) < 0
+            && Words(between.Replace('*', ' ').Replace('_', ' ').Replace('`', ' ')).All(MinorWords.Contains);
     }
 
     /// <summary>The employer without a trailing company form, so "Contoso Ltd." is named by "Contoso".</summary>
