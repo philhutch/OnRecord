@@ -230,6 +230,19 @@ public class AnswerSourcesTests
         Assert.Equal(["project-edge", "project-tenants"], answer.Sources.Select(s => s.Anchor));
     }
 
+    [Theory]
+    [InlineData("scraper bursts and runaway partner scripts, and a storefront access layer that moved")] // title words side by side
+    [InlineData("scraper bursts, and moved storefront customers from")] // title words apart
+    public async Task A_project_named_later_in_the_sentence_that_describes_it_stays_later(string middle)
+    {
+        _options.MaxSources = 1;
+
+        var answer = await AskAboutStorefronts(
+            $"Jordan built Public API edge protection that guards endpoints against {middle} single-customer deployments onto a shared multi-tenant backend with strict data boundaries.");
+
+        Assert.Equal(["project-edge"], answer.Sources.Select(s => s.Anchor));
+    }
+
     [Fact]
     public async Task Leaves_out_a_role_when_one_of_its_projects_is_cited()
     {

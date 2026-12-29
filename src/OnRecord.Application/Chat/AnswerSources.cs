@@ -231,8 +231,9 @@ internal sealed class AnswerSources
     /// Where the text names a project in its own words: at least half the title's words (and two or more), as in "the
     /// order platform migration" for "Live migration of the order platform". Two ordinary words can both be in an answer
     /// by accident, so they have to stand side by side. Words spread over the text count only when one of its sentences
-    /// describes the project (<paramref name="described"/>, by project id), and then that sentence is the place. Words
-    /// inside a <paramref name="reserved"/> span (another title named whole) don't count. -1 when it doesn't.
+    /// describes the project (<paramref name="described"/>, by project id), and then the place is the first of them from
+    /// that sentence on. Words inside a <paramref name="reserved"/> span (another title named whole) don't count. -1 when
+    /// it doesn't.
     /// </summary>
     private int PartlyNamedAt(
         string text, string id, IReadOnlyList<(int Start, int End)> reserved, IReadOnlyDictionary<string, int> described)
@@ -263,12 +264,12 @@ internal sealed class AnswerSources
             sideBySide = run.Count >= needed ? hits[start].Start : -1;
         }
 
-        return (sideBySide, described.TryGetValue(id, out var sentence)) switch
+        if (sideBySide >= 0 || !described.TryGetValue(id, out var sentence))
         {
-            (>= 0, true) => Math.Min(sideBySide, sentence),
-            (_, true) => sentence,
-            _ => sideBySide,
-        };
+            return sideBySide;
+        }
+
+        return hits.Select(h => h.Start).Where(i => i >= sentence).DefaultIfEmpty(sentence).First();
     }
 
     /// <summary>Whether only minor words ("of the") stand between two places, with no new sentence, clause or line.</summary>
