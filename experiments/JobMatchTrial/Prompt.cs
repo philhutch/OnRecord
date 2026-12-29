@@ -28,7 +28,7 @@ internal static class Prompt
         2. Compare that with every skill and every sentence on the record. Much of the work is only in the sentences.
         3. Under related, give up to two related skills, and the number of the one sentence that shows the work best. When no skill covers the work, give the sentence on its own.
         4. Under closest, do the same for work that is close. A different product than the one asked for is always closest, also when it does the same job.
-        5. When a line asks for a number of years, give the id of the role that fits it best.
+        5. When a line asks for a number of years, give the id of the role that fits it best. When only part of that job fits, such as leading a team, give the sentence that says so instead.
 
         Leaving out real experience is a worse mistake than showing something that turns out to be a loose fit. So when you aren't sure whether something is close enough, include it as closest, and when you aren't sure whether it is related or close, call it closest. When two skills fit equally well, give the one that a project shows.
         A line gets nothing when its matched skills cover all of it, or when nothing on the record is related or close.

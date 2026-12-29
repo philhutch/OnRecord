@@ -14,6 +14,7 @@ using OnRecord.Infrastructure.LocalSearch;
 // run    <search model> <record> <reads> <passes> <postings: all, tuning, or P01,P02...>
 // long   <search model> <record> <reads> <passes> <lines in one call>
 // count  <search model> <record>                            Counts the tokens of the parts that change from posting to posting. Free.
+// best   <search model> <record>                            Prints CALL lines with the best answer each version could give, to test the scoring. No calls.
 // score  <search model> <record> <log>...                   Scores the CALL lines in the logs. No calls.
 const string Model = "claude-haiku-5-5";
 const int MaxOutput = 16_000;
@@ -77,6 +78,10 @@ switch (args[0])
 
     case "count":
         await CountAsync(await TrialRecord.LoadAsync(args[2], embedder), args[2]);
+        return 0;
+
+    case "best":
+        BestAnswers(await TrialRecord.LoadAsync(args[2], embedder), args[2]);
         return 0;
 
     case "score":
@@ -152,6 +157,33 @@ async Task CountAsync(TrialRecord record, string size)
             var changing = string.Join("\n", reads == Reads.Shortlist ? blocks[1..] : blocks[2..]);
             var count = await client.Messages.CountTokens(new MessageCountTokensParams { Model = Model, Messages = [new UserMessageParam { Content = changing }] });
             Console.WriteLine("COUNT " + JsonSerializer.Serialize(new Count(Path.GetFileName(size), reads.ToString(), posting.Id, count.InputTokens)));
+        }
+    }
+}
+
+// The answers from lines.yaml, written the way the model would. A shortlist can only point to sentences it was given.
+void BestAnswers(TrialRecord record, string size)
+{
+    var answers = new Answers(suite, record, judged);
+    foreach (var reads in Enum.GetValues<Reads>())
+    {
+        foreach (var posting in suite.Postings)
+        {
+            var shown = reads == Reads.Shortlist ? posting.Lines.SelectMany(l => record.Pick(l.Text)).ToHashSet() : [.. record.Sentences];
+            var lines = posting.Lines.Select((line, i) =>
+            {
+                var closest = line.Kind == "similar";
+                var sentence = line.Kind is "nothing" or "years" ? null : record.Sentences.FirstOrDefault(s => shown.Contains(s) && answers.Fits(line, s) == true)?.Number;
+                var skills = line.Skills.Take(2).ToArray();
+                return new Dictionary<string, object?>
+                {
+                    ["line"] = i + 1,
+                    [closest ? "closest" : "related"] = skills,
+                    [closest ? "closest_sentence" : "related_sentence"] = sentence,
+                    ["role"] = line.Kind == "years" ? record.Knowledge.Roles[0].Id : null,
+                };
+            });
+            Console.WriteLine("CALL " + JsonSerializer.Serialize(new Call(Path.GetFileName(size), reads.ToString(), posting.Id, 1, 0, 0, 0, "ToolCalls", 1, 1, JsonSerializer.SerializeToElement(new { lines }), "")));
         }
     }
 }
@@ -278,7 +310,8 @@ int Score(TrialRecord record, string size, string[] logs)
     var name = Path.GetFileName(size);
     var text = logs.SelectMany(File.ReadLines).ToArray();
     T[] Read<T>(string mark) => text.Where(l => l.Contains(mark + " {", StringComparison.Ordinal)).Select(l => JsonSerializer.Deserialize<T>(l[(l.IndexOf(mark + " {", StringComparison.Ordinal) + mark.Length + 1)..])!).ToArray();
-    var calls = Read<Call>("CALL").Where(c => c.Size == name && !c.Posting.StartsWith("long-", StringComparison.Ordinal)).ToArray();
+    var everyCall = Read<Call>("CALL").Where(c => c.Size == name).ToArray();
+    var calls = everyCall.Where(c => !c.Posting.StartsWith("long-", StringComparison.Ordinal)).ToArray();
     var counts = Read<Count>("COUNT").Where(c => c.Size == name).ToDictionary(c => (c.Reads, c.Posting), c => c.Tokens);
     var answers = new Answers(suite, record, judged);
     var checkedCalls = calls.Select(call =>
@@ -321,6 +354,26 @@ int Score(TrialRecord record, string size, string[] logs)
             + (all.All(c => counts.ContainsKey((c.Reads, c.Posting)))
                 ? $", and with a warm cache ${Cost(all.Average(c => counts[(c.Reads, c.Posting)] + (0.1 * (c.Input - counts[(c.Reads, c.Posting)]))), output):0.00}" : ""));
         Console.WriteLine($"  answers without a tool call: {all.Count(c => c.Answer is null)}, cut off: {all.Count(c => c.Stop == nameof(ChatStopReason.TooLong))}, more than one tool call: {all.Count(c => c.ToolCalls > 1)}, tried again: {all.Count(c => c.Attempt > 1)}");
+    }
+
+    // The posting of 60 lines, whole and split over calls that run at the same time.
+    foreach (var version in everyCall.Except(calls).GroupBy(c => (c.Reads, Parts: int.Parse(c.Posting.Split('-')[2]))).OrderBy(g => Enum.Parse<Reads>(g.Key.Reads)).ThenBy(g => g.Key.Parts))
+    {
+        var outcomes = version.SelectMany(call =>
+        {
+            var texts = Texts(call.Posting);
+            var picks = new Picks(record, texts, Enum.Parse<Reads>(call.Reads), call.Answer);
+            return texts.Select((t, i) => answers.Check(suite.Lines.Single(x => x.Line.Text == t).Line, picks[i + 1]));
+        }).ToArray();
+        var found = outcomes.Where(o => o.Line.Kind != "nothing").ToArray();
+        var nothing = outcomes.Where(o => o.Line.Kind == "nothing").ToArray();
+        var passes = version.GroupBy(c => c.Pass).Select(p => p.Max(c => c.Seconds)).Order().ToArray();
+        Console.WriteLine($"\n== {name}, {version.Key.Reads}, 60 lines in {version.Key.Parts} calls, {passes.Length} runs: FOUND {found.Count(o => o.Passed)}/{found.Length}, nothing: picked {nothing.Count(o => !o.Passed)}/{nothing.Length}. "
+            + $"Ready after {string.Join(" and ", passes.Select(t => $"{t:0.0} s"))}. Most tokens out in one call {version.Max(c => c.Output):N0}, all together {version.GroupBy(c => c.Pass).Average(p => p.Sum(c => c.Output)):N0}; in {version.GroupBy(c => c.Pass).Average(p => p.Sum(c => c.Input)):N0}. Cut off: {version.Count(c => c.Stop == nameof(ChatStopReason.TooLong))}, without a tool call: {version.Count(c => c.Answer is null)}, not judged yet: {outcomes.Sum(o => o.Unjudged.Length)}");
+        foreach (var (line, sentence) in outcomes.SelectMany(o => o.Unjudged.Select(s => (o.Line.Text, s.Text))).Distinct())
+        {
+            Console.WriteLine($"JUDGE {line} | {sentence}");
+        }
     }
 
     // For the reader: every pick once, without saying which version made it.

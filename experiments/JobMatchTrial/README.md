@@ -1,0 +1,58 @@
+# Job match trial
+
+A one-off trial for [#33](https://github.com/philhutch/OnRecord/issues/33). It decides what the chat model reads when it looks for work related to the lines of a job posting. The plan is `docs/job-match.md` in [#133](https://github.com/philhutch/OnRecord/pull/133). This branch is never merged.
+
+Everything here is made up: the person, the employers, the record and the postings.
+
+## What is compared
+
+| Version | The chat model reads |
+| --- | --- |
+| Everything | Every skill, role and project title, and every sentence of their descriptions |
+| Shortlist | The same skills, roles and titles, but only the sentences that the local search picked for the posting's lines |
+| Pointers | Everything, plus the numbers of the sentences that the local search picked for each line |
+
+The rest of the prompt is the same (`Prompt.cs`). The model is `claude-haiku-5-5` with its default effort. Each posting is one call, without a cache.
+
+## The record and the lines
+
+- `build_record.py` writes the record: 20 projects, 60 skills and 155 sentences. With `100` it adds 80 smaller projects.
+- `lines.yaml` has twelve postings with ten lines each: 30 lines the record shows in other words, 30 that only a description shows, 30 that ask for something similar, and 30 with nothing on record. Four questions about years are printed, not scored.
+- The answers were written and committed before the first run, and so were these rules.
+- Four postings (P09 to P12) are held back. Nobody looks at their answers while the prompt is being tuned.
+
+## Rules
+
+A line passes or fails by the table "What the cases pass and fail on" in the plan. The code turns the model's answer into rows first, by the plan's rules (`Picks.cs`).
+
+**A sentence fits** when it names one of the line's skills, or when `lines.yaml` lists it for the line or the skill. Any other sentence is judged by a reader who sees only the line and the sentence, not which version picked it. Those answers go into `judged.yaml` with a reason, and count for every version. A sentence fits when it tells of the work the line asks for, or of similar work for a line that asks for something similar. One that only shares a word or a topic doesn't.
+
+**A line that asks for something similar** may have a skill called related only when `lines.yaml` lists it under `alsoRelated`. Those are the work itself and not another product, such as CI/CD for a build server.
+
+**Which version is built** is decided on the record with 20 projects, over three runs of all twelve postings:
+
+1. A version is out when it misses a limit in the plan's table, over all lines or over the held-back ones. It is also out when fewer than 19 in 20 calls finish within 15 seconds. A call that the provider refused because of its rate limit is sent again and isn't counted as slow.
+2. Of the rest, the one that is right on the most lines wins, counting the first three kinds.
+3. Versions within 3 lines in 100 of the best are equal. Of those, the one with the fewest tokens in wins.
+4. If none is left, none is built, and the plan changes first.
+
+The record with 100 projects shows whether a large record needs a different version. One posting of 60 lines, made from P01 to P06, shows how long an answer gets, and whether long postings have to be split over calls that run at the same time.
+
+**The order of the projects** is checked without calls. "C# and" goes in front of every line that the record shows in other words or in a description, if a project that shows it also shows C#. The new order is built if such a project is among the first three on at least 10 more lines in 100 than with the newest first.
+
+**The local search as a stand-in** is checked without calls too, on the lines without matching words. Its score is the lowest one, in steps of 0.01 from 0.20, at which at least 8 in 10 rows are right and at most 2 in 10 of the lines with nothing on record get one, on the postings that aren't held back. It is built only if, on the held-back lines, all three limits in the plan hold at that score.
+
+## Running it
+
+```sh
+scripts/get-search-model.sh search-model
+python3 experiments/JobMatchTrial/build_record.py record-20
+dotnet build experiments/JobMatchTrial -c Release
+dotnet run --no-build -c Release --project experiments/JobMatchTrial -- check search-model record-20
+```
+
+`check`, `prompt`, `best` and `score` make no calls. `run` and `long` need `ANTHROPIC_API_KEY`, and run in the **Live eval** workflow of this branch: `tuning` is one run of the eight postings that aren't held back, `final` is three runs of all twelve, and `long` is the posting of 60 lines in one, two and three calls.
+
+## Results
+
+Not run yet.
