@@ -179,8 +179,18 @@ On the held-back lines alone, all three versions keep every limit, on both recor
 - **Nothing was made up.** In the 288 calls of the final round, no version named a skill, sentence or role that isn't on the list it got, and every sentence's number agreed with its first words.
 - **Repeats.** "Everything" was right on 89, 90 and 90 of 90 lines in its three runs, and on 90, 89 and 89 with 100 projects. Asking the lines backwards, in the second run, made no difference.
 
-**How much depends on the reader.** Some picks weren't in `lines.yaml`, and one reader judged them without seeing the version. Had all of those been called right, "everything" would have 270 and a shortlist 266, which count as equal, and a shortlist would have won on the smaller record because it sends less. Had all been called wrong, it would be 264 and 240. "Everything" is ahead either way, on both records.
+**How much depends on the reader.** Some picks weren't in `lines.yaml`, and one reader judged them without seeing the version.
 
-**The example person's posting.** The posting in the plan's pictures has thirteen lines, and ran three times for each version. "Everything" picked OAuth 2.0 / OpenID Connect as the closest to Okta each time, with the sentence about sign-in, and found the sentence about feature flags and the one about a multi-tenant product. It gave nothing for Kafka and Terraform. The one weak pick was technical leadership, as the closest to "Clear written communication", in one of the three runs.
+| Right, of 270 | Everything | Shortlist |
+| --- | --- | --- |
+| As judged, with 20 and with 100 projects | 269, 268 | 258, 253 |
+| If all of those picks were right | 270, 269 | 266, 263 |
+| If none of them was | 264, 260 | 240, 238 |
 
-All the calls of this trial together cost about $2.15.
+"Everything" is ahead each time. But if all of them were right, its lead would count as equal by the rules, and a shortlist would win because it sends less. On the smaller record, three more lines for the shortlist would be enough for that.
+
+**The example person's posting.** The posting in the plan's pictures has thirteen lines and ran six times for each version. "Everything" picked OAuth 2.0 / OpenID Connect as the closest to Okta each time, with the sentence about sign-in, and found the sentence about feature flags and the one about a multi-tenant product. It gave nothing for Kafka and Terraform. The one weak pick was technical leadership, as the closest to "Clear written communication", in two of the six runs.
+
+Ten more lines, from the plan's own examples, ran three times. All gave what the plan expects, with one exception: for "Azure SQL or another relational database", SQL Server came as the closest, where "related" would be right.
+
+All the calls of this trial together cost about $2.20.
