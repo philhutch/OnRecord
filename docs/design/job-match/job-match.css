@@ -37,11 +37,11 @@
 .onrecord-match-rows > li { padding: 4px 0; border-top: 1px solid var(--onrecord-border); }
 .onrecord-match-rows > li:last-child { border-bottom: 1px solid var(--onrecord-border); }
 .onrecord-match-rows .onrecord-sources { margin: 0 0 8px; }
-.onrecord-match-rows .onrecord-sources::before { content: "Shown by:"; content: "Shown by:" / ""; }
-.onrecord-match-rows .onrecord-related::before { content: "Related, picked by AI:"; content: "Related, picked by AI:" / ""; }
+/* The labels are words in the page, not content from here, so they are read out, copied and translated with the rest. */
+.onrecord-match-rows .onrecord-sources::before { content: none; }
+.onrecord-match-label { align-self: center; color: var(--onrecord-muted); }
 .onrecord-related-skills { align-self: center; font-weight: 650; }
-/* Similar, not the same: said in words. The dashed edge only repeats it. */
-.onrecord-match-rows .onrecord-related[data-link="closest"]::before { content: "Closest on record, picked by AI:"; content: "Closest on record, picked by AI:" / ""; }
+/* Similar, not the same: the label says so. The dashed edge only repeats it. */
 .onrecord-related[data-link="closest"] .onrecord-source { border-style: dashed; }
 /* One sentence from the record, word for word: why the row is there. */
 .onrecord-match-rows .onrecord-match-quote { margin: -2px 0 10px; font-size: 0.9375rem; }

@@ -4,7 +4,7 @@ A visitor pastes a whole job posting and sees what is on record for each require
 
 Tracking issue: [#33](https://github.com/philhutch/OnRecord/issues/33). Where it fits in the visitor's journey: [web-front-end.md](web-front-end.md). Written with the made-up example person.
 
-![The paste box, then the result: requirements with the matching words highlighted and the projects that show them, related work picked by AI under seven of the lines, most with a sentence quoted from the record and one marked as the closest on record, one listed skill with no project, and three lines the record doesn't mention](design/job-match/wide.png)
+![The paste box, then the result: requirements with the matching words highlighted and the projects that show them, related work picked by AI under seven of the lines, most with a sentence quoted from the record and one marked as the closest on record, one listed skill with no project, and three lines with no match](design/job-match/wide.png)
 
 ![On a phone: a posting pasted into the chat by mistake opens in the paste box, then the result in the light and dark themes](design/job-match/phone.png)
 
@@ -41,10 +41,12 @@ Okta is only an example of what someone might ask for. It is a test, and is neve
 
 | Group | What is in it | What each line shows |
 | --- | --- | --- |
-| Found on record | Lines with at least one skill that a project shows | Highlighted words, up to three projects linked to the resume, closest to the line first, "3 more" to open the rest in place, and the skill's own note |
+| Found on record | Lines with at least one skill that a project shows | Highlighted words, up to three projects linked to the resume, best first, "3 more" to open the rest in place, and the skill's own note |
 | Related on record | Lines with no matching words, where AI picked something related | The line, and the related work, or the skill's note when no project shows it |
 | Listed, with no project to show it | Lines whose only matches are skills without a project | Highlighted words and the note |
-| Worth asking about | Every other requirement line | Only the line. The heading's note says the record doesn't mention these |
+| Worth asking about | Every other requirement line | Only the line. The heading's note says "No match found for these. Ask, and the chat will look further." |
+
+That note is always the same. The page never says that the record doesn't mention something, because the matching words and the AI can both miss it.
 
 A line in the first three groups can also have rows of related work. A row starts with a label, then the skill names in bold, then the projects that show them, then one sentence from the record that shows why:
 
@@ -168,7 +170,7 @@ The rest is the same in all three: the lines, the skills, the roles, the titles,
 
 A skill such as C# can have ten projects, and a line shows three. In `match_requirements` the newest come first. Here, the projects that show the most of the line's skills still come first, but after that the local search puts the closest to the line first.
 
-In the first check, with "C# and" put in front of the same 32 lines, the right project was among the first three for 27 lines, against 4 with the newest first. With 100 projects it was 22 against none. This can't add a wrong link: each of those projects shows the skill, whatever the order. The trial checks it once more on its own lines. The new order is built if the right project is among the first three on at least 10 more lines in 100 than with the newest first.
+In the first check, with "C# and" put in front of the same 32 lines, the right project was among the first three for 27 lines, against 4 with the newest first. With 100 projects it was 22 against none. This can't add a wrong link: each of those projects shows the skill, whatever the order. The trial checks it once more on its own lines. The new order is built if the right project is among the first three on at least 10 more lines in 100 than with the newest first. Otherwise the newest stay first.
 
 ### When the chat model can't be used
 
@@ -177,7 +179,7 @@ When it is turned off, late, refused or out of budget, the local search stands i
 - **A line with matching words** shows its projects in the same order, with no related work.
 - **A line without any** shows the search's best find, if its score is high enough: the project, or the role's employer, and the sentence closest to the line.
 - **The label is always "Closest on record, picked by AI",** because the search can't tell the same work from similar work. The row never has a skill name or dates.
-- **Every other line** goes under "Worth asking about". The note there becomes "No match found for these. Ask, and the chat will look further." The usual note, that the record doesn't mention them, would say too much when nothing has looked for similar tools. It changes this way whenever the chat model hasn't looked, also when nothing stands in for it.
+- **Every other line** goes under "Worth asking about", with the usual note.
 
 ![The result for the same posting without the chat model: the same matching words, three lines with the closest work found by the local search and a sentence quoted from each, and four lines with no match, Okta among them](design/job-match/local-search-only.png)
 
@@ -268,9 +270,9 @@ These have no allowance, and are checked by ordinary tests as well: something on
 - **`MatchJobPosting`** in Application is a use case, not a lookup, so `RecordQueries` stays free of models. It reads the posting, then uses the same matching as `match_requirements`, with two additions: where each match is in the line, and a status for each skill ([#5](https://github.com/philhutch/OnRecord/issues/5), done in the same step).
 - **The local search** is the chat's own `RecordSearch`, with the passages it read at startup. It gets a second method, which returns the passages for a line, each with its role or project, its sentences and its score, instead of hints. The MCP server doesn't use it.
 - **Highlights.** Every matching word is kept, even when two belong to one skill, such as "OAuth" and "OpenID Connect". Today's lookup keeps one term per skill. When matches overlap, the longest wins, then the first. Skills are still counted once for projects and notes.
-- **Evidence belongs to a skill, not a line.** Each match has its own status, and each source names the matched skills it shows. Projects are ranked as in `match_requirements`, with two changes. One that shows a skill not yet covered goes first, so every skill with evidence has a project beside it. Among projects that show equally many of the line's skills, the closest to the line goes first, not the newest. Every project is sent, best first. The page shows three, or more when a line needs them to cover every skill, and the "more" button opens the rest.
+- **Evidence belongs to a skill, not a line.** Each match has its own status, and each source names the matched skills it shows. Projects are ranked as in `match_requirements`, with one change: a project that shows a skill not yet covered goes first, so every skill with evidence has a project beside it. If the trial keeps [the new order](#the-order-of-the-projects), there is a second one: among projects that show equally many of the line's skills, the closest to the line goes first. If not, it's the newest, as today. Every project is sent, best first. The page shows three, or more when a line needs them to cover every skill, and the "more" button opens the rest.
 - **`related`** has one entry for each row. `link` is `related` or `closest`. `quote` is one sentence from the record, or null, and always comes from the first source. `skills` is empty when only a sentence or a role was picked. `notes` holds the picked skills' own notes, each with its skill's name, and `sources` is empty when no project shows them. When the local search stands in, `link` is always `closest` and `skills` is empty.
-- **`relatedBy`** says who picked the related work: `chatModel`, `localSearch`, or null when neither could. The page fits its introduction and the note under "Worth asking about" to it.
+- **`relatedBy`** says who picked the related work: `chatModel`, `localSearch`, or null when neither could. The page fits its introduction to it.
 - **Outcomes.** `Matched`, `NoRequirements`, `Rejected` (blank, too long, too many lines or only a link) and `LimitReached`, with the same status codes as `POST /chat`: 200, 200, 400 and 429.
 - **Limits.** 8,000 characters and 60 requirement lines for a posting, and 20 postings an hour for each visitor. All three are settings, and postings are counted apart from chat questions. The line limit is there for the related work: 60 lines take the local search about a second, and the chat model's answer has to have room for all of them. The human check applies as it does to the chat. `Matched` and `NoRequirements` count towards the hourly limit and the conversation's turn limit. `Rejected` counts towards neither.
 - **Log.** `Matched` and `NoRequirements` are saved as one turn in the visitor's conversation, masked and kept like any other. The answer is saved as plain text, with the AI's picks marked, so it can go with a contact message. Seeing which postings gave nothing shows where the reader needs work.
@@ -279,7 +281,7 @@ These have no allowance, and are checked by ordinary tests as well: something on
 - **How a match turn is told apart.** Its `ToolsCalled` holds `match_job_posting`, which every store already saves. The skills line goes in a new optional field on `ConversationTurn`: a nullable column in SQLite, added the way `source` was, and a property in Azure Tables. A store that doesn't know the field loses only that line. The turn is then left out completely, never sent as it is.
 - **"Ask about this" is the exception, on purpose.** The visitor sends one line, of at most 300 characters, as their own question. From then on it is an ordinary turn, just as if they had typed it, and stays in the history so that "Tell me more" works. The chat's evidence rules apply to it like any other question.
 - **Telemetry** gets counts, timing and who picked the related work, never the text.
-- **Screen readers.** Most don't announce highlighting, so each line is followed by hidden text: "Matched: C# and .NET." Each "Ask about this" button also names its line.
+- **Screen readers.** Most don't announce highlighting, so each line is followed by hidden text: "Matched: C# and .NET." Each "Ask about this" button also names its line. Labels such as "Closest on record, picked by AI" are text in the page, not added by the stylesheet, so they are read out, copied and translated with the rest.
 - **Paste box limit.** The box has no `maxlength`, because browsers cut a long paste without saying so. The limit is in a `data-` attribute and the script checks it.
 - **Page.** The script puts posting text in with `textContent`, never as HTML. The result's wording lives in a `<template>` in `index.html`, so a site can rewrite it.
 
@@ -291,8 +293,8 @@ These have no allowance, and are checked by ordinary tests as well: something on
 | Matching words first, without a model | Free, the same every time, works when the chat model is down, and shows the visitor exactly which words matched | A model that reads the whole posting and writes the comparison. It reads more naturally, but it words the claims itself, so it can overstate or understate the fit, and it can drop or reword a requirement |
 | Then AI looks for related work, on every line | Different wording hides real experience on matched lines as well as missed ones. One project out of three makes the person look less experienced | Matching words only, or AI only for lines with no match or few projects. Each leaves some experience hidden. More aliases in the knowledge folder help, but nobody can list every wording |
 | The local search finds, and the chat model decides | Each does what it is good at. The search compares every line with the whole record, on the server and for free. The chat model tells the same work from similar work, and knows what a product is for | The local search alone. It would cost nothing, but it found only 3 to 5 of 10 similar tools in the trials for [#134](https://github.com/philhutch/OnRecord/issues/134), and this page needs 8. Or the chat model alone, which [the trial](#which-sentences-the-chat-model-reads) compares with it. A second local model that re-ranks the finds ([#145](https://github.com/philhutch/OnRecord/issues/145)) would do part of what the chat model already does |
-| Projects closest to the line first | A line shows three, and the newest three may have nothing to do with the rest of it | The newest first, as in `match_requirements`. In the [first check](#the-order-of-the-projects) that left the right project out of the first three on 28 of 32 lines |
-| The local search stands in when the chat model can't be used | Work described in other words still shows, under wording that claims less | Matching words only. It can't show a weak link, but a busy day would make the person look less experienced |
+| Projects closest to the line first, if the trial agrees | A line shows three, and the newest three may have nothing to do with the rest of it | The newest first, as in `match_requirements`. In the [first check](#the-order-of-the-projects) that left the right project out of the first three on 28 of 32 lines |
+| The local search stands in when the chat model can't be used, if the trial agrees | Work described in other words still shows, under wording that claims less | Matching words only. It can't show a weak link, but a busy day would make the person look less experienced |
 | The AI points to skills and sentences, and the record supplies the words and the projects | Every link is backed by the record and says why it is there: the skill it shows, or a sentence. Reading the descriptions finds work that no skill name mentions | Skill names and job titles only. About a third cheaper, but "feature flags" would look like a gap. Or the model writes a reason for each pick, which could add something the record doesn't say |
 | One sentence under each pick | It shows what the link is for before the visitor opens it | The link alone, or the whole passage, which would make the result for a long posting much longer |
 | One response, after the chat model has answered | A line never appears as a gap and then moves to "Related on record" while someone is reading it | Showing the matching words at once and adding the picks a few seconds later. It feels faster, but the page changes under the reader |
@@ -309,6 +311,7 @@ These have no allowance, and are checked by ordinary tests as well: something on
    - The example person has only three projects, so the record is a larger made-up one with about 20 projects and 60 skills, like the one from [#134](https://github.com/philhutch/OnRecord/issues/134). That one decides. A second round with 100 projects shows whether a large record needs a different version.
    - It measures the picks, the tokens, the time and the cost. The local search's own two jobs, [the order](#the-order-of-the-projects) and [standing in](#when-the-chat-model-cant-be-used), are checked on the same lines.
    - The lines, their answers, the limits and the rules are committed before the first run. The calls cost a few dollars at most. If no version keeps within the limits, this plan changes first.
+   - It settles three things: what the chat model reads, the order, and whether the local search stands in. This page is then updated to match, before anything is built.
 2. **Engine and API.** Matching words only, with the projects in the order the trial chose: the reader, `MatchJobPosting`, a status for each skill (#5), `POST /match`, limits, log and history rule. Tests with the example person and a set of made-up postings in `examples/postings/`. [`AGENTS.md`](../AGENTS.md) says what the local search may do, so it gets a line for job match.
 3. **Page.** Paste box, long-paste handling, result, "Copy chat" and saved chats. Updates the [design guide](design.md) with the highlight and the result rows.
 4. **Related work.** The version that won the trial, the stand-in if the trial kept it, their settings, the new evaluation cases, the related rows and the notice wording.
@@ -330,14 +333,15 @@ A knowledge folder may need a small fix first: an alias that is also an ordinary
 - "Experience with Okta" shows OAuth 2.0 / OpenID Connect and its project under "Closest on record", with Okta not highlighted.
 - "Nomad for container orchestration" shows Kubernetes and its note under "Closest on record", with no project.
 - No product used as a test case appears in the code, the prompt or the example person's aliases, and the held-back cases pass too.
-- "C# and identity and access management" shows the sign-in project first among its C# projects, and again as related, with its skill and sentence.
+- "C# and identity and access management" shows the sign-in project as related, with its skill and sentence. If the trial kept the new order, it is also the first of the line's C# projects. If not, those stay newest first.
 - "Gradual releases with feature flags" shows the order platform migration and its sentence about them, although no skill on record names them.
 - Every sentence shown is word for word on the record, and comes from the first project or role beside it.
 - A role never shows its job title, and its dates never sit beside a skill or a sentence.
 - "Ask about this" on the identity and access management line gets an answer about the sign-in work, not the approved answer about moving into management, which shares a keyword.
 - Every pick has its label, in words, on the page, in a copied chat and in the saved turn. One that is only close is never shown as related.
 - With a fake model that returns names or numbers not on the list, repeats a matched skill or returns broken data, none of it reaches the page.
-- With the chat model off, late, refused or out of budget, the local search stands in, if the trial kept that part. Every row it adds is marked as closest. With or without it, no note says that the record lacks something.
+- With the chat model off, late, refused or out of budget, the local search stands in, if the trial kept that part. Every row it adds is marked as closest.
+- Nothing in the result says that the record doesn't mention something, whichever version the trial chose and whoever looked.
 - With the local search off or failing as well, the result is the same as matching words only.
 - With less than a quarter of the day's budget left, the chat still answers.
 - The result works at 390 px, by keyboard, in both themes and in contrast themes. With a screen reader, a listener can tell which words of "C#, Kafka and Terraform" matched.
