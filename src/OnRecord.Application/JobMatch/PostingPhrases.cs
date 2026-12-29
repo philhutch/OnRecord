@@ -214,17 +214,29 @@ internal static class PostingPhrases
     public static readonly string[] SameList =
         ["such as", "including", "includes", "for example", "following", "at least", "one of", "some of", "any of", "these"];
 
+    /// <summary>What a line above a list can ask for itself: "Experience (five years)", "Education (B.Sc.)".</summary>
+    public static readonly string[] Credentials =
+    [
+        "b a in", "b s in", "b sc", "ba in", "bachelor", "bachelors", "bs in", "bsc", "certified", "degree", "diploma", "fluent", "m s in",
+        "m sc", "masters", "mba", "ms in", "msc", "ph d", "phd", "years", "years+", "yoe", "yrs",
+    ];
+
     /// <summary>The requirement words. A line outside the requirements has to have one.</summary>
     public static readonly string[] Requirement =
     [
-        "experience", "years", "yrs", "must", "mandatory", "need", "needs", "needed", "require", "requires", "required", "knowledge", "skill",
-        "skills", "skilled", "proficient", "proficiency", "familiar", "familiarity", "expert", "expertise", "understanding", "ability to", "able to",
-        "an asset", "a plus", "a bonus", "bonus points", "nice to have", "preferred", "preference", "desirable", "ideally", "degree", "diploma",
-        "bachelors", "masters in", "certification", "certified", "certificate", "background in", "comfortable", "hands on", "track record",
-        "looking for", "you have", "you will have", "you bring", "you know", "you are", "well versed", "competent", "fluent", "fluency",
-        "entitled to work", "authorized to work", "authorised to work", "eligible to work", "clearance", "passionate about", "willing to",
-        "willingness to", "exposure to", "like to see",
+        .. Credentials, "experience", "must", "mandatory", "need", "needs", "needed", "require", "requires", "required", "knowledge", "skill",
+        "skills", "skilled", "proficient", "proficiency", "familiar", "familiarity", "expert", "expertise", "understanding", "ability to",
+        "able to", "an asset", "a plus", "a bonus", "bonus points", "nice to have", "preferred", "preference", "desirable", "ideally",
+        "certification", "certificate", "background in", "comfortable", "hands on", "track record", "looking for", "you have", "you will have",
+        "you bring", "you know", "you are", "well versed", "competent", "fluency", "entitled to work", "authorized to work",
+        "authorised to work", "eligible to work", "clearance", "passionate about", "willing to", "willingness to", "exposure to", "like to see",
     ];
+
+    /// <summary>
+    /// Words of a remark, which a list of names doesn't have: "Please Read This, Then Apply". But "any of these: Java, Go" and "we use Java,
+    /// Go" are lists.
+    /// </summary>
+    public static readonly string[] Remark = ["please", "that", "this", "you", "your"];
 
     /// <summary>Makes one line a nice-to-have, unless one of <see cref="Must"/> says otherwise.</summary>
     public static readonly string[] NiceToHave =
@@ -243,17 +255,17 @@ internal static class PostingPhrases
     public static readonly string[] Benefits =
     [
         "401 k", "401k", "allowance", "benefits", "bonus plan", "bonuses", "bureaucracy", "career development", "career growth",
-        "comfortable office", "company events", "competitive pay", "competitive rate", "competitive remuneration", "corporate events",
-        "days off", "dental", "discounts", "educational budget", "english classes", "english courses", "english lessons", "equity package",
-        "extended health", "flexible hours", "flexible schedule", "flexible work", "flexible working", "free lunch", "friendly atmosphere",
+        "comfortable office", "company events", "competitive pay", "competitive rate", "competitive remuneration", "corporate events", "days off",
+        "dental", "discounts", "educational budget", "english classes", "english courses", "english lessons", "equity package", "extended health",
+        "flexible hours", "flexible schedule", "flexible start", "flexible work", "flexible working", "free lunch", "friendly atmosphere",
         "friendly environment", "friendly team", "gifts", "growth opportunities", "gym", "health care", "health insurance", "health plan",
         "home office", "hybrid work", "hybrid working", "language classes", "language courses", "learning budget", "life insurance",
         "long term employment", "lunches", "massage", "maternity", "medical insurance", "official employment", "paid holidays", "paid sick",
-        "paid time off", "parental leave", "parking", "pension", "personal growth", "professional growth",
-        "profit sharing", "pto", "public holidays", "referral program", "remote first", "remote work", "remote working", "retirement", "rrsp",
+        "paid time off", "parental leave", "parking", "pension", "personal growth", "professional growth", "profit sharing", "pto",
+        "public holidays", "referral program", "remote first", "remote friendly", "remote work", "remote working", "retirement", "rrsp",
         "salaries", "salary", "share options", "sick days", "sick leave", "sick leaves", "snacks", "social events", "stock option",
-        "stock options", "team building activities", "team building events", "team buildings", "team events", "time off", "training budget", "tuition", "vacation", "vacations",
-        "vision care", "wellness", "work from home", "work life balance",
+        "stock options", "team building activities", "team building events", "team buildings", "team events", "time off", "training budget",
+        "tuition", "vacation", "vacations", "vision care", "wellness", "work from home", "work life balance",
     ];
 
     /// <summary>
@@ -270,20 +282,19 @@ internal static class PostingPhrases
     /// <summary>Pay, how to apply and legal statements, which often close a posting without a heading.</summary>
     public static readonly string[] Closing =
     [
-        "an hour", "annual bonus", "base pay", "commensurate", "compensation", "hourly rate", "pay range", "pay rate", "per annum",
-        "per hour", "performance bonus", "signing bonus",
+        "an hour", "annual bonus", "base pay", "commensurate", "compensation", "hourly rate", "pay range", "pay rate", "per annum", "per hour",
+        "performance bonus", "signing bonus",
 
         "accept applications", "accepting applications", "agencies", "all of the requirements", "all the requirements", "application deadline",
         "apply anyway", "apply by", "apply directly", "apply here", "apply now", "apply online", "apply through", "apply today", "apply via",
-        "background check", "background checks", "call me", "call us", "contact me", "contact us", "cover letter", "criminal record",
-        "email me", "email us", "email your", "encouraged to apply", "every box", "every requirement", "for your interest", "get in touch",
-        "hear from you", "if interested", "if you are interested", "learn more about", "let me know", "let us know", "only selected",
-        "only shortlisted", "only those", "phone calls", "please apply", "reference checks", "still apply", "to apply", "unsolicited",
-        "we thank", "welcome to apply", "will be contacted", "you to apply", "your cv", "your resume",
+        "background check", "background checks", "before applying", "before you apply", "call me", "call us", "contact me", "contact us",
+        "cover letter", "criminal record", "email me", "email us", "email your", "encouraged to apply", "every box", "every requirement",
+        "for your interest", "get in touch", "hear from you", "if interested", "if you are interested", "learn more about", "let me know",
+        "let us know", "only selected", "only shortlisted", "only those", "phone calls", "please apply", "please read", "reference checks",
+        "still apply", "to apply", "unsolicited", "we thank", "welcome to apply", "will be contacted", "you to apply", "your cv", "your resume",
 
         "accommodation", "accommodations", "diverse", "diversity", "equal employment", "equal opportunities", "equal opportunity", "inclusion",
-        "inclusive",
-        "protected veteran", "regardless of", "without regard to",
+        "inclusive", "protected veteran", "regardless of", "without regard to",
     ];
 
     /// <summary>
@@ -294,14 +305,14 @@ internal static class PostingPhrases
     [
         "background in", "degree in", "experience in", "experience managing", "experience with", "experience working", "expertise in",
         "expertise with", "familiar with", "familiarity with", "knowledge of", "proficiency in", "proficient in", "proficient with",
-        "understanding of", "worked in", "worked with",
+        "understanding of", "worked in", "worked with", "years in",
     ];
 
     /// <summary>Words that make an amount of money pay, and not a budget that someone managed.</summary>
     public static readonly string[] Pay =
     [
-        "annual", "annually", "base", "bonus", "cad", "compensation", "depending on experience", "eur", "gbp", "hour", "hourly", "hr", "ote",
-        "pay", "range", "rate", "salary", "usd", "year", "yearly",
+        "annual", "annually", "base", "bonus", "cad", "compensation", "depending on", "eur", "gbp", "hour", "hourly", "hr", "ote", "pay", "range",
+        "rate", "salary", "usd", "year", "yearly",
     ];
 
     /// <summary>How a sentence about the company starts, unless it says what it <see cref="CompanyAsks"/> for.</summary>

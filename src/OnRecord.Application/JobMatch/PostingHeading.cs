@@ -50,7 +50,7 @@ internal readonly partial record struct PostingHeading(SectionKind Kind, bool Is
         }
 
         // "Accessibility" can be a skill on record, and then a list without bullets can have it as one of its lines.
-        var isAbove = line.LeadsIn || line.IsMarked || (next is { IsBullet: true } && !line.EndsSentence);
+        var isAbove = StandsAbove(line, next);
         if (!isAbove && !line.EndsSentence && next is not { EndsSentence: true } && IsOneSkill(line.Text, namesASkill))
         {
             return null;
@@ -78,11 +78,37 @@ internal readonly partial record struct PostingHeading(SectionKind Kind, bool Is
         }
 
         // In a text without bullets, a short line between two blank ones, with a list under it.
-        isAbove |= line.AfterBlank && !line.EndsSentence && next is { AfterBlank: true } && index + 2 < lines.Count && !lines[index + 2].AfterBlank;
+        isAbove |= line.AfterBlank && !line.EndsSentence && next is { AfterBlank: true } && index + 2 < lines.Count && !lines[index + 2].AfterBlank
+            && !IsLastAboveAHeading(lines, index, namesASkill);
         return isAbove && line.WordCount <= MaxOtherWords && !line.Has(PostingPhrases.Requirement) && !line.Has(PostingPhrases.SameList) && !namesASkill(line.Text)
             ? new PostingHeading(SectionKind.Unknown)
             : null;
     }
+
+    /// <summary>
+    /// Whether a line with a heading of the same kind as the list it is in is only one more line of that list, as "Languages (English)" and
+    /// "Education: a degree" often are. A heading looks like one, or has a blank line above it and none below.
+    /// </summary>
+    /// <param name="above">What the lines above it are.</param>
+    public bool IsOneMoreLine(IReadOnlyList<PostingLine> lines, int index, SectionKind above)
+    {
+        var next = index + 1 < lines.Count ? lines[index + 1] : null;
+        return Kind == above && Kind != SectionKind.Unknown && (HasText || !IsKnown)
+            && !StandsAbove(lines[index], next) && !(lines[index].AfterBlank && next is { AfterBlank: false });
+    }
+
+    /// <summary>
+    /// Whether a line between two blank ones is the last of a list, because another heading follows. When the lines above it have no blank
+    /// ones between them, it isn't part of their list.
+    /// </summary>
+    private static bool IsLastAboveAHeading(IReadOnlyList<PostingLine> lines, int index, Func<string, bool> namesASkill)
+    {
+        bool IsHeading(PostingLine line) => line.LeadsIn || line.IsMarked || InKnownWords(line, namesASkill) is not null;
+        return IsHeading(lines[index + 1]) && (index == 0 || lines[index - 1].AfterBlank || IsHeading(lines[index - 1]));
+    }
+
+    private static bool StandsAbove(PostingLine line, PostingLine? next) =>
+        line.LeadsIn || line.IsMarked || (next is { IsBullet: true } && !line.EndsSentence);
 
     /// <summary>The kind of a line that is a heading and nothing else, or null: "What you'll bring", but not "Strong SQL skills".</summary>
     /// <param name="words">The line as in <see cref="PostingLine.Words"/>.</param>
@@ -154,13 +180,29 @@ internal readonly partial record struct PostingHeading(SectionKind Kind, bool Is
         : null;
 
     /// <summary>
-    /// Whether a heading asks for something itself: "Strong experience with C# in at least two of these:", "Experience (5+ years)",
-    /// "Required skills (Kafka, Terraform)".
+    /// Whether a line above a list asks for something itself: "5+ years of experience with:", "Education (a degree)", "Required skills
+    /// (Kafka, Terraform)", "Tech stack: Kafka, Terraform...", or a skill on record.
     /// </summary>
-    private static bool Asks(PostingLine line, SectionKind kind, Func<string, bool> namesASkill) =>
+    public static bool AsksItself(PostingLine line, Func<string, bool> namesASkill) =>
         namesASkill(line.Text)
-        || (kind is SectionKind.Required or SectionKind.NiceToHave
-            && (line.Text.Any(char.IsAsciiDigit) || InBrackets().Matches(line.Text).Any(b => PostingText.Items(b.Value[1..^1]).Count > 1)));
+        || line.Has(PostingPhrases.Credentials)
+        || SomeYears().IsMatch(line.Text)
+        || InBrackets().Matches(line.Text).Any(b => IsListOfNames(b.Value[1..^1]))
+        || (ColonOf(line.Text) is > 0 and var colon && IsListOfNames(line.Text[(colon + 1)..].Trim()));
+
+    /// <summary>The same for a heading, but "What you'll do (first two years)" asks for nothing.</summary>
+    private static bool Asks(PostingLine line, SectionKind kind, Func<string, bool> namesASkill) =>
+        kind is SectionKind.Required or SectionKind.NiceToHave ? AsksItself(line, namesASkill) : namesASkill(line.Text);
+
+    /// <summary>
+    /// "Kafka, message queues", "kafka, terraform" or "Kafka and Terraform", but not "remote friendly, flexible start", "Hybrid, Seattle" or
+    /// "Nobody Has All of This, and That's Fine". One name alone could be anything: "Requirements (Backend)".
+    /// </summary>
+    private static bool IsListOfNames(string text) =>
+        PostingText.Items(BetweenNames().Replace(text, ",")) is { Count: > 1 } items
+        && items.TrueForAll(i => !IsFact(i) && !SaysNothing(new PostingLine(i)))
+        && !PostingText.Has(PostingText.WordsOf(text), PostingPhrases.Remark)
+        && (items.TrueForAll(i => !i.Contains(' ')) || Name().IsMatch(text));
 
     /// <summary>Whether a heading is one word, and that is a skill on record: "Accessibility", "Accessibility: WCAG 2.2", but not "About accessibility".</summary>
     private static bool IsOneSkill(string text, Func<string, bool> namesASkill)
@@ -196,6 +238,18 @@ internal readonly partial record struct PostingHeading(SectionKind Kind, bool Is
 
     [GeneratedRegex(@"\([^()]*\)")]
     private static partial Regex InBrackets();
+
+    /// <summary>"Experience (5+)" and "at least one year", but not "50+ colleagues" or "this year".</summary>
+    [GeneratedRegex(@"\d\s?\+(?!\s?\w)|\b(?:1\s?\+?|one)[\s-]?(?:year|yr)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SomeYears();
+
+    /// <summary>A sign or a capital that shows a name. The one at the start of a remark doesn't: "Updated weekly, see below".</summary>
+    [GeneratedRegex(@"[#+]|\p{Lu}{2}|(?<!^)\p{Lu}\w|^\p{Lu}[^\s,;|]*[,;|]")]
+    private static partial Regex Name();
+
+    /// <summary>The "and" in "Kafka and Terraform", but not in "research and development".</summary>
+    [GeneratedRegex(@"(?<=(?:^|\s)\p{Lu}\S+)\s+(?:and|or|&)\s+(?=\p{Lu})")]
+    private static partial Regex BetweenNames();
 
     /// <summary>
     /// Whether a line says something although all of its words are on the lists: "Hiring experience", which isn't about the company as

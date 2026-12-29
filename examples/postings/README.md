@@ -15,7 +15,7 @@ Made-up job postings, laid out the way people paste them, for testing [job match
 | `divided-requirements` | One heading, and a list for each part of the job under it |
 | `nested-list` | A list of nice-to-haves inside the requirements |
 | `unknown-headings` | Headings that no word list knows |
-| `headings-with-brackets` | Headings that ask for something in brackets, and lines without bullets that are worded like a heading |
+| `headings-with-brackets` | Headings that ask for something in brackets, or only say something, and lines without bullets that are worded like a heading |
 | `closing-lines` | Pay and how to apply, with no heading above them |
 | `sentences-only` | No list at all |
 | `recruiter-email` | An email, with a list in it |

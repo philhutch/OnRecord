@@ -7,8 +7,13 @@ Keep the order import running while we move it to a new server.
 Required skills (C#, Azure SQL)
 Experience in a similar role
 Willing to travel
+Languages (English)
 Certification is a plus
 Clear writing
+
+What you'll bring (nobody has all of this, and that's fine)
+- Kubernetes
+- Good questions
 
 Nice to have (Kafka, Terraform)
 

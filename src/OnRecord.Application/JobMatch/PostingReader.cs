@@ -16,7 +16,6 @@ public sealed record PostingRequirements(IReadOnlyList<RequirementLine> Requirem
 public sealed partial class PostingReader
 {
     private const int MaxBareLineWords = 25;
-    private const int MaxItemWords = 6;
     private const int MinItemsOnOneLine = 3;
 
     private readonly Func<string, bool> _namesASkill;
@@ -115,12 +114,15 @@ public sealed partial class PostingReader
             return [];
         }
 
+        // A heading that names a skill on record counts, whatever else it says: "Required skills (C#, pension plans)".
+        bool CanCount(PostingLine line) => !IsSomethingElse(line) || (line.IsHeadingToo && _namesASkill(line.Text));
+
         var lines = section.Lines;
         return section.HasBullets
-            ? lines.Where((l, i) => l.IsHeadingToo || (l.IsBullet
-                ? !(l.LeadsIn && i + 1 < lines.Count && lines[i + 1].IsUnder(l) && !Names(l))
-                : Asks(l) || (!l.EndsSentence && _namesASkill(l.Text) && !IsSomethingElse(l))))
-            : lines.Take(EndOfTheList(lines)).Where(l => !IsSomethingElse(l));
+            ? lines.Where((l, i) => l.IsHeadingToo ? CanCount(l)
+                : l.IsBullet ? !(l.LeadsIn && i + 1 < lines.Count && lines[i + 1].IsUnder(l) && !PostingHeading.AsksItself(l, _namesASkill))
+                : Asks(l) || (!l.EndsSentence && _namesASkill(l.Text) && !IsSomethingElse(l)))
+            : lines.Take(EndOfTheList(lines)).Where(CanCount);
     }
 
     /// <summary>
@@ -159,7 +161,7 @@ public sealed partial class PostingReader
         {
             if (section.Kind != SectionKind.Unknown)
             {
-                isDivided = section.IsRequirements && section.Lines.TrueForAll(l => l.IsHeadingToo);
+                isDivided = section.IsRequirements && section.Lines.TrueForAll(l => l.IsHeadingToo) && (isDivided || !section.GoesOn);
             }
             else
             {
@@ -199,14 +201,18 @@ public sealed partial class PostingReader
         var sections = new List<Section> { new(SectionKind.None, null) };
         for (var i = 0; i < lines.Count; i++)
         {
+            var above = sections[^1];
             if (PostingHeading.Of(lines, i, namesASkill) is not { } heading)
             {
-                sections[^1].Lines.Add(lines[i]);
+                above.Lines.Add(lines[i]);
                 continue;
             }
 
-            sections.Add(new Section(heading.Kind, heading.IsKnown || heading.HasText ? null : lines[i].Text));
-            if (heading.HasText)
+            // Without bullets, "Languages (English)" counts as the lines around it do.
+            var goesOn = heading.IsOneMoreLine(lines, i, above.Kind);
+            var hasText = heading.HasText || (goesOn && !above.HasBullets);
+            sections.Add(new Section(heading.Kind, heading.IsKnown || hasText ? null : lines[i].Text) { GoesOn = goesOn });
+            if (hasText)
             {
                 sections[^1].Lines.Add(lines[i] with { IsHeadingToo = true });
             }
@@ -223,8 +229,8 @@ public sealed partial class PostingReader
     {
         var kind = PostingHeading.KindBeforeColon(line.Text);
         var start = kind is null ? 0 : PostingHeading.ColonOf(line.Text) + 1;
-        var items = PostingText.Items(line.Text[start..]).ConvertAll(i => new PostingLine(LeadingAnd().Replace(i, "")) { Bullet = "•" });
-        if (kind == SectionKind.Other || items.Count < MinItemsOnOneLine || !items.TrueForAll(i => i.Text.Split(' ').Length <= MaxItemWords && !i.EndsSentence))
+        var items = PostingText.Items(line.Text[start..]).ConvertAll(i => new PostingLine(i) { Bullet = "•" });
+        if (kind == SectionKind.Other || items.Count < MinItemsOnOneLine)
         {
             return [line];
         }
@@ -236,9 +242,6 @@ public sealed partial class PostingReader
 
     private static bool Asks(PostingLine line, string words) =>
         (PostingText.Has(words, PostingPhrases.Requirement) || IsAPlus().IsMatch(words)) && !IsSomethingElse(line);
-
-    /// <summary>Whether a line above a list says something the list doesn't: a number of years, or a skill.</summary>
-    private bool Names(PostingLine line) => line.Text.Any(char.IsAsciiDigit) || _namesASkill(line.Text);
 
     /// <summary>
     /// Whether a line is a nice-to-have, by its own words or by the list it is in. What it says is required wins, because "You must be
@@ -272,7 +275,7 @@ public sealed partial class PostingReader
         || PostingHeading.IsFact(line.Text)
         || (Money().IsMatch(line.Text) && (line.Has(PostingPhrases.Pay) || !line.Has(PostingPhrases.Requirement)))
         || ((HasABenefit(line) || line.Has(PostingPhrases.Closing) || line.StartsWith(PostingPhrases.Offered)) && !line.Has(PostingPhrases.SubjectOfTheWork))
-        || (line.StartsWith(PostingPhrases.AboutTheCompany) && !line.Has(PostingPhrases.CompanyAsks));
+        || (line.StartsWith(PostingPhrases.AboutTheCompany) && !line.IsHeadingToo && !line.Has(PostingPhrases.CompanyAsks));
 
     private static bool HasABenefit(PostingLine line) =>
         PostingPhrases.Benefits.Any(b => line.Has([b]) && !line.Has(PostingPhrases.Field.Select(f => $"{b} {f}")));
@@ -283,6 +286,9 @@ public sealed partial class PostingReader
 
         /// <summary>The heading, when its words could mean something to a visitor.</summary>
         public string? Title { get; } = title;
+
+        /// <summary>The heading is only one more line of the list above: "Education: a degree".</summary>
+        public bool GoesOn { get; init; }
 
         public List<PostingLine> Lines { get; } = [];
 
@@ -316,7 +322,4 @@ public sealed partial class PostingReader
     /// <summary>Where one thing that a sentence says ends and the next one starts. A comma in "no Java, Kafka or Oracle required" only divides a list.</summary>
     [GeneratedRegex(@"[;:]\s|\s[-–—]\s|\bbut\b|,(?![^.;:]{0,80}\b(?:and|nor|or)\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ClauseEnd();
-
-    [GeneratedRegex(@"^(?:and|or)\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex LeadingAnd();
 }

@@ -61,6 +61,8 @@ internal static partial class PostingText
 
     private const int NarrowestCutText = 40;
 
+    private const int MaxItemWords = 6;
+
     /// <summary>Looks like a space, and some job boards put it behind a bullet, but .NET doesn't count it as white space.</summary>
     private const char EmptyBraille = '\u2800';
 
@@ -106,8 +108,17 @@ internal static partial class PostingText
     /// <param name="words">The text as in <see cref="WordsOf"/>.</param>
     public static bool Has(string words, IEnumerable<string> phrases) => phrases.Any(p => words.Contains($" {p} ", StringComparison.Ordinal));
 
-    /// <summary>The parts of a list on one line. Amounts and brackets stay whole: "C#, message queues (Kafka, RabbitMQ), budgets over $250,000".</summary>
-    public static List<string> Items(string text) => Item().Matches(text).Select(m => m.Value.Trim()).Where(i => i.Length > 0).ToList();
+    /// <summary>
+    /// The parts of a list on one line, or none when it isn't one: "nobody has all of this, so please apply even if you only have some".
+    /// Amounts and brackets stay whole: "C#, message queues (Kafka, RabbitMQ), and budgets over $250,000".
+    /// </summary>
+    public static List<string> Items(string text)
+    {
+        var items = Item().Matches(EtCetera().Replace(text, "")).Select(m => LeadingAnd().Replace(m.Value.Trim(), ""))
+            .Where(i => i.Any(char.IsLetterOrDigit))
+            .ToList();
+        return items.TrueForAll(i => i.Split(' ').Length <= MaxItemWords && !EndsSentence(i)) ? items : [];
+    }
 
     /// <summary>The text in lower case with one space around every word, and nothing else but the signs in "C#", "5+" and "$90".</summary>
     public static string WordsOf(string text)
@@ -301,6 +312,13 @@ internal static partial class PostingText
 
     [GeneratedRegex(@"(?:\([^()]*\)|(?<=\d),(?=\d)|[^,;|•·])+")]
     private static partial Regex Item();
+
+    [GeneratedRegex(@"^(?:and|or)\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LeadingAnd();
+
+    /// <summary>The end of "C#, Kafka, etc." and "C#, Kafka and more".</summary>
+    [GeneratedRegex(@"[\s,;]+(?:(?:and|or|&)\s+)?(?:etc|more|others|so on)\.?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex EtCetera();
 
     [GeneratedRegex(@"^#{1,6}\s+")]
     private static partial Regex MarkdownHeading();
