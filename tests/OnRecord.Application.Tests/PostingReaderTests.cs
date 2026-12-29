@@ -383,6 +383,23 @@ public class PostingReaderTests
     [Fact]
     public void Nice_to_have_skills_on_one_line_are_marked() => AssertReads("Nice to have: C#, Kafka, Terraform", "? C#", "? Kafka", "? Terraform");
 
+    [Theory]
+    [InlineData("Benefits: pension, dental, vacation")]
+    [InlineData("What we offer: free lunch; a bike shed; and red chairs")]
+    [InlineData("About us: boxes, crates, pallets")]
+    [InlineData("Location: Seattle, Chicago, Tacoma")]
+    public void One_line_about_something_else_is_no_list(string line) => AssertReads(line, $"- {line}");
+
+    [Fact]
+    public void A_list_on_one_line_follows_the_rules_of_a_longer_one()
+    {
+        AssertReads("C#, Kafka (nice to have), dental plan, c#", "+ C#", "? Kafka (nice to have)", "- dental plan");
+        AssertReads("pension, dental, vacation", "- pension", "- dental", "- vacation");
+        AssertReads("C#, soft skills, responsibility", "+ C#", "+ soft skills", "+ responsibility");
+        AssertReads("Responsibilities: order services in C#, sprint planning, releases", "+ order services in C#", "- sprint planning", "- releases");
+        AssertReads("Responsibilities: order services, sprint planning, releases", "+ order services", "+ sprint planning", "+ releases");
+    }
+
     [Fact]
     public void A_bare_list_keeps_what_it_cannot_tell_apart() => AssertReads(
         """

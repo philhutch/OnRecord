@@ -50,9 +50,7 @@ public sealed partial class PostingReader
         ArgumentNullException.ThrowIfNull(namesASkill);
 
         var lines = PostingText.Lines(posting);
-        return lines is [var only] && ItemsOnOneLine(only.Text) is { } items
-            ? new PostingRequirements(items, [])
-            : new PostingReader(lines, namesASkill).Read();
+        return new PostingReader(lines is [var only] ? ItemsOnOneLine(only) : lines, namesASkill).Read();
     }
 
     private PostingRequirements Read()
@@ -209,17 +207,23 @@ public sealed partial class PostingReader
         return sections;
     }
 
-    /// <summary>"C#, Kafka, Terraform" and nothing else: a visitor who pastes only the skills, on one line.</summary>
-    private static List<RequirementLine>? ItemsOnOneLine(string text)
+    /// <summary>
+    /// "C#, Kafka, Terraform" and nothing else: a visitor who pastes only the skills, on one line. Each becomes a bullet, below the
+    /// heading that the line starts with. Any other line, such as "Benefits: pension, dental, vacation", stays whole.
+    /// </summary>
+    private static List<PostingLine> ItemsOnOneLine(PostingLine line)
     {
-        var kind = PostingHeading.KindBeforeColon(text);
-        var list = kind is null ? text : text[(text.IndexOf(':') + 1)..];
-        var items = list.Split([',', ';', '|', '•', '·'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .Select(i => LeadingAnd().Replace(i, ""))
+        var kind = PostingHeading.KindBeforeColon(line.Text);
+        var start = kind is null ? 0 : line.Text.IndexOf(':') + 1;
+        var items = line.Text[start..].Split([',', ';', '|', '•', '·'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(i => new PostingLine(LeadingAnd().Replace(i, "")) { Bullet = "•" })
             .ToList();
-        return items.Count >= MinItemsOnOneLine && items.TrueForAll(i => i.Split(' ').Length <= MaxItemWords && !PostingText.EndsSentence(i))
-            ? items.ConvertAll(i => new RequirementLine(i, kind == SectionKind.NiceToHave))
-            : null;
+        if (kind == SectionKind.Other || items.Count < MinItemsOnOneLine || !items.TrueForAll(i => i.Text.Split(' ').Length <= MaxItemWords && !i.EndsSentence))
+        {
+            return [line];
+        }
+
+        return start == 0 ? items : [new PostingLine(line.Text[..start]), .. items];
     }
 
     private static bool Asks(PostingLine line) => line.Has(PostingPhrases.Requirement) && !IsSomethingElse(line);
