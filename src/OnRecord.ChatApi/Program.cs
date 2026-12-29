@@ -60,6 +60,7 @@ builder.Services.AddSingleton(matchOptions);
 builder.Services.AddSingleton(TimeProvider.System);
 limits.Validate();
 chatOptions.Validate();
+matchOptions.Validate();
 if (retentionDays < 1)
 {
     throw new InvalidOperationException("Chat:Log:RetentionDays must be at least 1.");
