@@ -103,3 +103,6 @@ __pycache__/
 
 # Browser tests for the chat front end
 tests/web/node_modules/
+
+# The search model from scripts/get-search-model.sh
+search-model/

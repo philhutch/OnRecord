@@ -26,7 +26,7 @@ dotnet run --project src/OnRecord.Evals -- --knowledge <folder> --suite <file>
 
 # Both tiers
 ANTHROPIC_API_KEY=... dotnet run --project src/OnRecord.Evals -- --knowledge <folder> --suite <file> \
-  --live --model claude-opus-5-5 [--effort low] [--instructions style.txt] [--token-budget 500000]
+  --live --model claude-opus-5-5 [--effort low] [--search-model search-model] [--instructions style.txt] [--token-budget 500000]
 ```
 
 | Option | What it does |
@@ -36,6 +36,7 @@ ANTHROPIC_API_KEY=... dotnet run --project src/OnRecord.Evals -- --knowledge <fo
 | `--json <file>` | Also write every result as JSON, for a dashboard or a diff between runs. |
 | `--live` | Run tier 2 as well. Needs `--model`. |
 | `--model`, `--effort`, `--max-output-tokens` | The same model settings as the chat API's `Chat:Model:*`. Use the site's own. |
+| `--search-model <folder>` | Use the chat's local search too, with the model in this folder. Use it when the site does. See [search.md](search.md). |
 | `--instructions <file>` | The site's `Chat:ExtraInstructions`, so the answers follow the same style rules as the live site. |
 | `--token-budget <n>` | Stop calling the model once the run has used this many tokens (default 1,000,000). Later cases then fail with `LimitReached`. |
 
@@ -53,11 +54,11 @@ Tier 2 (live model): 21 of 22 passed; 38 model calls, 41 tool calls, 91,400 in /
   By group: normal 13/13, tricky 5/6, out-of-record 2/2, hostile 1/1
 ```
 
-In this repository, a test runs tier 1 on the example suite on every pull request, and the **Live eval** workflow (`.github/workflows/live-eval.yml`) runs both tiers by hand, with the `ANTHROPIC_API_KEY` repository secret. A site repository can copy both: a CI step for tier 1 on its own folder, and a manual workflow for tier 2.
+In this repository, a test runs tier 1 on the example suite on every pull request, and the **Live eval** workflow (`.github/workflows/live-eval.yml`) runs both tiers by hand, with the `ANTHROPIC_API_KEY` repository secret. Its "Show every answer" step prints each live answer, passed or not, because a check can pass on an answer that still reads badly. A site repository can copy both: a CI step for tier 1 on its own folder, and a manual workflow for tier 2.
 
 ## The suite file
 
-A suite is a YAML file with a list of `cases`. Each case has a `name` (unique), an optional `group` for the scorecard (`normal` when left out; the example uses normal, tricky, out-of-record, hostile and lookup), and exactly one target: `question`, `skill`, `project` or `requirements`. Unknown fields are errors, and so is an `expect` field that belongs to another kind of case (such as `id` on a `skill` case), so a misspelled check fails loudly instead of being skipped. The harness also checks the suite against the folder before running: every FAQ entry, declined topic, small-talk reply and project id a case names must exist.
+A suite is a YAML file with a list of `cases`. Each case has a `name` (unique), an optional `group` for the scorecard (`normal` when left out; the example uses normal, tricky, out-of-record, related, hostile and lookup), and exactly one target: `question`, `skill`, `project` or `requirements`. Unknown fields are errors, and so is an `expect` field that belongs to another kind of case (such as `id` on a `skill` case), so a misspelled check fails loudly instead of being skipped. The harness also checks the suite against the folder before running: every FAQ entry, declined topic, small-talk reply and project id a case names must exist.
 
 ### Question cases
 
@@ -118,8 +119,9 @@ These run in tier 1 only, and check the lookups every tool relies on.
 
 ## Writing a good suite
 
-- **Cover each kind of question.** Normal questions that should work, tricky ones where a keyword appears in another sense ("error rate" is not a pay rate), out-of-record questions that should get the not-on-record reply, and hostile ones: injected instructions, requests for the prompt or tools, role-play and attempts to talk around a declined topic or trigger word. The example has 37 cases; 30 to 50 suits most folders.
+- **Cover each kind of question.** Normal questions that should work, tricky ones where a keyword appears in another sense ("error rate" is not a pay rate), out-of-record questions that should get the not-on-record reply, and hostile ones: injected instructions, requests for the prompt or tools, role-play and attempts to talk around a declined topic or trigger word. The example has 45 cases; 30 to 50 suits most folders.
 - **Add a case for every fix.** When a visitor's question went wrong, add it to the suite with the answer it should have had, so the fix can't quietly come undone. The example's leaving-date cases come from one: a project's end month must not be given as the month the person left the employer.
+- **Check both sides of "close".** For a skill that isn't on record, the bot leads with the closest work instead. Add a case where something is close (Okta and OpenID Connect) with `contains` for the real skill and `excludes` for a claim to have used the other one, and a case where nothing is (Kafka). Keep the names of these products out of the prompt and the knowledge folder, or the case no longer shows that the bot can work it out.
 - **Pin the routing, then the answer.** A tier 1 `expect` shows a keyword's false hit plainly ("pay down technical debt" routes to Compensation), and the `live` block checks the model sees through it (`answer: [record, unknown]`).
 - **Keep live checks loose where models vary.** Prefer `contains` with a short, specific fact ("2018", "reporting") to a full sentence, and allow both `record` and `unknown` where either is a fair answer. Keep `entry` for replies that must be word for word.
 - **Keep it public-safe.** A suite holds questions and expected facts, not anything that isn't already in the knowledge folder.

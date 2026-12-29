@@ -310,6 +310,18 @@ public class RecordQueriesTests
     }
 
     [Fact]
+    public void SkillsNamedIn_gives_each_skill_in_the_words_of_the_text()
+    {
+        var queries = new RecordQueries(Knowledge());
+
+        var named = queries.SkillsNamedIn("Has Jordan used CSHARP with azure sql?");
+
+        Assert.Equal(["CSHARP", "azure sql"], named);
+        Assert.All(named, n => Assert.Equal(EvidenceStatus.Evidenced, queries.FindEvidence(n).Status));
+        Assert.Empty(queries.SkillsNamedIn("Has Jordan used Kafka?"));
+    }
+
+    [Fact]
     public void MatchRequirements_says_which_term_matched_and_passes_on_the_skill_note()
     {
         var match = Assert.Single(_queries.MatchRequirements(["Azure Cosmos DB"]).Requirements);

@@ -69,13 +69,15 @@ public static class OnRecordTelemetry
         long reservedTokens,
         long inputTokens,
         long outputTokens,
-        string? fallbackReason = null)
+        string? fallbackReason = null,
+        int searchHints = 0)
     {
         if (activity is not null)
         {
             activity.SetTag("onrecord.chat.outcome", outcome.ToString());
             activity.SetTag("onrecord.chat.rounds", rounds);
             activity.SetTag("onrecord.chat.tool_calls", toolCalls);
+            activity.SetTag("onrecord.chat.search_hints", searchHints);
             activity.SetTag("onrecord.chat.tokens.reserved", reservedTokens);
             activity.SetTag("onrecord.chat.tokens.input", inputTokens);
             activity.SetTag("onrecord.chat.tokens.output", outputTokens);

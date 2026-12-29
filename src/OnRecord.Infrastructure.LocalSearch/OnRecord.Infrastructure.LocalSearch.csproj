@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Optional adapter: runs a small embedding model in the process, for the chat's search (docs/search.md).
+       Kept apart because ONNX Runtime brings a native library that the other hosts don't need. -->
+  <ItemGroup>
+    <ProjectReference Include="..\OnRecord.Application\OnRecord.Application.csproj" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
+    <PackageReference Include="Microsoft.ML.Tokenizers" />
+  </ItemGroup>
+</Project>

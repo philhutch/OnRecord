@@ -60,6 +60,9 @@ public sealed class RecordToolbox
     /// <summary>The same check as the check_question tool, for the engine's own use.</summary>
     public QuestionCheck CheckQuestion(string question) => _queries.CheckQuestion(question);
 
+    /// <summary>The skills on record that a text names. Not a tool: the engine uses it for the search note.</summary>
+    internal IReadOnlyList<string> SkillsNamedIn(string text) => _queries.SkillsNamedIn(text);
+
     /// <summary>The approved small-talk reply for a message, or null. Not a tool: the engine answers small talk itself.</summary>
     public SmallTalkReply? MatchSmallTalk(string message) => _queries.MatchSmallTalk(message);
 
@@ -104,6 +107,19 @@ public sealed class RecordToolbox
             throw;
         }
     }
+
+    /// <summary>
+    /// Whether a lookup's result object holds anything from the record. A lookup can succeed and still say only that
+    /// there is nothing on record, which backs no claim.
+    /// </summary>
+    internal static bool FoundSomething(object? value) => value switch
+    {
+        null or NotOnRecord => false,
+        SkillEvidence evidence => evidence.Status != EvidenceStatus.NotOnRecord,
+        RequirementsMatch match => match.Requirements.Any(r => r.Status != EvidenceStatus.NotOnRecord),
+        System.Collections.ICollection list => list.Count > 0,
+        _ => true,
+    };
 
     private object GetProject(string idOrTitle) =>
         (object?)_queries.GetProjectDetail(idOrTitle)

@@ -7,7 +7,7 @@ public sealed class AnthropicChatModelOptions
     public string Model { get; set; } = "";
 
     /// <summary>Most tokens in one model reply.</summary>
-    public int MaxOutputTokens { get; set; } = 2048;
+    public int MaxOutputTokens { get; set; } = 4096;
 
     /// <summary>Optional effort level (low, medium, high, xhigh, max). Leave empty for the model's default.</summary>
     public string? Effort { get; set; }

@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using System.Text.Json.Serialization;
 using Anthropic;
 using Anthropic.Models.Messages;
 using OnRecord.Application.Chat;
 using OnRecord.Application.Ports;
 using OnRecord.Application.Queries;
+using OnRecord.Application.Search;
 using OnRecord.Application.Telemetry;
 using OnRecord.Application.Tools;
 using OnRecord.ChatApi;
@@ -11,6 +13,7 @@ using OnRecord.Domain.Knowledge;
 using OnRecord.Infrastructure.AzureIdentity;
 using OnRecord.Infrastructure.Chat;
 using OnRecord.Infrastructure.Knowledge;
+using OnRecord.Infrastructure.LocalSearch;
 using OnRecord.ServiceDefaults;
 using Microsoft.Extensions.AI;
 using Microsoft.OpenApi;
@@ -170,6 +173,27 @@ switch (modelProvider)
             throw new ArgumentException($"Unknown Chat:Model:Provider '{modelProvider}'. Use 'anthropic', 'anthropic-meai' or 'gemini'."));
         break;
 }
+
+// The local AI search (docs/search.md). Off without a model folder; a folder that doesn't load stops the server at startup.
+var searchModelPath = chatSection["Search:ModelPath"];
+if (!string.IsNullOrWhiteSpace(searchModelPath))
+{
+    builder.Services.AddSingleton<ITextEmbedder>(services => new MiniLmEmbedder(
+        Path.GetFullPath(searchModelPath.Trim(), services.GetRequiredService<IHostEnvironment>().ContentRootPath)));
+    builder.Services.AddSingleton(services =>
+    {
+        var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("OnRecord.ChatApi.Search");
+        var started = Stopwatch.GetTimestamp();
+        var search = new RecordSearch(
+            services.GetRequiredService<KnowledgeBase>(),
+            services.GetRequiredService<ITextEmbedder>(),
+            ex => logger.LogError(ex, "The local search failed. This question is answered without search hints."));
+        logger.LogInformation("Local search is on: {Count} passages read in {Milliseconds} ms.",
+            search.PassageCount, (int)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        return search;
+    });
+}
+
 builder.Services.AddSingleton<AnswerVisitorQuestion>();
 builder.Services.AddSingleton(services => new ClientKeys(services.GetRequiredService<IConfiguration>()["Chat:ClientKeySecret"]));
 
