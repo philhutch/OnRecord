@@ -1,12 +1,12 @@
 # Reference chat front end
 
-The landing page and chat that the static build step (`OnRecord.SiteBuilder`, [static-site.md](static-site.md)) writes as `index.html` and `assets/chat.js`. It is plain HTML, CSS and JavaScript with no third-party scripts, trackers or fonts, and it calls the chat API's `POST /chat`. Design and reasons: [web-front-end.md](web-front-end.md). Tracking issue: [#30](https://github.com/philhutch/OnRecord/issues/30).
+The landing page and chat that the static build step (`OnRecord.SiteBuilder`, [static-site.md](static-site.md)) writes as `index.html` and `assets/chat.js`. It is plain HTML, CSS and JavaScript with no third-party scripts, trackers or fonts, and it calls the chat API's `POST /chat` and `POST /match`. Design and reasons: [web-front-end.md](web-front-end.md) for the chat, [job-match.md](job-match.md) for a pasted job posting. Tracking issue: [#30](https://github.com/philhutch/OnRecord/issues/30).
 
 ## Try it with the example person
 
 **With Aspire (one step):** run `OnRecord.AppHost` (F5 in Visual Studio, or `dotnet run --project src/OnRecord.AppHost`) and open **Site preview** in the dashboard. The `site-preview` resource (`OnRecord.SitePreview`, dev only) builds the site from the same `knowledge-path` at startup with the chat pointed at `chat-api`, and `chat-api` allows the preview's origin. Restart `site-preview` from the dashboard to pick up edits to the knowledge folder. The preview starts without waiting for `chat-api`, so the overview card and resume page work while the dashboard is still asking for the model settings.
 
-`OnRecord.SitePreview` also runs on its own (`dotnet run --project src/OnRecord.SitePreview`, on http://localhost:5090 with the chat at http://localhost:5081). Without Aspire, start the chat API with `Chat__AllowedOrigins__0=http://localhost:5090` so it accepts the preview's calls. Settings: `Knowledge:Path`, `Site:ApiBase`, `Site:ChatDays`, `Site:LogDays`, `Site:MaxQuestionLength` and `Site:Templates` (a templates folder). It is never deployed: real sites publish the build output to a static host.
+`OnRecord.SitePreview` also runs on its own (`dotnet run --project src/OnRecord.SitePreview`, on http://localhost:5090 with the chat at http://localhost:5081). Without Aspire, start the chat API with `Chat__AllowedOrigins__0=http://localhost:5090` so it accepts the preview's calls. Settings: `Knowledge:Path`, `Site:ApiBase`, `Site:ChatDays`, `Site:LogDays`, `Site:MaxQuestionLength`, `Site:MaxPostingLength` and `Site:Templates` (a templates folder). It is never deployed: real sites publish the build output to a static host.
 
 **Without Aspire:**
 
@@ -16,23 +16,26 @@ dotnet run --project src/OnRecord.SiteBuilder -- --knowledge examples/jordan-sam
 
 Then serve the `site` folder with any static file server (for example `python3 -m http.server 8080 --directory site`) and start the chat API (set up as in the README) with that page's origin allowed, for example `Chat__AllowedOrigins__0=http://localhost:8080`.
 
-The overview chip, the resume page, "New chat" and the theme toggle work without the API. Small talk ("hi") is answered without calling the model.
+The overview chip, the resume page, "New chat" and the theme toggle work without the API. Small talk ("hi") is answered without calling the model, and so is a job posting. [`examples/postings/`](../examples/postings/README.md) has some to paste.
 
 ## What a visitor sees
 
 - **Landing:** name, one line (headline, location, availability), the ask box, four starter chips and the notice.
 - **Top bar:** the same on every page: the name, Chat, Resume, the profile links from `profile.yaml`, Contact (a `mailto:` link until the contact form, [#17](https://github.com/philhutch/OnRecord/issues/17)), "New chat" once a chat has started, and the theme toggle. The current page is underlined. It stays in view while the page scrolls, except in windows under 480 px high, such as a phone on its side. Under 860 px wide the links and the theme toggle are in a menu, which works without JavaScript. In browsers without the popover API the links wrap onto their own row instead.
 - **Overview chip:** shows the overview card that is already in the page, built from the knowledge folder, with the other starter chips under it. No chat call, so it is instant, free and doesn't count against the rate limit.
-- **Job-posting chip:** handled in the page. Until job match ([#33](https://github.com/philhutch/OnRecord/issues/33)) exists, it focuses the ask box with the placeholder from its `data-placeholder`.
+- **Job-posting chip:** a paste box takes the ask box's place, with its own notice. "Back to chat" returns to the same spot, and what is in either box stays there. Under a wide window's introduction it scrolls into view; on phones it replaces the introduction, so "Match posting" stays in reach.
+- **A posting pasted into the ask box:** the ask box would cut it at its limit without a word, so any paste over that limit goes to the paste box instead, whole, with a line that says why. The same goes for text that is dropped, or comes from a phone keyboard's own clipboard. What was typed in the ask box before stays there.
+- **Over the paste box's limit:** nothing is cut. The counter says by how much, and "Match posting" waits.
+- **What is on record for a posting:** the visitor's message is the posting's first line, shortened to about 80 characters, with the whole text folded under it. The answer has the posting's requirement lines in up to three groups, required ones before nice-to-have ones, with the words that matched marked. Under a line are up to three projects, more when it takes more to show every skill, and "3 more" opens the rest in place. A project that shows only some of the line's skills names them. "Ask about this" sends that one line to the chat as a question. Lines over 300 characters don't have it. The lines that were skipped can be opened at the end, above chips for the project that comes up most, contact and another posting. [job-match.md](job-match.md#what-the-visitor-sees) has the reasons.
 - **Thread:** visitor bubbles right, answers left with their tap-to-ask suggestions. A `SmallTalk` answer gets the starter chips under it. Answers show a small, safe set of Markdown: `#` to `######` headings (as `h3`, or `h4` from `###` down, marked `data-answer-heading`), `- ` and `1. ` lists (marked `data-answer-list`), `**bold**`, `*italic*`, `` `code` ``, `[text](https://...)` links, and web and email addresses as links. Links only go to `http`, `https` or `mailto` addresses, anything else (such as a table) shows as written, and answers are never read as HTML. "Copy chat" copies answers without the Markdown marks.
-- **Asking:** the question shows at once and scrolls to the top of the window, under the top bar, with a waiting message under it where the answer will appear. When a long question would leave no room for that above the ask box, the waiting message is scrolled into view instead. The answer takes that place, and the page doesn't scroll when it arrives, so a visitor who is reading elsewhere isn't pulled back. The overview card is shown the same way. On touch screens the on-screen keyboard closes, or stays closed after a chip is tapped.
-- **Waiting:** three pulsing dots and "Checking [name]'s record…" in the thread, hidden from screen readers. They get the same words from the status line (`role="status"`), which is visually hidden meanwhile and set once per question, so the wait is announced once, even when the human check runs in between. The answer is announced once, from a visually hidden line the script adds (`data-announcer`, `aria-live="polite"`), and the status line is cleared. The thread itself is not a live region: the script sets `aria-live="off"` on it, because some screen readers (Narrator among them) read an earlier message again when a `role="log"` thread grows. Picking the overview chip announces the card the same way. The send button is disabled meanwhile, so a question can't be sent twice, and the chips are dimmed.
+- **Asking:** the question shows at once and scrolls to the top of the window, under the top bar, with a waiting message under it where the answer will appear. When a long question would leave no room for that above the ask box, the waiting message is scrolled into view instead. The answer takes that place, and the page doesn't scroll when it arrives, so a visitor who is reading elsewhere isn't pulled back. The overview card and the result for a posting are shown the same way. On touch screens the on-screen keyboard closes, or stays closed after a chip is tapped.
+- **Waiting:** three pulsing dots and "Checking [name]'s record…" in the thread, hidden from screen readers. They get the same words from the status line (`role="status"`), which is visually hidden meanwhile and set once per question, so the wait is announced once, even when the human check runs in between. The answer is announced once, from a visually hidden line the script adds (`data-announcer`, `aria-live="polite"`), and the status line is cleared. The thread itself is not a live region: the script sets `aria-live="off"` on it, because some screen readers (Narrator among them) read an earlier message again when a `role="log"` thread grows. Picking the overview chip announces the card the same way. Of a posting's result, only the heading and the introduction are announced, because hearing every line can take minutes. The send button is disabled meanwhile, so a question can't be sent twice, and the chips are dimmed.
 - **Motion:** new messages fade in, scrolling is smooth, the ask box glides to its new place when a chat starts or is cleared, and buttons answer a press. It never delays sending a question or showing an answer. Visitors whose device asks for reduced motion get none, and a restored chat appears at once.
 - **Moving between pages:** following a link between the chat, the resume page and any extra page fades the old page out while the new one fades in and rises a little, in both directions. The top bar holds still. It is one CSS rule (`@view-transition`), so links stay ordinary links; browsers that don't support it, and visitors who ask for reduced motion, get a plain page change.
-- **Errors:** for 400, 429, 503 or no connection, the question is taken back out of the thread and put back in the box, and the status line says what happened and that the overview and resume still work.
-- **Saved chat:** the messages and conversation id stay in the browser (`localStorage`) for the set number of days after the last answer, then are dropped. With 0 days they are kept in `sessionStorage`, until the tab closes. "New chat" (in the top bar) and "Copy chat" (under the ask box) appear once a chat has started. "New chat" also drops an answer still on its way. The status line then offers "Undo" until the next question is sent or the page is left. Undo brings back the turns that were complete, with the date they were saved, so it doesn't extend how long the chat is kept. A question that was still waiting goes back in the ask box. "Copy chat" copies what the visitor sees: parts of the overview card that a site hides with CSS (`display: none`), such as availability, are left out.
+- **Errors:** for 400, 429, 503 or no connection, the question or posting is taken back out of the thread and put back in its box, and the status line says what happened and that the overview and resume still work. A posting in which no requirement was found goes back too, with the API's advice.
+- **Saved chat:** the messages and conversation id stay in the browser (`localStorage`) for the set number of days after the last answer, then are dropped. With 0 days they are kept in `sessionStorage`, until the tab closes. "New chat" (in the top bar) and "Copy chat" (under the ask box) appear once a chat has started. "New chat" also drops an answer still on its way. The status line then offers "Undo" until it has something newer to say, such as that the next question is on its way, or the page is left. Undo brings back the turns that were complete, with the date they were saved, so it doesn't extend how long the chat is kept. A question or posting that was still waiting goes back in its box. "Copy chat" copies what the visitor sees: parts of the overview card that a site hides with CSS (`display: none`), such as availability, are left out. A result is copied in its groups, with "Matched: C# and .NET." in the place of the marks. Of the posting itself only the first line is copied, because the visitor has the rest.
 - **Light and dark:** follows the device until the visitor uses the toggle; the choice is saved and applied before the page paints (the script is loaded in `<head>` without `defer` for this). Toggling back to the device's own theme forgets the choice, and other open tabs follow.
-- **Contrast themes and text direction:** under Windows contrast themes (`forced-colors`), the filled send and overview buttons, the pressed theme toggle (its moon is also filled, and in the menu it has a check mark) and the visitor's bubbles keep a visible border. Spacing and separators use logical properties, so a page with `dir="rtl"` mirrors correctly.
+- **Contrast themes and text direction:** under Windows contrast themes (`forced-colors`), the filled buttons (send, overview and "Match posting"), the pressed theme toggle (its moon is also filled, and in the menu it has a check mark) and the visitor's bubbles keep a visible border, and the words that matched are underlined. Spacing and separators use logical properties, so a page with `dir="rtl"` mirrors correctly.
 - **Without JavaScript:** the overview card is shown as the page, with the header links. Search engines see the same.
 
 ## Settings
@@ -45,6 +48,7 @@ Set when building, so the page needs no separate config file:
 | `--chat-days <days>` | 7 | Days the chat stays in the visitor's browser. 0 keeps it until the tab closes. |
 | `--log-days <days>` | 90 | For the notice: match the API's `Chat:Log:RetentionDays`. |
 | `--max-question-length <n>` | 1000 | Match the API's `Chat:MaxQuestionLength`. A counter appears near the limit. |
+| `--max-posting-length <n>` | 8000 | Match the API's `Chat:Match:MaxPostingLength`. The paste box always shows a counter. |
 
 ## Hosting the pages and the API on different origins
 
@@ -57,15 +61,15 @@ When the pages are on one host (a static site host) and the API on another (`api
 
 ## Link source tag
 
-When the page address has a `from` tag, such as `/ask?from=newsletter`, `chat.js` reads it once when the page loads and sends it as `source` with the first question of each chat (not with follow-ups). It sends only a value shaped like a tag, 1 to 24 letters, digits or hyphens, folded to lower case. No other part of the address goes to the chat API: its calls to `/chat`, `/chat/challenge` and `/chat/session` are sent with no `Referer` header. (The request for the page itself goes to the static host with the whole address, as any link does.) The API keeps the tag only when the owner lists it in `Chat:SourceTags` ([hosting.md](hosting.md#where-chats-come-from-link-source-tags)). A `beforeSend` hook sees it as `request.body.source` and may change or delete it.
+When the page address has a `from` tag, such as `/ask?from=newsletter`, `chat.js` reads it once when the page loads and sends it as `source` with the first question or posting of each chat (not with later ones). It sends only a value shaped like a tag, 1 to 24 letters, digits or hyphens, folded to lower case. No other part of the address goes to the chat API: its calls to `/chat`, `/match`, `/chat/challenge` and `/chat/session` are sent with no `Referer` header. (The request for the page itself goes to the static host with the whole address, as any link does.) The API keeps the tag only when the owner lists it in `Chat:SourceTags` ([hosting.md](hosting.md#where-chats-come-from-link-source-tags)). A `beforeSend` hook sees it as `request.body.source` and may change or delete it.
 
 ## Human check
 
 When the API's human check is on (`Chat:HumanCheck`, see the API's [hosting guide](hosting.md#human-check)), `chat.js` handles it with nothing to set up:
 
-1. When the visitor first focuses the ask box, it fetches a puzzle from `GET /chat/challenge` and solves it in the background. If that answers 404 (the check is off), it stops asking for the rest of the tab. A question sent while that puzzle is still being solved waits for it, rather than going without a token and being turned away.
+1. When the visitor first focuses the ask box or the paste box, it fetches a puzzle from `GET /chat/challenge` and solves it in the background. If that answers 404 (the check is off), it stops asking for the rest of the tab. A question sent while that puzzle is still being solved waits for it, rather than going without a token and being turned away.
 2. It swaps the solution for a session token at `POST /chat/session` and keeps the token in `sessionStorage` (this tab only, no cookie), under a key that names the API, so two chats on one site that use different APIs don't mix their tokens. It stops using a token a minute before it expires (a quarter of its life for tokens shorter than four minutes), so a token doesn't run out on the way.
-3. Every question carries the token in the `X-OnRecord-Session` header. If the API answers 401 (the token expired, or the check was turned on later), the script solves a new puzzle and sends the question once more.
+3. Every question and posting carries the token in the `X-OnRecord-Session` header. If the API answers 401 (the token expired, or the check was turned on later), the script solves a new puzzle and sends the question once more.
 
 If the puzzle can't be solved (the browser's hashing fails, or it takes more than 30 seconds), the question goes back in the box with a message, as with any other failure; the page never waits for ever. The puzzle is ALTCHA-compatible proof of work: find `n` where SHA-256(`salt` + `n`) in hex equals `challenge`. A browser solves the default size in well under a second; a script has to do the same for every session it wants. Nothing is loaded from another company. The page needs a secure context (https, or `localhost` while developing) for the browser's hashing.
 
@@ -73,14 +77,14 @@ If the puzzle can't be solved (the browser's hashing fails, or it takes more tha
 
 Behaviour, markup and look are separate (see "Behaviour separate from look" in [web-front-end.md](web-front-end.md)).
 
-- **Copy** (starter chips, placeholder, notice) lives in `index.html`. Export the defaults with `--export-templates <folder>`, edit them, and build with `--templates <folder>`. The placeholders are listed in [static-site.md](static-site.md).
+- **Copy** (starter chips, placeholder, notices, the paste box, the wording of a result) lives in `index.html`. Export the defaults with `--export-templates <folder>`, edit them, and build with `--templates <folder>`. The placeholders are listed in [static-site.md](static-site.md), and the ones in a result [below](#the-wording-of-a-result).
 - **Look** lives in `onrecord.css`: override the custom properties at the top, or replace the file. Answer headings also read `--onrecord-answer-heading-size` and `--onrecord-answer-subheading-size`, code reads `--onrecord-mono`, and source links read `--onrecord-source-size`, when a site sets them. `--onrecord-motion-time` (220ms) sets the speed of all motion, and `0s` switches it off. If your ask box area is much taller or shorter than the default, set `--onrecord-answer-space`, the room kept under the latest question (window height minus the question and the ask box area). `--onrecord-bar-height` (57px) sets the height of the top bar, which new questions and links into the resume are kept clear of; a site with its own bar that stays in view sets `scroll-padding-top` on `html` to that bar's height. Hide sources with `[data-sources] { display: none; }`, or turn them off in the API with `Chat:MaxSources` set to 0.
 - **Layout:** rearrange the markup freely; the script finds elements only by these `data-` attributes.
 
 | Attribute | On | What the script does with it |
 | --- | --- | --- |
-| `data-chat` | The chat's outer element | Reads `data-api-base`, `data-resume-url` (default `resume/`), `data-chat-days` and `data-name`. Sets `data-state` to `landing` or `thread`, and `data-busy` while waiting. |
-| `data-thread` | The message list | Adds messages. Each has `data-message`, `data-from` (`visitor` or `answer`) and, on answers, `data-outcome` (`Answered`, `SmallTalk` or `Overview`). Hidden until the first message. The script sets `aria-live="off"` on it, so it is never a live region (see Waiting). |
+| `data-chat` | The chat's outer element | Reads `data-api-base`, `data-resume-url` (default `resume/`), `data-chat-days` and `data-name`. Sets `data-state` to `landing` or `thread`, `data-busy` while waiting, and `data-job` while the paste box is open. |
+| `data-thread` | The message list | Adds messages. Each has `data-message`, `data-from` (`visitor` or `answer`) and, on answers, `data-outcome` (`Answered`, `SmallTalk`, `Overview` or `Matched`). Hidden until the first message. The script sets `aria-live="off"` on it, so it is never a live region (see Waiting). |
 | `data-pending` | Added by the script to the thread | The waiting message, until the answer or an error replaces it. |
 | `data-new`, `data-latest` | Set by the script in the thread | `data-new`: added during this visit, not restored, so the stylesheet animates it. `data-latest`: the newest reply, which the stylesheet keeps room for. |
 | `data-announcer` | Added by the script after the thread, in the same container | A visually hidden `aria-live="polite"` line that screen readers hear each answer, or the overview card, from. Emptied when a new question starts and by New chat. |
@@ -92,13 +96,48 @@ Behaviour, markup and look are separate (see "Behaviour separate from look" in [
 | `data-starters` | The starter chip list | Hidden once a chat starts; copied under the overview card and small-talk replies. |
 | `data-ask` | A button | Sends its value, or its text when the value is empty. |
 | `data-action="overview"` | A button | Shows the overview card in the chat. |
-| `data-action="job-match"` | A button | Focuses the ask box with the button's `data-placeholder`. |
+| `data-action="job-match"` | A button | Opens the paste box. |
+| `data-action="chat"` | A button | Closes it again. |
+| `data-when` | Parts of the ask box area | `job` is shown while the paste box is open, `chat` the rest of the time. |
+| `data-job-form`, `data-posting`, `data-match-posting` | The paste box: its form, text area and send button | `data-max-length` on the text area is the limit. Don't add a `maxlength`: browsers cut a longer paste without saying so. |
+| `data-posting-counter` | A text element | Shows "n of max characters", and has `data-over` when the text is over the limit. |
+| `data-template` | Three `template` elements | What a posting and its result look like in the chat: see [the wording of a result](#the-wording-of-a-result). |
 | `data-static-overview` | Wraps the overview card | The card (`data-overview`) is copied from here. CSS hides it when the script runs (`:root[data-onrecord-js]`). |
 | `data-new-chat`, `data-copy-chat` | Buttons | Clear the saved chat; copy the chat as text. Shown once a chat has started. |
 | `data-theme-toggle` | A button | Switches light and dark, with `aria-pressed`. Works on the resume page too. The default bar has two, one of them in the menu. |
 | `data-site-menu` | The links' `popover` element in `header.html` | Closed by the script after a link in it is followed, or when its button (`popovertarget`) is no longer shown. |
 
 The script never sets styles, apart from one animation: the ask box gliding between its two places (`element.animate()`), which a stylesheet can't express. It sets `hidden`, `disabled`, `aria-pressed`, `aria-live` on the thread and the `data-` attributes above, and on `<html>` it sets `data-onrecord-js` and `data-theme`.
+
+### The wording of a result
+
+A pasted posting and its result have more words than any other answer, so all of them are in `index.html`, in three `<template>` elements inside the chat. The script copies a template, fills in the words that are in single braces, and leaves out the parts that don't apply. The build fills in `{{name}}` and the other placeholders first. What goes in is always text, never HTML, whatever the posting holds.
+
+| `data-template` | What it is | Words the script fills in |
+| --- | --- | --- |
+| `posting` | The visitor's message. Its first paragraph is also what "Copy chat" copies. | `{title}`, the posting's first line, and `{posting}`, all of it |
+| `match` | The result, without its lines | `{project}`, the project beside the most lines, and `{count}`, how many lines were skipped. `{line}` in `data-match-skipped-line` |
+| `match-row` | One line of the posting | `{line}`, and `{words}`, the ones that matched. `{title}` and `{skills}` in `data-match-project`. `{count}` and `{line}` in `data-match-more`. `{skill}` and `{note}` in `data-match-note` |
+
+A word in braces also works in `data-ask` and `aria-label`. Any other word in single braces stays as it is.
+
+These attributes tell the script what each part is for. The ones marked * are needed, for all three groups. Leave out any of the others to do without that part.
+
+| Attribute | On |
+| --- | --- |
+| `data-posting-text` | The folded text of the posting. Left out when the first line is all there is. |
+| `data-match-intro` | The heading and introduction, which screen readers hear when the result arrives. |
+| `data-match-group` * | A group: `found` for lines with a skill that a project shows, `listed` for lines with only skills that no project shows, and `open` for the rest. Left out when it has no lines. |
+| `data-match-rows` * | Where a group's lines go. |
+| `data-match-skipped`, `data-one`, `data-many`, `data-match-skipped-line` | The skipped lines: the block, the words for one line and for several, and each line. |
+| `data-match-top` | The chip that asks about `{project}`. Left out when no project is beside any line. |
+| `data-match-line` *, `data-match-text` * | The posting's line with anything that belongs to it, and the place for its text. The matching words in it are `mark` elements. |
+| `data-match-optional` | Shown for a nice-to-have. |
+| `data-match-words` | The matching words as text, for screen readers and "Copy chat". |
+| `data-match-shown`, `data-match-project`, `data-match-some`, `data-match-more` | The projects: the block, each project with its link, the skills it shows when those aren't all of them, and the button that opens the rest. Without that button, every project shows. |
+| `data-match-note`, `data-match-unshown` | A skill's own note, and the words for a skill without a project beside one that has some. |
+
+A site that keeps its own `index.html` from before there was a paste box needs no change. The job-posting chip then focuses the ask box, with the placeholder from its `data-placeholder`, until the site adds the paste box and these templates. When the paste box is there and a template lacks something it needs, the chip does the same, and the browser's console says what is missing.
 
 ## Hooks for a site's own script
 
@@ -110,10 +149,11 @@ A site can add its own script after `chat.js` (a `defer` script runs in time: a 
 // its X-OnRecord-Session header by then.
 OnRecordChat.on("beforeSend", async (request) => {
   // request = { url, headers, body: { message, conversationId, source? } }
+  // A pasted job posting goes to another url, with posting in the place of message.
   request.headers["X-Example-Token"] = await getToken();
 });
 
 // Runs after each answer is shown, with the answer's element and the parsed POST /chat response (which includes
-// its sources), for example to track which answers visitors get.
+// its sources), for example to track which answers visitors get. For a job posting it is the POST /match response.
 OnRecordChat.on("afterAnswer", (element, response) => { /* ... */ });
 ```

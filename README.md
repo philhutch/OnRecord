@@ -172,7 +172,7 @@ It returns `{ "conversationId", "outcome", "answer", "requirements", "skipped" }
 
 A match says that a word is on record, never that the requirement is met. `skipped` holds the posting's other lines, so nothing disappears silently. `outcome` is `Matched`, `NoRequirements`, `Rejected` (blank, too long, only a link, or too many requirements), `LimitReached` or `Unavailable`. When there is no result, `answer` says what to tell the visitor.
 
-The link `source`, the status codes, the request rate limits and the human check work as in `POST /chat`. The posting becomes a turn of the conversation, but none of its text goes to the model with a later question: only the names of the skills it matched. The front end doesn't use it yet. [docs/job-match.md](docs/job-match.md) has the plan, how a posting is read, and the reasons.
+The link `source`, the status codes, the request rate limits and the human check work as in `POST /chat`. The posting becomes a turn of the conversation, but none of its text goes to the model with a later question: only the names of the skills it matched. On the page, the visitor pastes the posting into a box and gets the result in the chat ([docs/chat-front-end.md](docs/chat-front-end.md#what-a-visitor-sees)). [docs/job-match.md](docs/job-match.md) has the plan, how a posting is read, and the reasons.
 
 ## Containers
 
