@@ -1,0 +1,19 @@
+Hi Jordan,
+
+Your profile stood out, and I think you'd like a team at Contoso that is growing this spring.
+
+They need:
+- 5+ years with C#
+- OAuth or OpenID Connect
+- Team lead experience
+
+It would help if you also have:
+- Experience with Okta
+
+Pay is $130k plus a bonus.
+
+Would a short call on Thursday work for you?
+
+Best,
+Sam Sample
+206-555-0100

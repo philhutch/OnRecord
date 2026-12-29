@@ -1,0 +1,436 @@
+using System.Diagnostics;
+using OnRecord.Application.JobMatch;
+using OnRecord.Application.Text;
+
+namespace OnRecord.Application.Tests;
+
+/// <summary>
+/// Which lines of a pasted posting are taken for requirements, one layout at a time. Whole postings, and what the page shows for each
+/// of their lines, are in examples/postings.
+/// </summary>
+public class PostingReaderTests
+{
+    private static readonly string[] SkillsOnRecord = ["C#", ".NET", "Azure SQL", "Kubernetes"];
+
+    /// <summary>What became of each line: "+" is a requirement, "?" a nice-to-have, and "-" was skipped.</summary>
+    private static string Read(string posting)
+    {
+        var read = PostingReader.Read(posting, text => SkillsOnRecord.Any(s => TermMatcher.ContainsTerm(text, s)));
+        return string.Join('\n',
+        [
+            .. read.Requirements.Select(r => (r.NiceToHave ? "? " : "+ ") + r.Text),
+            .. read.Skipped.Select(s => "- " + s),
+        ]);
+    }
+
+    private static void AssertReads(string posting, params string[] expected) =>
+        Assert.Equal(string.Join('\n', expected), Read(posting));
+
+    [Theory]
+    [InlineData("Requirements")]
+    [InlineData("REQUIREMENTS:")]
+    [InlineData("**Requirements: **")]
+    [InlineData("## What you'll bring")]
+    [InlineData("What you\u2019ll bring")]
+    [InlineData("Who you are")]
+    [InlineData("Must-haves")]
+    [InlineData("Skills & experience")]
+    [InlineData("What we're looking for:")]
+    [InlineData("Minimum qualifications (must have)")]
+    [InlineData("Skills and responsibilities")]
+    [InlineData("Person specification")]
+    [InlineData("Essential")]
+    [InlineData("Your profile.")]
+    [InlineData("\U0001F4A1 Requirements")]
+    public void The_list_under_a_requirements_heading_counts(string heading) =>
+        AssertReads($"Developer\nWe make boxes.\n\n{heading}\n- Kafka\n- Terraform", "+ Kafka", "+ Terraform", "- Developer", "- We make boxes.");
+
+    [Theory]
+    [InlineData("Nice to have")]
+    [InlineData("Nice-to-haves:")]
+    [InlineData("Good to have")]
+    [InlineData("Bonus points")]
+    [InlineData("Preferred qualifications")]
+    [InlineData("Assets")]
+    [InlineData("Desirable")]
+    [InlineData("What sets you apart")]
+    [InlineData("Skills (nice to have)")]
+    [InlineData("Nice to have (or willing to learn)")]
+    public void The_list_under_a_nice_to_have_heading_counts_as_that(string heading) =>
+        AssertReads($"Requirements\n- Kafka\n\n{heading}\n- Terraform", "+ Kafka", "? Terraform");
+
+    [Theory]
+    [InlineData("Benefits")]
+    [InlineData("What we offer:")]
+    [InlineData("What we have for you")]
+    [InlineData("About us")]
+    [InlineData("About Contoso")]
+    [InlineData("Why Contoso?")]
+    [InlineData("How to apply")]
+    [InlineData("Our hiring process")]
+    [InlineData("Compensation and bonus")]
+    [InlineData("Location requirements")]
+    [InlineData("Technical interview")]
+    [InlineData("What you'll do")]
+    [InlineData("RESPONSIBILITIES")]
+    public void Any_other_known_heading_ends_the_requirements(string heading) =>
+        AssertReads($"Requirements\n- Kafka\n\n{heading}\n- A red chair", ["+ Kafka", .. heading is "About Contoso" or "Why Contoso?" ? [$"- {heading}"] : Array.Empty<string>(), "- A red chair"]);
+
+    [Theory]
+    [InlineData("The right person will have experience with:", "+")]
+    [InlineData("To do well here, you will need:", "+")]
+    [InlineData("We'd be extra happy if you have:", "?")]
+    [InlineData("It would help if you also know:", "?")]
+    [InlineData("With us you will enjoy:", "-")]
+    [InlineData("On a daily basis you will:", "-")]
+    public void A_line_that_leads_into_a_list_says_what_the_list_is(string line, string kind) =>
+        AssertReads($"Must have\n- Kafka\n\n{line}\n- Red chairs", kind == "-"
+            ? ["+ Kafka", $"- {line}", "- Red chairs"]
+            : ["+ Kafka", $"{kind} Red chairs", $"- {line}"]);
+
+    [Fact]
+    public void A_line_that_says_something_itself_is_no_heading() => AssertReads(
+        """
+        What you'll bring
+        Strong SQL skills
+        Great communication skills
+        Kafka
+        """,
+        "+ Strong SQL skills", "+ Great communication skills", "+ Kafka");
+
+    [Fact]
+    public void A_heading_and_a_requirement_can_share_a_line() => AssertReads(
+        """
+        Developer
+        Requirements: 5+ years of C#
+        Nice to have: Terraform
+        Benefits: dental plan
+        """,
+        "+ Requirements: 5+ years of C#", "? Nice to have: Terraform", "- Developer", "- Benefits: dental plan");
+
+    [Theory]
+    [InlineData("- ")]
+    [InlineData("* ")]
+    [InlineData("•")]
+    [InlineData("● ")]
+    [InlineData("▪ ")]
+    [InlineData("◦ ")]
+    [InlineData("– ")]
+    [InlineData("— ")]
+    [InlineData("✓ ")]
+    [InlineData("➤ ")]
+    [InlineData("· ")]
+    [InlineData("\uF0B7\t")]
+    [InlineData("o\t")]
+    [InlineData("✅ ")]
+    [InlineData("\U0001F539")]
+    [InlineData("•\n")]
+    public void Many_signs_stand_for_a_bullet(string sign) =>
+        AssertReads($"Developer\n{sign}Kafka\n{sign}Oracle\n\nWe make boxes.", "+ Kafka", "+ Oracle", "- Developer", "- We make boxes.");
+
+    [Theory]
+    [InlineData("1. ", "2. ")]
+    [InlineData("1) ", "2) ")]
+    [InlineData("(1) ", "(2) ")]
+    [InlineData("a) ", "b) ")]
+    public void Numbers_and_letters_are_bullets_too(string first, string second) =>
+        AssertReads($"Developer\n{first}Kafka\n{second}Oracle\n\nWe make boxes.", "+ Kafka", "+ Oracle", "- Developer", "- We make boxes.");
+
+    [Fact]
+    public void Signs_inside_a_line_are_bullets_when_they_start_a_list() => AssertReads(
+        """
+        Seattle • Hybrid
+        Skills: • C# • Kafka • Terraform
+        We make boxes.
+        """,
+        "+ C#", "+ Kafka", "+ Terraform", "- Seattle • Hybrid", "- We make boxes.");
+
+    [Fact]
+    public void Marks_and_invisible_characters_are_left_out() => AssertReads(
+        "### Requirements\n* **C\u200B#:** 5+ *years*\n*\u2800[Terraform](https://contoso.example/terraform)\n* snake_case and `Kafka`",
+        "+ C#: 5+ years", "+ Terraform", "+ snake_case and `Kafka`");
+
+    [Fact]
+    public void Lines_that_were_cut_at_a_fixed_width_are_put_back_together() => AssertReads(
+        """
+        About Contoso
+        Contoso makes boxes for small shops. Forty people work here, most of them in
+        Chicago, and our customers send twelve million of our boxes a year.
+
+        Qualifications
+        • At least five years of professional experience building web applications in
+        C#, ASP.NET Core and something for the front end
+        • Strong knowledge of relational databases, including query tuning, Azure
+        SQL and schema changes on live systems
+        • Clear writing
+        """,
+        "+ At least five years of professional experience building web applications in C#, ASP.NET Core and something for the front end",
+        "+ Strong knowledge of relational databases, including query tuning, Azure SQL and schema changes on live systems",
+        "+ Clear writing",
+        "- About Contoso",
+        "- Contoso makes boxes for small shops.",
+        "- Forty people work here, most of them in Chicago, and our customers send twelve million of our boxes a year.");
+
+    [Fact]
+    public void Without_a_list_every_sentence_that_asks_for_something_counts() => AssertReads(
+        """
+        We're hiring a developer for a shop in Chicago. You need 8+ years with .NET. Node.js is only for our tools, e.g. the build.
+        A B.Sc. is an asset. Pay is $75 to $85 an hour. The rest is up to you!
+        """,
+        "+ You need 8+ years with .NET.",
+        "? A B.Sc. is an asset.",
+        "- We're hiring a developer for a shop in Chicago.",
+        "- Node.js is only for our tools, e.g. the build.",
+        "- Pay is $75 to $85 an hour.",
+        "- The rest is up to you!");
+
+    [Fact]
+    public void Without_a_requirements_heading_every_bullet_counts_but_those_about_something_else() => AssertReads(
+        """
+        Developer
+
+        We build software for schools. You will join a team of six.
+
+        - C# and Kubernetes
+        - Kafka
+        - Four weeks of vacation
+
+        Benefits
+        - Free lunch
+        """,
+        "+ C# and Kubernetes", "+ Kafka",
+        "- Developer", "- We build software for schools.", "- You will join a team of six.", "- Four weeks of vacation", "- Free lunch");
+
+    [Fact]
+    public void Requirements_can_be_among_the_duties() => AssertReads(
+        """
+        What you'll do:
+        • Build order services in C#
+        • Take part in sprint planning
+        • Must have worked with Kafka
+        """,
+        "+ Build order services in C#", "+ Must have worked with Kafka", "- Take part in sprint planning");
+
+    [Fact]
+    public void A_posting_that_only_describes_the_work_shows_what_it_describes() => AssertReads(
+        """
+        Developer
+
+        What you'll do
+        - Build order services
+        - Plan releases
+
+        What we offer
+        - Free lunch
+        """,
+        "+ Build order services", "+ Plan releases", "- Developer", "- Free lunch");
+
+    [Fact]
+    public void With_a_requirements_list_the_duties_never_count() => AssertReads(
+        """
+        What you'll do
+        - Build order services in C#
+        - Use your experience with Azure SQL
+
+        What you'll bring
+        - Kafka
+        """,
+        "+ Kafka", "- Build order services in C#", "- Use your experience with Azure SQL");
+
+    [Fact]
+    public void Under_a_heading_without_bullets_every_line_counts_but_those_about_something_else() => AssertReads(
+        """
+        What you'll bring
+        C# in production
+        Location: Seattle
+        Full-time, permanent
+        Terraform
+        $90,000 to $110,000 a year
+        Clear writing
+        Questions? jobs@contoso.example
+        """,
+        "+ C# in production", "+ Terraform", "+ Clear writing",
+        "- Location: Seattle", "- Full-time, permanent", "- $90,000 to $110,000 a year", "- Questions? jobs@contoso.example");
+
+    [Fact]
+    public void Two_benefits_end_a_list_without_bullets() => AssertReads(
+        """
+        What you'll bring
+        5+ years of C#
+        Kafka
+        Goodies
+        Dental plan
+        Free lunch
+        A bike shed
+        """,
+        "+ 5+ years of C#", "+ Kafka", "- Goodies", "- Dental plan", "- Free lunch", "- A bike shed");
+
+    [Theory]
+    [InlineData("Experience with Terraform is a plus.", "?")]
+    [InlineData("You speak French.", "-")]
+    [InlineData("Contoso is an equal opportunity employer.", "-")]
+    [InlineData("We value experience of every kind.", "-")]
+    [InlineData("The salary for this role is $90,000 to $110,000, depending on experience.", "-")]
+    [InlineData("To apply, send your resume and a note about your experience.", "-")]
+    [InlineData("We thank you for your interest, but only those with the right experience will be contacted.", "-")]
+    [InlineData("Questions about the experience we need? jobs@contoso.example", "-")]
+    [InlineData("https://contoso.example/jobs/12", "-")]
+    [InlineData("#LI-Hybrid", "-")]
+    public void Below_the_bullets_a_line_has_to_ask_for_something(string line, string kind) =>
+        AssertReads($"Requirements\n- Kafka\n\n{line}", "+ Kafka", $"{kind} {line}");
+
+    [Fact]
+    public void Every_bullet_under_a_requirements_heading_counts() => AssertReads(
+        """
+        Requirements
+        - Kafka
+        - $90,000 to $110,000 a year
+        - Based in Seattle
+        """,
+        "+ Kafka", "+ $90,000 to $110,000 a year", "+ Based in Seattle");
+
+    [Theory]
+    [InlineData("Experience with pension systems")]
+    [InlineData("Knowledge of payroll and compensation")]
+    [InlineData("Experience managing budgets over $250,000")]
+    [InlineData("Our ideal candidate writes well")]
+    public void Words_about_pay_and_the_company_can_be_about_the_work(string line) =>
+        AssertReads($"What you'll bring\nKafka\n{line}", "+ Kafka", $"+ {line}");
+
+    [Theory]
+    [InlineData("Kafka is a plus")]
+    [InlineData("Kafka would be an asset")]
+    [InlineData("Ideally, some Kafka")]
+    [InlineData("Some Kafka is helpful")]
+    [InlineData("Kafka (preferred)")]
+    [InlineData("Kafka, but that's not required")]
+    public void A_line_can_say_that_it_is_a_nice_to_have(string line) =>
+        AssertReads($"Requirements\n- Oracle\n- {line}", "+ Oracle", $"? {line}");
+
+    [Theory]
+    [InlineData("Kafka is required, preferably in production")]
+    [InlineData("An asset management system")]
+    [InlineData("Preferences and settings screens")]
+    public void Other_lines_under_the_requirements_are_not(string line) =>
+        AssertReads($"Requirements\n- Oracle\n- {line}", "+ Oracle", $"+ {line}");
+
+    [Fact]
+    public void A_nice_to_have_line_goes_for_the_list_inside_it() => AssertReads(
+        """
+        Requirements
+        - Oracle
+        - Any of these is an asset:
+          - Kafka
+          - Terraform
+        - Clear writing
+        """,
+        "+ Oracle", "? Kafka", "? Terraform", "+ Clear writing", "- Any of these is an asset:");
+
+    [Fact]
+    public void An_unknown_heading_with_something_else_under_it_ends_the_requirements() => AssertReads(
+        """
+        Requirements
+        - Kafka
+
+        Goodies
+        - A bike shed
+        - Free lunch
+        """,
+        "+ Kafka", "- Goodies", "- A bike shed", "- Free lunch");
+
+    [Fact]
+    public void Unknown_headings_can_divide_the_requirements() => AssertReads(
+        """
+        Requirements
+
+        Backend
+        - C#
+        - Kafka
+
+        Frontend
+        - Accessible forms
+
+        Perks
+        - Free lunch
+        """,
+        "+ C#", "+ Kafka", "+ Accessible forms", "- Backend", "- Frontend", "- Free lunch");
+
+    [Fact]
+    public void An_unknown_heading_counts_when_its_list_asks_for_something() => AssertReads(
+        """
+        The story so far
+        We started with one shop.
+
+        Your toolbox
+        - 4+ years of C#
+        - Kafka or Oracle
+        - Experience with message queues
+
+        Our promise
+        Contoso is an equal opportunity employer.
+        """,
+        "+ 4+ years of C#", "+ Kafka or Oracle", "+ Experience with message queues",
+        "- The story so far", "- We started with one shop.", "- Our promise", "- Contoso is an equal opportunity employer.");
+
+    [Theory]
+    [InlineData("C#\nKafka\nTerraform")]
+    [InlineData("- C#\n- Kafka\n- Terraform")]
+    [InlineData("C#, Kafka, Terraform")]
+    [InlineData("Skills: C#; Kafka; and Terraform")]
+    [InlineData("C#\r\n\r\nKafka\r\n\r\nTerraform\r\n")]
+    public void Only_the_skills_are_a_list_in_any_form(string list) => AssertReads(list, "+ C#", "+ Kafka", "+ Terraform");
+
+    [Fact]
+    public void Nice_to_have_skills_on_one_line_are_marked() => AssertReads("Nice to have: C#, Kafka, Terraform", "? C#", "? Kafka", "? Terraform");
+
+    [Fact]
+    public void A_bare_list_keeps_what_it_cannot_tell_apart() => AssertReads(
+        """
+        Contoso
+        C#
+        Kafka
+        Questions? jobs@contoso.example
+        """,
+        "+ Contoso", "+ C#", "+ Kafka", "- Questions? jobs@contoso.example");
+
+    [Theory]
+    [InlineData("Contoso makes boxes.", false)]
+    [InlineData("Contoso makes boxes. Forty people work here.", false)]
+    [InlineData("We need someone with 5 years of Kafka.", true)]
+    [InlineData("Terraform", true)]
+    public void One_line_is_a_requirement_unless_it_only_tells_something(string text, bool counts) =>
+        Assert.Equal(counts, Read(text).StartsWith('+'));
+
+    [Fact]
+    public void The_same_line_counts_once() => AssertReads(
+        """
+        Requirements
+        - A degree
+        - Kafka
+
+        Minimum qualifications
+        - a degree
+        """,
+        "+ A degree", "+ Kafka");
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" \n\t\n ")]
+    [InlineData("•\n---\n***\n\U0001F44D")]
+    public void Nothing_is_read_from_nothing(string text) => Assert.Equal("", Read(text));
+
+    [Fact]
+    public void Awkward_text_takes_no_longer_than_other_text()
+    {
+        // Each of these could keep a careless pattern busy for minutes.
+        string[] parts = ["*", "**a", "_a", "[a](", "[", "• ", "a. ", "a.b", "(", "\n", "- ", "1. ", "\U0001F539", "e.g. ", "$1,", "a ", "' ", ":\n", "Requirements\n"];
+        var started = Stopwatch.GetTimestamp();
+
+        foreach (var part in parts)
+        {
+            Read(string.Concat(Enumerable.Repeat(part, 8000 / part.Length)));
+        }
+
+        Assert.True(Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(20));
+    }
+}

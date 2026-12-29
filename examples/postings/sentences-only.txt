@@ -1,0 +1,8 @@
+We are hiring a Senior .NET Developer for an insurance client in Chicago. This is an 11 month contract, onsite five days a week.
+You need 8+ years of experience across the full software development lifecycle.
+Must have deep C#, .NET Core, ASP.NET and MVC skills.
+Expert level Microsoft SQL Server and T-SQL.
+Experience with RabbitMQ, Docker and Linux is an asset.
+Public sector experience is nice to have.
+Oracle SQL and Azure Kubernetes Service would be a bonus.
+Pay is $75 to $85 an hour. Apply through our website and a recruiter will contact you. The rest is up to you!

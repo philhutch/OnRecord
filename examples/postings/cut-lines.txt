@@ -1,0 +1,24 @@
+Senior Developer, Billing Platform
+Fabrikam Inc., Chicago
+
+About Fabrikam
+Fabrikam makes billing software for small utilities. Forty people work here,
+most of them in Chicago, and our customers send twelve million invoices a
+year.
+
+Responsibilities
+• Own the invoice service, from the first design to the last bug report, and
+keep it running during the monthly billing runs
+• Plan releases with product and support
+
+Qualifications
+• At least five years of professional experience building web applications in
+C#, ASP.NET Core and SQL Server
+• Strong knowledge of relational databases, including query tuning, Azure
+SQL and schema changes on live systems
+• Experience with message queues (RabbitMQ, Kafka or something similar) and
+with systems that have to keep going when one part fails
+• Clear writing
+
+Working here
+Fabrikam offers a health plan, a pension and four weeks of vacation.

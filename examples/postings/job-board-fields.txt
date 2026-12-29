@@ -1,0 +1,55 @@
+Job details
+
+Pay
+
+$95,000–$115,000 a year
+
+Job type
+
+Permanent
+
+Full-time
+
+Full job description
+
+Northwind Traders is looking for a software developer to join our logistics team.
+
+Responsibilities:
+
+Build and support the systems that route our trucks
+Write tests and review code
+
+Requirements:
+
+Degree or diploma in computer science
+3+ years of C# development
+Knowledge of SQL Server
+
+Job Types: Full-time, Permanent
+
+Pay: $95,000.00-$115,000.00 per year
+
+Benefits:
+
+Dental care
+Paid time off
+401(k) match
+
+Schedule:
+
+Monday to Friday
+
+Education:
+
+Bachelor's Degree (preferred)
+
+Experience:
+
+C#: 3 years (required)
+Kubernetes: 1 year (preferred)
+
+Licence/Certification:
+
+Driver's licence (preferred)
+
+Work Location: Hybrid remote in Tacoma, WA

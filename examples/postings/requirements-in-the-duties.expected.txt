@@ -1,0 +1,10 @@
+required      Build order services in [C#] and [.NET] for a food wholesaler
+required      5+ years of experience with backend systems
+required      Must have worked with [SQL Server]
+skipped       .NET Developer, contract
+skipped       Contoso Staffing
+skipped       Take part in code reviews and sprint planning
+skipped       Answer support questions one week in six
+skipped       Contract length: 6 months
+skipped       Rate: $80 to $95 an hour
+skipped       To apply, send your resume to jobs@contoso.example.

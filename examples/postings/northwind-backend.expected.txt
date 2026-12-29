@@ -1,0 +1,24 @@
+required      5+ years of backend development in [C#] and [.NET]
+required      [Azure SQL] or another relational database, with schema changes on live systems
+required      Identity and access management for a [C#] web application
+required      [C#] services running on [Kubernetes]
+required      Guiding other developers and setting technical direction
+required      Gradual releases with feature flags
+required      Experience with multi-tenant SaaS products
+required      Kafka or another message broker
+required      Clear written communication
+nice to have  [Clean Architecture] or [domain-driven design]
+nice to have  [Kubernetes] operators
+nice to have  Experience with Okta
+nice to have  Terraform
+skipped       Senior Backend Developer
+skipped       Northwind Traders · Seattle, WA · Hybrid
+skipped       Northwind helps food importers run their orders, from the first quote to the last delivery.
+skipped       We're a friendly team of forty, and our customers have been with us for years.
+skipped       Design and build the services behind our order platform
+skipped       Work with product and support to plan each release
+skipped       Look after what you ship, including the odd late alert
+skipped       Competitive salary, health benefits and a pension
+skipped       Four weeks of vacation
+skipped       Flexible hours, and a quiet office two minutes from the train
+skipped       Northwind is an equal opportunity employer.

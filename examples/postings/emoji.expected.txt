@@ -1,0 +1,12 @@
+required      5+ years of [C#]
+required      [Azure SQL]
+required      Kafka or RabbitMQ
+skipped       We're hiring a Senior .NET Developer!
+skipped       Seattle, WA
+skipped       $110K - $130K
+skipped       Build APIs that ship parcels
+skipped       Mentor juniors
+skipped       Hybrid work
+skipped       Training budget
+skipped       Apply here: https://contoso.example/jobs/12
+skipped       #hiring #dotnet

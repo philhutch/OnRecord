@@ -1,0 +1,12 @@
+required      5+ years with [C#]
+required      [OAuth = OAuth 2.0 / OpenID Connect] or [OpenID Connect = OAuth 2.0 / OpenID Connect]
+required      [Team lead = Technical leadership] experience
+nice to have  Experience with Okta
+skipped       Hi Jordan,
+skipped       Your profile stood out, and I think you'd like a team at Contoso that is growing this spring.
+skipped       It would help if you also have:
+skipped       Pay is $130k plus a bonus.
+skipped       Would a short call on Thursday work for you?
+skipped       Best,
+skipped       Sam Sample
+skipped       206-555-0100

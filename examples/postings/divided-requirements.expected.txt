@@ -1,0 +1,10 @@
+required      [C#] and ASP[.NET] Core
+required      [Azure SQL]
+required      Vue.js or React
+required      Accessible forms
+required      Mentoring junior developers
+skipped       Full Stack Developer
+skipped       Backend
+skipped       Frontend
+skipped       Teamwork
+skipped       Free lunch

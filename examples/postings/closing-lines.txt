@@ -1,0 +1,11 @@
+Backend Developer
+
+Requirements
+- C# and SQL Server
+- Kafka
+
+Experience with Terraform is a plus.
+
+Fabrikam is an equal opportunity employer. We value experience of every kind.
+The salary range for this role is $90,000 to $110,000 depending on experience.
+To apply, send your resume and a note about your experience.

@@ -1,0 +1,12 @@
+required      5+ years of professional software development
+required      Strong [C#] and [.NET]
+nice to have  [Azure SQL]
+nice to have  Kafka
+nice to have  [Kubernetes]
+required      Comfortable talking to customers
+skipped       You will join one of three small teams.
+skipped       Write clean C#
+skipped       Support production one week in eight
+skipped       Experience with any of the following is considered an asset:
+skipped       The base salary for this role is between $90,000 and $130,000.
+skipped       We give you room to learn.

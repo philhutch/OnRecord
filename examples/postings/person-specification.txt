@@ -1,0 +1,26 @@
+Software Developer (Grade 7)
+Fabrikam Council
+
+Job purpose
+To look after the software that books halls, pitches and swimming lanes.
+
+Main duties
+• Support the booking system and the people who use it
+• Plan and test upgrades
+
+Person specification
+
+Essential
+• Two years' work with C# or Java
+• Able to explain a fault to someone who isn't technical
+• Willing to work one Saturday in six
+
+Desirable
+• T-SQL
+• Has worked in the public sector
+
+Terms
+• 37 hours a week
+• Pension scheme
+
+Closing date: 9 March

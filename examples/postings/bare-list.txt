@@ -1,0 +1,8 @@
+Northwind Traders
+C#
+Azure SQL
+Kafka
+Terraform
+5+ years building web applications
+Clear written communication
+Questions? talent@northwind.example

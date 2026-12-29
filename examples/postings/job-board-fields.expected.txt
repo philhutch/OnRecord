@@ -1,0 +1,20 @@
+required      Degree or diploma in computer science
+required      3+ years of [C#] development
+required      Knowledge of [SQL Server]
+nice to have  Bachelor's Degree (preferred)
+required      [C#]: 3 years (required)
+nice to have  [Kubernetes]: 1 year (preferred)
+nice to have  Driver's licence (preferred)
+skipped       $95,000–$115,000 a year
+skipped       Permanent
+skipped       Full-time
+skipped       Northwind Traders is looking for a software developer to join our logistics team.
+skipped       Build and support the systems that route our trucks
+skipped       Write tests and review code
+skipped       Job Types: Full-time, Permanent
+skipped       Pay: $95,000.00-$115,000.00 per year
+skipped       Dental care
+skipped       Paid time off
+skipped       401(k) match
+skipped       Monday to Friday
+skipped       Work Location: Hybrid remote in Tacoma, WA

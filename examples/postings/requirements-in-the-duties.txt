@@ -1,0 +1,13 @@
+.NET Developer, contract
+Contoso Staffing
+
+What you'll do:
+• Build order services in C# and .NET for a food wholesaler
+• Take part in code reviews and sprint planning
+• 5+ years of experience with backend systems
+• Must have worked with SQL Server
+• Answer support questions one week in six
+
+Contract length: 6 months
+Rate: $80 to $95 an hour
+To apply, send your resume to jobs@contoso.example.
