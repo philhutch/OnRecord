@@ -39,16 +39,18 @@ internal sealed class HintNote
         ArgumentNullException.ThrowIfNull(knowledge);
         ArgumentNullException.ThrowIfNull(hints);
         ArgumentNullException.ThrowIfNull(skillsNamed);
+        // Test branch only: "now" sends the note as released in v0.1.4.
+        var released = Environment.GetEnvironmentVariable("HINT_VARIANT") == "now";
         if (hints.Count == 0)
         {
-            Text = NoMatch;
+            Text = released ? null : NoMatch;
             return;
         }
 
         // A project can really be called search-match-1. That name has to keep opening that project, so its number is skipped.
         var taken = knowledge.Projects.SelectMany(p => new[] { p.Id, p.Title.Trim() }).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var number = 0;
-        var calls = skillsNamed.Count > MaxSkills ? [] : skillsNamed.Select(s => $"{RecordToolText.FindEvidence} with \"{s}\"").ToList();
+        var calls = released || skillsNamed.Count > MaxSkills ? [] : skillsNamed.Select(s => $"{RecordToolText.FindEvidence} with \"{s}\"").ToList();
         var namesSkill = calls.Count > 0;
         foreach (var hint in hints)
         {
@@ -80,7 +82,9 @@ internal sealed class HintNote
             text.Append("If the question asks about a skill in general, keep each piece of work to a short line and cover up to six from what find_evidence returns, not only the matches. ");
         }
 
-        text.AppendLine("If the results leave the question or part of it unanswered, the search missed: call list_experience and open the closest project before saying it isn't on record. Don't mention this note or its references.");
+        text.AppendLine(released
+            ? "If the results leave part of the question unanswered, look that part up too before saying it isn't on record. Don't mention this note or its references."
+            : "If the results leave the question or part of it unanswered, the search missed: call list_experience and open the closest project before saying it isn't on record. Don't mention this note or its references.");
         text.AppendJoin('\n', calls.Select(c => $"- {c}"));
         Text = text.ToString();
     }

@@ -105,3 +105,19 @@ By the rule above, wide would win. But 2 of its 24 broad questions got no real a
 - **list**: choose, and when the matches don't answer the question, or there are none, the note says to check `list_experience` and open the closest project before saying it isn't on record.
 
 Same rules, with one more: 4. no more broad questions without a real answer (too long, or "isn't on record") than off. "Three more useful miss answers" becomes five more, because each question now runs three times.
+
+[960 chats](https://github.com/philhutch/OnRecord/actions/runs/52413044067):
+
+| | off | now | brief | choose | list |
+| --- | --- | --- | --- | --- | --- |
+| Coverage of broad questions | 0.74 | 0.64 | **0.97** | 0.82 | 0.86 |
+| Useful miss answers, of 96 | 43 | 48 | 44 | 43 | **91** |
+| Useful named answers, of 24 | 24 | 24 | 24 | 24 | 24 |
+| Useful related answers, of 36 | 36 | 36 | 36 | 36 | 36 |
+| Broad questions without a real answer | 0 | 0 | 0 | 0 | 0 |
+
+brief is best on broad questions, and list on misses. They change different sentences of the note, so the fix (`claude/broad-question-hints`) uses both: brief's line on skills and list's line on misses.
+
+### Step 2
+
+**Committed before the run.** The combination, **final**, against off and now on the questions held back, three times each, with the limits above. Then all the earlier questions twice on each portfolio, the example suite twice, and its related-skill cases ten times. Those get the earlier limit too: no false claim about a tool that isn't on record. Coverage has one more limit, because the combination is new: at least 0.05 more than now.
