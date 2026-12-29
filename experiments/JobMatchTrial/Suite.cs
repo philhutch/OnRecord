@@ -14,10 +14,10 @@ internal sealed class Suite
 
     public static Suite Load(string path) => Reader.Deserialize<Suite>(File.ReadAllText(path));
 
-    /// <summary>What a reader decided about a sentence picked for a line. Empty when nobody has judged any yet.</summary>
-    public static Dictionary<(string Line, string Sentence), bool> LoadJudged(string path) =>
+    /// <summary>What a reader decided about a sentence or a skill picked for a line. Empty when nobody has judged any yet.</summary>
+    public static Dictionary<(string Line, string Pick), bool> LoadJudged(string path) =>
         File.Exists(path)
-            ? (Reader.Deserialize<List<Judged>?>(File.ReadAllText(path)) ?? []).ToDictionary(j => (j.Line, j.Sentence), j => j.Fits)
+            ? (Reader.Deserialize<List<Judged>?>(File.ReadAllText(path)) ?? []).ToDictionary(j => (j.Line, j.Sentence ?? j.Skill!), j => j.Fits)
             : [];
 
     private static readonly IDeserializer Reader = new DeserializerBuilder().WithNamingConvention(CamelCaseNamingConvention.Instance).Build();
@@ -26,7 +26,9 @@ internal sealed class Suite
     {
         public string Line { get; set; } = "";
 
-        public string Sentence { get; set; } = "";
+        public string? Sentence { get; set; }
+
+        public string? Skill { get; set; }
 
         public bool Fits { get; set; }
 
@@ -55,5 +57,9 @@ internal sealed class Line
 
     public List<string> AlsoRelated { get; set; } = [];
 
+    public List<string> AlsoFine { get; set; } = [];
+
     public List<string> Sentences { get; set; } = [];
+
+    public List<string> Roles { get; set; } = [];
 }

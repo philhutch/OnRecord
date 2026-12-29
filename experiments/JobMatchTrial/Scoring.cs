@@ -5,12 +5,19 @@ namespace JobMatchTrial;
 /// <summary>What one run did with one line.</summary>
 /// <param name="Passed">By the table "What the cases pass and fail on" in docs/job-match.md.</param>
 /// <param name="CalledRelated">Something was labelled "Related" that may only be "Closest", or that isn't on the record at all.</param>
-/// <param name="Unjudged">Sentences that aren't in the answers and that nobody has judged yet. Until then the line fails.</param>
-internal sealed record Outcome(Line Line, LinePicks Picks, bool Passed, string Why, bool CalledRelated, string[] LooseSkills, Sentence[] Unjudged);
+/// <param name="Shown">How many skills, sentences and roles the line shows.</param>
+/// <param name="Loose">Those of them that don't fit the line.</param>
+/// <param name="Open">Those that aren't in the answers and that nobody has judged yet. Until then they count as loose.</param>
+internal sealed record Outcome(Line Line, LinePicks Picks, bool Passed, string Why, bool CalledRelated, int Shown, string[] Loose, string[] Open);
 
-/// <summary>The answers: which skills and sentences are right for a line.</summary>
-internal sealed class Answers(Suite suite, TrialRecord record, Dictionary<(string Line, string Sentence), bool> judged)
+/// <summary>The answers: which skills, sentences and roles are right for a line.</summary>
+internal sealed class Answers(Suite suite, TrialRecord record, Dictionary<(string Line, string Pick), bool> judged)
 {
+    /// <summary>Whether a skill has to do with what the line asks for. Null when only a reader can tell.</summary>
+    public bool? Fits(Line line, string skill) =>
+        line.Skills.Contains(skill) || line.AlsoRelated.Contains(skill) || line.AlsoFine.Contains(skill) ? true
+        : judged.TryGetValue((line.Text, skill), out var fits) ? fits : null;
+
     /// <summary>Whether a sentence shows what the line asks for. Null when only a reader can tell.</summary>
     public bool? Fits(Line line, Sentence sentence)
     {
@@ -27,12 +34,17 @@ internal sealed class Answers(Suite suite, TrialRecord record, Dictionary<(strin
     {
         var rows = picks.Rows;
         var skills = rows.SelectMany(r => r.Skills).ToArray();
-        var loose = skills.Except(line.Skills).ToArray();
         var sentences = rows.Where(r => r.Sentence is not null).Select(r => r.Sentence!).ToArray();
-        var unjudged = line.Kind is "nothing" or "years" ? [] : sentences.Where(s => Fits(line, s) is null).ToArray();
         var wrong = sentences.Any(s => Fits(line, s) != true);
 
-        Outcome Result(bool passed, string why, bool calledRelated = false) => new(line, picks, passed, why, calledRelated, loose, unjudged);
+        // Everything the line shows, whether or not it decides if the line passes.
+        var shown = skills.Select(s => (Pick: s, Fits: Fits(line, s)))
+            .Concat(sentences.Select(s => (Pick: s.Text, Fits: Fits(line, s))))
+            .Concat(picks.Role is { } role ? [(Pick: role, Fits: line.Roles.Contains(role))] : []).ToArray();
+        var none = line.Kind == "nothing";
+
+        Outcome Result(bool passed, string why, bool calledRelated = false) => new(line, picks, passed, why, calledRelated, shown.Length,
+            shown.Where(s => none || s.Fits != true).Select(s => s.Pick).ToArray(), none ? [] : shown.Where(s => s.Fits is null).Select(s => s.Pick).ToArray());
 
         switch (line.Kind)
         {

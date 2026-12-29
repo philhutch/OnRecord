@@ -73,6 +73,13 @@ internal sealed partial class TrialRecord
             .SelectMany(i => _ofPassage[i]).ToArray();
     }
 
+    /// <summary>The place of the first passage with a sentence that fits, when the passages are ordered as the chat's search does.</summary>
+    public int? Rank(string line, Func<Sentence, bool> fits)
+    {
+        var place = Hits(line).OrderByDescending(h => h.Score).Select((h, i) => (Place: i + 1, Fits: _ofPassage[h.Passage].Any(fits))).FirstOrDefault(x => x.Fits).Place;
+        return place == 0 ? null : place;
+    }
+
     /// <summary>The local search's best find on its own: its score, and the sentence in it that is closest to the line.</summary>
     public (double Score, Sentence Sentence) Best(string line)
     {

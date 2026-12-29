@@ -17,7 +17,7 @@ The rest of the prompt is the same (`Prompt.cs`). The model is `claude-haiku-5-5
 ## The record and the lines
 
 - `build_record.py` writes the record: 20 projects, 60 skills and 155 sentences. With `100` it adds 80 smaller projects.
-- `lines.yaml` has twelve postings with ten lines each: 30 lines the record shows in other words, 30 that only a description shows, 30 that ask for something similar, and 30 with nothing on record. Four questions about years are printed, not scored.
+- `lines.yaml` has twelve postings with ten lines each: 30 lines the record shows in other words, 30 that only a description shows, 30 that ask for something similar, and 30 with nothing on record. Four questions about years aren't counted as found or missed, but what they show has to fit as well.
 - The answers were written and committed before the first run, and so were these rules.
 - Four postings (P09 to P12) are held back. Nobody looks at their answers while the prompt is being tuned.
 
@@ -27,16 +27,22 @@ A line passes or fails by the table "What the cases pass and fail on" in the pla
 
 **A sentence fits** when it names one of the line's skills, or when `lines.yaml` lists it for the line or the skill. Any other sentence is judged by a reader who sees only the line and the sentence, not which version picked it. Those answers go into `judged.yaml` with a reason, and count for every version. A sentence fits when it tells of the work the line asks for, or of similar work for a line that asks for something similar. One that only shares a word or a topic doesn't.
 
+**A skill fits** when `lines.yaml` lists it for the line: as an answer, or under `alsoFine` when it isn't the answer but nobody would call it wrong. Any other skill is judged like a sentence. Sharing a project or a broad field, such as both being cloud, isn't enough. **A role fits** when it's under `roles`, and only a line that asks for years can show one.
+
 **A line that asks for something similar** may have a skill called related only when `lines.yaml` lists it under `alsoRelated`. Those are the work itself and not another product, such as CI/CD for a build server.
+
+**Backwards.** The second of the three runs asks each posting's lines from the last to the first. When the model swaps the evidence of two lines, both sentences are real, but each line has its own answers, so both lines fail. To test that, `best` with a shift of 1 gives every line the best answer of the next one: 10 of 270 still pass, all where two lines in a row ask for nearly the same, such as Bicep and Terraform.
 
 **Which version is built** is decided on the record with 20 projects, over three runs of all twelve postings:
 
-1. A version is out when it misses a limit in the plan's table, over all lines or over the held-back ones. It is also out when fewer than 19 in 20 calls finish within 15 seconds. A call that the provider refused because of its rate limit is sent again and isn't counted as slow.
+1. A version is out when it misses a limit in the plan's table, over all lines or over the held-back ones. That includes the last row: at least 8 in 10 of all the skills, sentences and roles it shows must fit, on every line, also those with nothing on record. It is also out when fewer than 19 in 20 calls finish within 15 seconds. A call that the provider refused because of its rate limit is sent again and isn't counted as slow.
 2. Of the rest, the one that is right on the most lines wins, counting the first three kinds.
 3. Versions within 3 lines in 100 of the best are equal. Of those, the one with the fewest tokens in wins.
 4. If none is left, none is built, and the plan changes first.
 
 The record with 100 projects shows whether a large record needs a different version. One posting of 60 lines, made from P01 to P06, shows how long an answer gets, and whether long postings have to be split over calls that run at the same time.
+
+**A miss by the search or by the chat model?** For the 30 lines that only a description shows, the results are split by where the search has the right sentence: in the line's own ten passages, only in another line's, or in none, which a shortlist doesn't send at all.
 
 **The order of the projects** is checked without calls. "C# and" goes in front of every line that the record shows in other words or in a description, if a project that shows it also shows C#. The new order is built if such a project is among the first three on at least 10 more lines in 100 than with the newest first.
 
@@ -73,6 +79,21 @@ dotnet run --no-build -c Release --project experiments/JobMatchTrial -- check se
 **The stand-in:** it isn't built, because it misses two of the three limits. On the other eight postings the chosen score gave 16 right rows of 19, for 15 of 36 lines. No other score helps: a low one adds more wrong rows, and at 0.30 it still finds the work for only 8 of the 18 held-back lines.
 
 69 sentences weren't in `lines.yaml` and are in `judged.yaml`. Four of them fit.
+
+### Where the search has the right sentence (29 December, no calls)
+
+For the 30 lines that only a description shows:
+
+| | 20 projects | 100 projects |
+| --- | --- | --- |
+| In the line's own ten passages | 26 | 26 |
+| Only in another line's ten | 3 | 1 |
+| In no line's ten, so a shortlist doesn't send it | 1 | 3 |
+| Its passage is ranked 1 to 3, 4 to 10, or lower | 23, 4, 3 | 18, 4, 8 |
+
+So a shortlist can find at most 89 of the 90 lines with work on record, and 87 with 100 projects.
+
+Of the ten held-back lines, nine rank 1 to 4 and one ranks 41, which only comes back through another line. With 100 projects, four of them rank 5, 15, 28 and 123. The lines were written before anyone looked at their ranks, and none was added or changed afterwards, because choosing lines by rank would favour one version.
 
 ### What the chat model reads
 

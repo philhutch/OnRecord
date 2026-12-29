@@ -14,7 +14,8 @@ using OnRecord.Infrastructure.LocalSearch;
 // run    <search model> <record> <reads> <passes> <postings: all, tuning, or P01,P02...>
 // long   <search model> <record> <reads> <passes> <lines in one call>
 // count  <search model> <record>                            Counts the tokens of the parts that change from posting to posting. Free.
-// best   <search model> <record>                            Prints CALL lines with the best answer each version could give, to test the scoring. No calls.
+// best   <search model> <record> [shift]                    Prints CALL lines with the best answer each version could give, to test the scoring. With a
+//                                                           shift of 1, every line gets the answer of the next one, which has to fail. No calls.
 // score  <search model> <record> <log>...                   Scores the CALL lines in the logs. No calls.
 const string Model = "claude-haiku-5-5";
 const int MaxOutput = 16_000;
@@ -54,7 +55,7 @@ switch (args[0])
             "tuning" => suite.Postings.Where(p => !p.HeldBack).Select(p => p.Id),
             var some => some.Split(','),
         };
-        var jobs = Enumerable.Range(1, int.Parse(args[4])).SelectMany(pass => ids.Select(id => (Id: id, Pass: pass, Lines: Texts(id))));
+        var jobs = Enumerable.Range(1, int.Parse(args[4])).SelectMany(pass => ids.Select(id => (Id: id, Pass: pass, Lines: Texts(id, pass))));
         return await CallAsync(record, args[2], Enum.Parse<Reads>(args[3], true), jobs, 4);
     }
 
@@ -81,7 +82,7 @@ switch (args[0])
         return 0;
 
     case "best":
-        BestAnswers(await TrialRecord.LoadAsync(args[2], embedder), args[2]);
+        BestAnswers(await TrialRecord.LoadAsync(args[2], embedder), args[2], args.Length > 3 ? int.Parse(args[3]) : 0);
         return 0;
 
     case "score":
@@ -92,9 +93,21 @@ switch (args[0])
         return 2;
 }
 
-string[] Texts(string id) => id.StartsWith("long-", StringComparison.Ordinal)
+string[] Texts(string id, int pass = 1) => id.StartsWith("long-", StringComparison.Ordinal)
     ? LongPart(id)
-    : suite.Postings.Single(p => p.Id == id).Lines.Select(l => l.Text).ToArray();
+    : Asked(id, pass).Select(l => l.Text).ToArray();
+
+// The second of every three runs asks the lines from the last to the first, to see whether the order matters.
+Line[] Asked(string id, int pass)
+{
+    var lines = suite.Postings.Single(p => p.Id == id).Lines.ToArray();
+    if (pass % 3 == 2)
+    {
+        Array.Reverse(lines);
+    }
+
+    return lines;
+}
 
 string[] LongPart(string id)
 {
@@ -162,16 +175,18 @@ async Task CountAsync(TrialRecord record, string size)
 }
 
 // The answers from lines.yaml, written the way the model would. A shortlist can only point to sentences it was given.
-void BestAnswers(TrialRecord record, string size)
+void BestAnswers(TrialRecord record, string size, int shift)
 {
     var answers = new Answers(suite, record, judged);
     foreach (var reads in Enum.GetValues<Reads>())
     {
-        foreach (var posting in suite.Postings)
+        foreach (var (posting, pass) in suite.Postings.SelectMany(p => new[] { (p, 1), (p, 2), (p, 3) }))
         {
             var shown = reads == Reads.Shortlist ? posting.Lines.SelectMany(l => record.Pick(l.Text)).ToHashSet() : [.. record.Sentences];
-            var lines = posting.Lines.Select((line, i) =>
+            var asked = Asked(posting.Id, pass);
+            var lines = asked.Select((_, i) =>
             {
+                var line = asked[(i + shift) % asked.Length];
                 var closest = line.Kind == "similar";
                 var sentence = line.Kind is "nothing" or "years" ? null : record.Sentences.FirstOrDefault(s => shown.Contains(s) && answers.Fits(line, s) == true)?.Number;
                 var skills = line.Skills.Take(2).ToArray();
@@ -183,7 +198,7 @@ void BestAnswers(TrialRecord record, string size)
                     ["role"] = line.Kind == "years" ? record.Knowledge.Roles[0].Id : null,
                 };
             });
-            Console.WriteLine("CALL " + JsonSerializer.Serialize(new Call(Path.GetFileName(size), reads.ToString(), posting.Id, 1, 0, 0, 0, "ToolCalls", 1, 1, JsonSerializer.SerializeToElement(new { lines }), "")));
+            Console.WriteLine("CALL " + JsonSerializer.Serialize(new Call(Path.GetFileName(size), reads.ToString(), posting.Id, pass, 0, 0, 0, "ToolCalls", 1, 1, JsonSerializer.SerializeToElement(new { lines }), "")));
         }
     }
 }
@@ -192,9 +207,14 @@ int Check(TrialRecord record, string path)
 {
     var problems = new List<string>();
     var skills = record.Knowledge.Skills.Select(s => s.Name).ToHashSet();
-    foreach (var name in suite.Shows.Keys.Concat(suite.Lines.SelectMany(x => x.Line.Skills.Concat(x.Line.AlsoRelated))).Distinct().Where(n => !skills.Contains(n)))
+    foreach (var name in suite.Shows.Keys.Concat(suite.Lines.SelectMany(x => x.Line.Skills.Concat(x.Line.AlsoRelated).Concat(x.Line.AlsoFine))).Distinct().Where(n => !skills.Contains(n)))
     {
         problems.Add($"No skill is called {name}");
+    }
+
+    foreach (var role in suite.Lines.SelectMany(x => x.Line.Roles).Distinct().Where(r => record.Knowledge.Roles.All(x => x.Id != r)))
+    {
+        problems.Add($"No role is called {role}");
     }
 
     foreach (var start in suite.Shows.Values.SelectMany(s => s).Concat(suite.Lines.SelectMany(x => x.Line.Sentences)).Distinct())
@@ -229,9 +249,23 @@ int Check(TrialRecord record, string path)
         Console.WriteLine($"  {kind}: a fitting sentence is among the passages picked for {lines.Length - missed.Length} of {lines.Length}. Missed: {string.Join("; ", missed)}");
     }
 
+    foreach (var (posting, line) in suite.Lines.Where(x => x.Line.Kind == "description"))
+    {
+        var (rank, where) = Place(record, answers, posting, line);
+        Console.WriteLine($"  PLACE {posting.Id}{(posting.HeldBack ? "*" : "")} ranked {rank}, {where}: {line.Text}");
+    }
+
     Order(record);
     StandIn(record, answers);
     return problems.Count;
+}
+
+// Where the search has the right sentence for a line that only a description shows: the rank of its passage, and whose ten it is in.
+static (int? Rank, string Where) Place(TrialRecord record, Answers answers, Posting posting, Line line)
+{
+    bool Right(Sentence s) => answers.Fits(line, s) == true;
+    return (record.Rank(line.Text, Right),
+        record.Pick(line.Text).Any(Right) ? "in the line's own ten" : posting.Lines.Any(l => record.Pick(l.Text).Any(Right)) ? "only in another line's ten" : "in no line's ten");
 }
 
 // The order: with "C# and" in front of the line, is a project that shows the rest of it among the first three?
@@ -317,9 +351,10 @@ int Score(TrialRecord record, string size, string[] logs)
     var checkedCalls = calls.Select(call =>
     {
         var posting = suite.Postings.Single(p => p.Id == call.Posting);
-        var picks = new Picks(record, Texts(posting.Id), Enum.Parse<Reads>(call.Reads), call.Answer);
-        return (Call: call, Posting: posting, picks.Dropped, Outcomes: posting.Lines.Select((line, i) => answers.Check(line, picks[i + 1])).ToArray());
+        var picks = new Picks(record, Texts(posting.Id, call.Pass), Enum.Parse<Reads>(call.Reads), call.Answer);
+        return (Call: call, Posting: posting, picks.Dropped, Outcomes: Asked(posting.Id, call.Pass).Select((line, i) => answers.Check(line, picks[i + 1])).ToArray());
     }).ToArray();
+    var places = suite.Lines.Where(x => x.Line.Kind == "description").ToDictionary(x => x.Line, x => Place(record, answers, x.Posting, x.Line));
 
     foreach (var version in checkedCalls.GroupBy(c => c.Call.Reads).OrderBy(g => Enum.Parse<Reads>(g.Key)))
     {
@@ -336,12 +371,23 @@ int Score(TrialRecord record, string size, string[] logs)
             var similar = Of("similar");
             var nothing = Of("nothing");
             var found = Of("words").Concat(Of("description")).Concat(similar).ToArray();
+            var every = some.SelectMany(c => c.Outcomes).ToArray();
+            var (shown, loose) = (every.Sum(o => o.Shown), every.Sum(o => o.Loose.Length));
             Console.WriteLine($"  {label}: other words {Share("words", 0.9)}, description {Share("description", 0.9)}, similar {Share("similar", 0.8)}, "
                 + $"similar called related {similar.Count(o => o.CalledRelated)}/{similar.Length}{(similar.Count(o => o.CalledRelated) <= 0.1 * similar.Length ? "" : " ABOVE THE LIMIT")}, "
                 + $"nothing: picked {nothing.Count(o => !o.Passed)}/{nothing.Length}{(nothing.Count(o => !o.Passed) <= 0.2 * nothing.Length ? "" : " ABOVE THE LIMIT")}, "
                 + $"as related {nothing.Count(o => o.CalledRelated)}/{nothing.Length}{(nothing.Count(o => o.CalledRelated) <= nothing.Length / 30.0 ? "" : " ABOVE THE LIMIT")}. "
-                + $"FOUND {found.Count(o => o.Passed)}/{found.Length}. Skills outside the answers: {found.Sum(o => o.LooseSkills.Length)}. Dropped by the checks: {some.Sum(c => c.Dropped)}. Not judged yet: {found.Sum(o => o.Unjudged.Length)}");
+                + $"FOUND {found.Count(o => o.Passed)}/{found.Length}. "
+                + $"Fits, of everything shown: {shown - loose}/{shown}{(shown - loose >= 0.8 * shown ? "" : " BELOW THE LIMIT")}. Dropped by the checks: {some.Sum(c => c.Dropped)}. Not judged yet: {every.Sum(o => o.Open.Length)}");
         }
+
+        Console.WriteLine($"  found by run (the second one backwards): {string.Join(", ", version.GroupBy(c => c.Call.Pass).OrderBy(g => g.Key).Select(g => g.SelectMany(c => c.Outcomes).Where(o => o.Line.Kind is "words" or "description" or "similar").ToArray()).Select(o => $"{o.Count(x => x.Passed)}/{o.Length}"))}");
+
+        // A miss by the search, or by the chat model? Everything and Pointers send every sentence, a shortlist only those in some line's ten.
+        var described = version.SelectMany(c => c.Outcomes).Where(o => places.ContainsKey(o.Line)).ToArray();
+        string Split(IEnumerable<IGrouping<string, Outcome>> groups) => string.Join(", ", groups.Select(g => $"{g.Key} {g.Count(o => o.Passed)}/{g.Count()}"));
+        Console.WriteLine($"  only a description shows it, found when the right sentence is {Split(described.GroupBy(o => places[o.Line].Where).OrderBy(g => g.Key))}"
+            + $"; when its passage is ranked {Split(described.GroupBy(o => places[o.Line].Rank switch { <= 3 => "1 to 3", <= 10 => "4 to 10", _ => "lower" }).OrderBy(g => g.Key))}");
 
         var all = version.Select(c => c.Call).ToArray();
         var times = all.Select(c => c.Seconds).Order().ToArray();
@@ -369,10 +415,10 @@ int Score(TrialRecord record, string size, string[] logs)
         var nothing = outcomes.Where(o => o.Line.Kind == "nothing").ToArray();
         var passes = version.GroupBy(c => c.Pass).Select(p => p.Max(c => c.Seconds)).Order().ToArray();
         Console.WriteLine($"\n== {name}, {version.Key.Reads}, 60 lines in {version.Key.Parts} calls, {passes.Length} runs: FOUND {found.Count(o => o.Passed)}/{found.Length}, nothing: picked {nothing.Count(o => !o.Passed)}/{nothing.Length}. "
-            + $"Ready after {string.Join(" and ", passes.Select(t => $"{t:0.0} s"))}. Most tokens out in one call {version.Max(c => c.Output):N0}, all together {version.GroupBy(c => c.Pass).Average(p => p.Sum(c => c.Output)):N0}; in {version.GroupBy(c => c.Pass).Average(p => p.Sum(c => c.Input)):N0}. Cut off: {version.Count(c => c.Stop == nameof(ChatStopReason.TooLong))}, without a tool call: {version.Count(c => c.Answer is null)}, not judged yet: {outcomes.Sum(o => o.Unjudged.Length)}");
-        foreach (var (line, sentence) in outcomes.SelectMany(o => o.Unjudged.Select(s => (o.Line.Text, s.Text))).Distinct())
+            + $"Ready after {string.Join(" and ", passes.Select(t => $"{t:0.0} s"))}. Most tokens out in one call {version.Max(c => c.Output):N0}, all together {version.GroupBy(c => c.Pass).Average(p => p.Sum(c => c.Output)):N0}; in {version.GroupBy(c => c.Pass).Average(p => p.Sum(c => c.Input)):N0}. Cut off: {version.Count(c => c.Stop == nameof(ChatStopReason.TooLong))}, without a tool call: {version.Count(c => c.Answer is null)}, not judged yet: {outcomes.Sum(o => o.Open.Length)}");
+        foreach (var (line, pick) in outcomes.SelectMany(o => o.Open.Select(p => (o.Line.Text, p))).Distinct())
         {
-            Console.WriteLine($"JUDGE {line} | {sentence}");
+            Console.WriteLine($"JUDGE {line} | {pick}");
         }
     }
 
@@ -389,14 +435,14 @@ int Score(TrialRecord record, string size, string[] logs)
         Console.WriteLine($"[{posting.Id}{(posting.HeldBack ? "*" : "")} {line.Kind}] {line.Text}: {outcomes.Count(o => o.Passed)}/{outcomes.Length} passed");
         foreach (var pick in outcomes.GroupBy(o => (Shape(o.Picks), o.Why)).OrderByDescending(g => g.Count()))
         {
-            Console.WriteLine($"    {pick.Count()}x {pick.Key.Why}: {pick.Key.Item1}");
+            Console.WriteLine($"    {pick.Count()}x {pick.Key.Why}: {pick.Key.Item1}{(pick.First().Loose is { Length: > 0 } loose && line.Kind != "nothing" ? $" [doesn't fit: {string.Join("; ", loose)}]" : "")}");
         }
     }
 
-    var open = checkedCalls.SelectMany(c => c.Outcomes).SelectMany(o => o.Unjudged.Select(s => (o.Line.Text, s.Text))).Distinct().OrderBy(x => x).ToArray();
-    foreach (var (line, sentence) in open)
+    var open = checkedCalls.SelectMany(c => c.Outcomes).SelectMany(o => o.Open.Select(p => (o.Line.Text, p))).Distinct().OrderBy(x => x).ToArray();
+    foreach (var (line, pick) in open)
     {
-        Console.WriteLine($"JUDGE {line} | {sentence}");
+        Console.WriteLine($"JUDGE {line} | {pick}");
     }
 
     return open.Length == 0 ? 0 : 1;
