@@ -1,0 +1,16 @@
+Backend Developer (Contract, 6 months)
+Northwind Traders
+
+About the role (hybrid, Seattle)
+Keep the order import running while we move it to a new server.
+
+Required skills (C#, Azure SQL)
+Experience in a similar role
+Willing to travel
+Certification is a plus
+Clear writing
+
+Nice to have (Kafka, Terraform)
+
+Benefits (for everyone)
+Dental plan

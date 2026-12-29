@@ -89,9 +89,7 @@ public sealed partial class PostingReader
                     continue;
                 }
 
-                // "You must be entitled to work in the US." often closes a list of nice-to-haves.
-                var isAmongNiceToHaves = section.Kind == SectionKind.NiceToHave || optional is not null;
-                var isNiceToHave = IsNiceToHave(line) || (isAmongNiceToHaves && !IsMandatory(line));
+                var isNiceToHave = IsNiceToHave(line, isAmongOthers: section.Kind == SectionKind.NiceToHave || optional is not null);
                 if (placeOf.TryAdd(line.Text, requirements.Count))
                 {
                     requirements.Add(new RequirementLine(line.Text, isNiceToHave));
@@ -119,9 +117,9 @@ public sealed partial class PostingReader
 
         var lines = section.Lines;
         return section.HasBullets
-            ? lines.Where((l, i) => l.IsBullet
+            ? lines.Where((l, i) => l.IsHeadingToo || (l.IsBullet
                 ? !(l.LeadsIn && i + 1 < lines.Count && lines[i + 1].IsUnder(l) && !Names(l))
-                : l.IsHeadingToo || Asks(l) || (!l.EndsSentence && _namesASkill(l.Text) && !IsSomethingElse(l)))
+                : Asks(l) || (!l.EndsSentence && _namesASkill(l.Text) && !IsSomethingElse(l))))
             : lines.Take(EndOfTheList(lines)).Where(l => !IsSomethingElse(l));
     }
 
@@ -132,14 +130,15 @@ public sealed partial class PostingReader
     private int EndOfTheList(List<PostingLine> lines)
     {
         var last = lines.FindLastIndex(l => l.IsHeadingToo || Asks(l) || (_namesASkill(l.Text) && !IsSomethingElse(l)));
-        var benefits = Enumerable.Range(last + 1, lines.Count - last - 1).Where(i => lines[i].Has(PostingPhrases.Benefits)).Take(2).ToList();
+        var benefits = Enumerable.Range(last + 1, lines.Count - last - 1).Where(i => HasABenefit(lines[i])).Take(2).ToList();
         return benefits.Count < 2 ? lines.Count : Math.Max(last + 1, benefits[0] - 1);
     }
 
     /// <summary>A line in a posting without a requirements heading.</summary>
     private bool CountsWithoutAList(Section section, PostingLine line) => section.Kind switch
     {
-        SectionKind.Duties => Asks(line) || (_namesASkill(line.Text) && !IsSomethingElse(line)),
+        // "Other duties as required" is one more duty.
+        SectionKind.Duties => Asks(line, Sometimes().Replace(line.Words, "")) || (_namesASkill(line.Text) && !IsSomethingElse(line)),
         SectionKind.None when _isBareList => !IsSomethingElse(line) && (line.Has(PostingPhrases.Requirement) || !line.StartsWith(PostingPhrases.AboutTheJob)),
         SectionKind.None => line.IsBullet
             ? !IsSomethingElse(line)
@@ -160,7 +159,7 @@ public sealed partial class PostingReader
         {
             if (section.Kind != SectionKind.Unknown)
             {
-                isDivided = section is { IsRequirements: true, Lines.Count: 0 };
+                isDivided = section.IsRequirements && section.Lines.TrueForAll(l => l.IsHeadingToo);
             }
             else
             {
@@ -223,10 +222,8 @@ public sealed partial class PostingReader
     private static List<PostingLine> ItemsOnOneLine(PostingLine line)
     {
         var kind = PostingHeading.KindBeforeColon(line.Text);
-        var start = kind is null ? 0 : line.Text.IndexOf(':') + 1;
-        var items = line.Text[start..].Split([',', ';', '|', '•', '·'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .Select(i => new PostingLine(LeadingAnd().Replace(i, "")) { Bullet = "•" })
-            .ToList();
+        var start = kind is null ? 0 : PostingHeading.ColonOf(line.Text) + 1;
+        var items = PostingText.Items(line.Text[start..]).ConvertAll(i => new PostingLine(LeadingAnd().Replace(i, "")) { Bullet = "•" });
         if (kind == SectionKind.Other || items.Count < MinItemsOnOneLine || !items.TrueForAll(i => i.Text.Split(' ').Length <= MaxItemWords && !i.EndsSentence))
         {
             return [line];
@@ -235,17 +232,38 @@ public sealed partial class PostingReader
         return start == 0 ? items : [new PostingLine(line.Text[..start]), .. items];
     }
 
-    private static bool Asks(PostingLine line) => (line.Has(PostingPhrases.Requirement) || IsAPlus().IsMatch(line.Words)) && !IsSomethingElse(line);
+    private static bool Asks(PostingLine line) => Asks(line, line.Words);
+
+    private static bool Asks(PostingLine line, string words) =>
+        (PostingText.Has(words, PostingPhrases.Requirement) || IsAPlus().IsMatch(words)) && !IsSomethingElse(line);
 
     /// <summary>Whether a line above a list says something the list doesn't: a number of years, or a skill.</summary>
     private bool Names(PostingLine line) => line.Text.Any(char.IsAsciiDigit) || _namesASkill(line.Text);
 
-    private static bool IsNiceToHave(PostingLine line) =>
-        line.Has(PostingPhrases.NotRequired)
-        || ((line.Has(PostingPhrases.NiceToHave) || IsAPlus().IsMatch(line.Words) || PostingHeading.KindBeforeColon(line.Text) == SectionKind.NiceToHave)
-            && !IsMandatory(line));
+    /// <summary>
+    /// Whether a line is a nice-to-have, by its own words or by the list it is in. What it says is required wins, because "You must be
+    /// entitled to work in the US." often closes a list of nice-to-haves.
+    /// </summary>
+    private static bool IsNiceToHave(PostingLine line, bool isAmongOthers = false)
+    {
+        var isNiceToHave = isAmongOthers || line.Has(PostingPhrases.NiceToHave) || IsAPlus().IsMatch(line.Words)
+            || PostingHeading.KindBeforeColon(line.Text) == SectionKind.NiceToHave;
 
-    private static bool IsMandatory(PostingLine line) => line.Has(PostingPhrases.Must) && !NotMandatory().IsMatch(line.Words);
+        // Each clause for itself: "You must travel as required", "C# is required, Kafka is not required".
+        foreach (var clause in PostingText.Sentences(line.Text).SelectMany(s => ClauseEnd().Split(s)))
+        {
+            var words = Sometimes().Replace(PostingText.WordsOf(clause), "");
+            var rest = NotRequired().Replace(words, "");
+            if (PostingText.Has(rest, PostingPhrases.Must))
+            {
+                return false;
+            }
+
+            isNiceToHave |= rest.Length < words.Length;
+        }
+
+        return isNiceToHave;
+    }
 
     /// <summary>Whether a line is about the company, pay, benefits, applying or the law, or is only a link or a label.</summary>
     private static bool IsSomethingElse(PostingLine line) =>
@@ -253,8 +271,11 @@ public sealed partial class PostingReader
         || NotWords().IsMatch(line.Text)
         || PostingHeading.IsFact(line.Text)
         || (Money().IsMatch(line.Text) && (line.Has(PostingPhrases.Pay) || !line.Has(PostingPhrases.Requirement)))
-        || ((line.Has(PostingPhrases.Benefits) || line.Has(PostingPhrases.Closing) || line.StartsWith(PostingPhrases.Offered)) && !line.Has(PostingPhrases.SubjectOfTheWork))
+        || ((HasABenefit(line) || line.Has(PostingPhrases.Closing) || line.StartsWith(PostingPhrases.Offered)) && !line.Has(PostingPhrases.SubjectOfTheWork))
         || (line.StartsWith(PostingPhrases.AboutTheCompany) && !line.Has(PostingPhrases.CompanyAsks));
+
+    private static bool HasABenefit(PostingLine line) =>
+        PostingPhrases.Benefits.Any(b => line.Has([b]) && !line.Has(PostingPhrases.Field.Select(f => $"{b} {f}")));
 
     private sealed class Section(SectionKind kind, string? title)
     {
@@ -270,7 +291,10 @@ public sealed partial class PostingReader
         public bool HasBullets => Lines.Exists(l => l.IsBullet);
     }
 
-    [GeneratedRegex(@"[$€£]\s?\d|\b\d{2,3}\s?k\b|\b\d{2,3},\d{3}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    /// <summary>"$45 an hour", "90k-110k", "95,000 to 110,000 a year", but not "10,000 to 100,000 users".</summary>
+    [GeneratedRegex(
+        @"[$€£]\s?\d|\b(?<!,)\d{2,3}(?:\s?k|,\d{3})\b(?!,\d|\+?\s+(?!(?:a|an|annual|annually|base|cad|depending|dollars|eur|gbp|gross|per|plus|usd|yearly)\b)\p{L})",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Money();
 
     /// <summary>An email address anywhere, or a line of only web addresses or tags, such as #LI-Hybrid.</summary>
@@ -281,9 +305,17 @@ public sealed partial class PostingReader
     [GeneratedRegex(@" an? (?:\w+ )?(?:advantage|asset|bonus|plus) (?=$|(?:and|as|but|for|here|if|in|not|or|to|when) )")]
     private static partial Regex IsAPlus();
 
-    /// <summary>"No experience with Kafka is required", "Weekend work as required".</summary>
-    [GeneratedRegex(@" (?:as|if|when|where|(?:no|not|none)(?: \S+){0,5}) (?:must|required|mandatory) ")]
-    private static partial Regex NotMandatory();
+    /// <summary>"Weekend work as required", "travel, where this is needed".</summary>
+    [GeneratedRegex(@" (?:as|if|unless|when|where)(?: (?:be|is|it|may|might|otherwise|this)){0,3} (?:mandatory|needed|required)(?= )")]
+    private static partial Regex Sometimes();
+
+    /// <summary>"No experience with Kafka is required", "none of these is a must", but not "no less than five years required".</summary>
+    [GeneratedRegex(@" (?:neither|never|no|none|not)(?! (?:fewer|less|only) )(?: (?!must )\S+){0,10}? (?:an? must|must haves|essential|mandatory|necessary|needed|required)(?= )")]
+    private static partial Regex NotRequired();
+
+    /// <summary>Where one thing that a sentence says ends and the next one starts. A comma in "no Java, Kafka or Oracle required" only divides a list.</summary>
+    [GeneratedRegex(@"[;:]\s|\s[-–—]\s|\bbut\b|,(?![^.;:]{0,80}\b(?:and|nor|or)\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ClauseEnd();
 
     [GeneratedRegex(@"^(?:and|or)\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LeadingAnd();

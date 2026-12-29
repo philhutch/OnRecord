@@ -42,7 +42,7 @@ internal sealed record PostingLine(string Text)
     /// <summary>It ends as a line above a list does: "You have:", "You have...".</summary>
     public bool LeadsIn => Text[^1] is ':' or '…' || Text.EndsWith("...", StringComparison.Ordinal);
 
-    public bool Has(IEnumerable<string> phrases) => phrases.Any(p => Words.Contains($" {p} ", StringComparison.Ordinal));
+    public bool Has(IEnumerable<string> phrases) => PostingText.Has(Words, phrases);
 
     public bool StartsWith(IEnumerable<string> phrases) => phrases.Any(p => Words.StartsWith($" {p} ", StringComparison.Ordinal));
 
@@ -101,6 +101,13 @@ internal static partial class PostingText
 
     public static bool EndsSentence(string text) =>
         SentenceStop().IsMatch(text) && !text.EndsWith("...", StringComparison.Ordinal) && !ShortForm().IsMatch(text);
+
+    /// <summary>Whether one of the phrases is in a text, as whole words.</summary>
+    /// <param name="words">The text as in <see cref="WordsOf"/>.</param>
+    public static bool Has(string words, IEnumerable<string> phrases) => phrases.Any(p => words.Contains($" {p} ", StringComparison.Ordinal));
+
+    /// <summary>The parts of a list on one line. Amounts and brackets stay whole: "C#, message queues (Kafka, RabbitMQ), budgets over $250,000".</summary>
+    public static List<string> Items(string text) => Item().Matches(text).Select(m => m.Value.Trim()).Where(i => i.Length > 0).ToList();
 
     /// <summary>The text in lower case with one space around every word, and nothing else but the signs in "C#", "5+" and "$90".</summary>
     public static string WordsOf(string text)
@@ -205,7 +212,7 @@ internal static partial class PostingText
 
         // Two sentences that go on in lower case show that the text was cut. Only then can a line that starts with a capital
         // belong to the one above.
-        var isCut = lines.Zip(lines.Skip(1)).Count(pair => GoesOn(pair.First, pair.Second, width, isCut: false)) >= 2;
+        var isCut = lines.Zip(lines.Skip(1)).Count(pair => GoesOn(pair.First, pair.Second, width, isCut: null)) >= 2;
         var joined = new List<PostingLine>();
         foreach (var line in lines)
         {
@@ -229,7 +236,8 @@ internal static partial class PostingText
         return joined;
     }
 
-    private static bool GoesOn(PostingLine above, PostingLine line, int width, bool isCut)
+    /// <param name="isCut">Whether other lines of the text were cut, or null while that is still the question.</param>
+    private static bool GoesOn(PostingLine above, PostingLine line, int width, bool? isCut)
     {
         if (line.IsBullet || line.AfterBlank || line.IsMarked || above.IsMarked)
         {
@@ -246,9 +254,11 @@ internal static partial class PostingText
             return false;
         }
 
-        var goesOn = char.IsLower(line.Text[0]) || line.Text[0] == '(' || OpenEnd().IsMatch(above.Text);
+        // "Software that people depend on" can be a whole line, so one of those shows nothing by itself.
+        var goesOn = char.IsLower(line.Text[0]) || line.Text[0] == '(' || OpenEnd().IsMatch(above.Text)
+            || (isCut is not false && Preposition().IsMatch(above.Text));
         var neededWidth = above.Length + 1 + line.Text.Split(' ', 2)[0].Length;
-        return neededWidth > width * (goesOn ? 0.8 : 0.9) && (goesOn || isCut);
+        return neededWidth > width * (goesOn ? 0.8 : 0.9) && (goesOn || isCut is true);
     }
 
     /// <summary>A paragraph's sentences, each as a line. A bullet stays whole.</summary>
@@ -261,7 +271,7 @@ internal static partial class PostingText
     }
 
     /// <summary>A full stop inside a name (.NET, Node.js) or in a short form (e.g.) ends nothing.</summary>
-    private static IEnumerable<string> Sentences(string paragraph)
+    public static IEnumerable<string> Sentences(string paragraph)
     {
         var start = 0;
         foreach (Match gap in SentenceGap().Matches(paragraph))
@@ -288,6 +298,9 @@ internal static partial class PostingText
 
     [GeneratedRegex(@"\s*[•●▪■◦‣]\s*")]
     private static partial Regex InlineBullet();
+
+    [GeneratedRegex(@"(?:\([^()]*\)|(?<=\d),(?=\d)|[^,;|•·])+")]
+    private static partial Regex Item();
 
     [GeneratedRegex(@"^#{1,6}\s+")]
     private static partial Regex MarkdownHeading();
@@ -317,8 +330,11 @@ internal static partial class PostingText
     private static partial Regex ShortForm();
 
     /// <summary>A line that can't end where it does, because the sentence goes on.</summary>
-    [GeneratedRegex(@"(?:[,&/(]|\b(?:and|or|with|of|in|to|for|the|a|an|as|by|on))$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:[,&/(]|\b(?:and|or|the|a|an))$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OpenEnd();
+
+    [GeneratedRegex(@"\b(?:as|by|for|in|of|on|to|with)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Preposition();
 
     [GeneratedRegex(@"&|'ll\b|'re\b|'ve\b|'d\b|n't\b|(?<=\b(?:what|who|here|it|that|there))'s\b")]
     private static partial Regex Contraction();

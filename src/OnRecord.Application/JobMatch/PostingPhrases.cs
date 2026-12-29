@@ -9,7 +9,7 @@ internal static class PostingPhrases
     /// <summary>Words that can be in any heading and don't tell its kind.</summary>
     public static readonly HashSet<string> HeadingFiller = Words("""
         a about added additional all an and applicant applicants are area areas as at basic be but by can candidate candidates
-        considered core critical current details does else essential estimated even expected following for from general got hard
+        considered core critical current details does else employee essential estimated even expected following for from general got hard
         here how i ideal if important in include included includes is it its key kind like list main mandatory me minimum more
         most my necessary new non not now of on or other our person personal please points poster primary professional program
         ready related relevant section should some specific succeed success successful table that the their these they this to
@@ -19,7 +19,7 @@ internal static class PostingPhrases
     public static readonly HashSet<string> RequiredHeading = Words("""
         abilities ability attributes background bring capabilities certificates certification certifications characteristics clearance
         competence competences competencies competency credentials criteria education educational environment experience
-        experiences expertise framework frameworks have haves knowledge language languages licence licences license licenses look
+        experiences expertise framework frameworks have haves knowledge language languages licence licences license licenses licensing look
         looking must need needed needs prerequisite prerequisites proficiencies profile qualification
         qualifications qualify qualities require required requirement requirements requires seeking skill skills skillset
         skillsets soft stack stacks strengths takes tech technical technologies technology tool toolbox tooling tools toolkit traits
@@ -34,7 +34,10 @@ internal static class PostingPhrases
     public static readonly string[] RequiredBesideNiceToHave =
         ["basic", "essential", "mandatory", "minimum", "must", "required", "requirements and"];
 
-    /// <summary>The words for a nice-to-have that are only about one with "have": "Good to have", but not "Good working environment".</summary>
+    /// <summary>
+    /// The words for a nice-to-have that are only about one with "have" or "if": "Good to have", "Even better if you", but not "Good
+    /// working environment".
+    /// </summary>
     public static readonly HashSet<string> Praise = Words("better good great");
 
     public static readonly HashSet<string> DutiesHeading = Words("""
@@ -47,20 +50,23 @@ internal static class PostingPhrases
     /// <summary>What job sites put beside a posting. "Location: Seattle" is skipped without ending the list it is in.</summary>
     public static readonly HashSet<string> Fact = Words("""
         annual arrangement base category client closing company compensation contact contract country date dates department duration employer
-        employment hourly hours id industries industry length level location locations number openings pay posted range rate reference
-        relocation req requisition salary schedule scheduled seniority setting shift sponsorship start status term terms title transparency
-        travel type types visa wage weekly
+        employment hourly hours id industries industry length level location locations notice number openings pay period posted range rate
+        reference relocation req requisition salary schedule scheduled seniority setting shift sponsorship start status term terms title
+        transparency travel type types visa wage weekly
         """);
 
     /// <summary>A line of only these is such a fact without its name: "Full-time, permanent", "Hybrid".</summary>
     public static readonly HashSet<string> SetUp =
         Words("contract freelance full fully hybrid office onsite part permanent remote remotely site temporary time");
 
+    /// <summary>What such a line can be about: "Contract position", "This is a permanent role".</summary>
+    public static readonly HashSet<string> Job = Words("job position role work");
+
     /// <summary>Everything else that has a heading of its own: the company, the benefits, how to apply, legal statements.</summary>
     public static readonly HashSet<string> OtherHeading = [.. Fact, .. Words("""
         accessibility accommodation accommodations application applications apply applying believe belonging benefit benefits career
         commitment conditions culture disclaimer diversity eeo equal equality equity expect gain get growth hiring inclusion interested
-        interview join joining learn love next notice offer offering offers opportunities package perk perks policy privacy process receive
+        interview join joining learn love next offer offering offers opportunities package perk perks policy privacy process receive
         recruiter recruitment remuneration report reward rewards save share similar stages statement step steps story values vision why
         """)];
 
@@ -102,6 +108,10 @@ internal static class PostingPhrases
         ["we expect"] = SectionKind.Required,
         ["we expect from you"] = SectionKind.Required,
         ["what we expect"] = SectionKind.Required,
+        ["what we need to see"] = SectionKind.Required,
+        ["what we want to see"] = SectionKind.Required,
+        ["what we would like to see"] = SectionKind.Required,
+        ["what we would love to see"] = SectionKind.Required,
         ["what we expect from you"] = SectionKind.Required,
         ["what we will expect from you"] = SectionKind.Required,
         ["what do we expect from you"] = SectionKind.Required,
@@ -111,6 +121,7 @@ internal static class PostingPhrases
         ["what success looks like"] = SectionKind.Duties,
         ["the impact you will have"] = SectionKind.Duties,
         ["what you will get to do"] = SectionKind.Duties,
+        ["you will"] = SectionKind.Duties,
         ["job profile"] = SectionKind.Duties,
         ["role profile"] = SectionKind.Duties,
         ["us"] = SectionKind.Other,
@@ -137,6 +148,7 @@ internal static class PostingPhrases
         ["about the team"] = SectionKind.Other,
         ["about our team"] = SectionKind.Other,
         ["meet the team"] = SectionKind.Other,
+        ["join our team"] = SectionKind.Other,
         ["customer"] = SectionKind.Other,
         ["our customer"] = SectionKind.Other,
         ["about the customer"] = SectionKind.Other,
@@ -156,6 +168,7 @@ internal static class PostingPhrases
         ["physical requirements"] = SectionKind.Other,
         ["selection process"] = SectionKind.Other,
         ["technical interview"] = SectionKind.Other,
+        ["technical recruiter"] = SectionKind.Other,
         ["additional details"] = SectionKind.Other,
         ["additional information"] = SectionKind.Other,
         ["important information"] = SectionKind.Other,
@@ -216,14 +229,16 @@ internal static class PostingPhrases
     /// <summary>Makes one line a nice-to-have, unless one of <see cref="Must"/> says otherwise.</summary>
     public static readonly string[] NiceToHave =
     [
-        "a plus", "advantageous", "be helpful", "beneficial", "bonus points", "desirable", "good to have", "great to have", "ideally",
-        "is helpful", "nice to have", "optional", "preferable", "preferably", "preference", "preferred", "would help",
+        "a plus", "advantageous", "be helpful", "beneficial", "better if", "bonus points", "but it helps", "desirable", "good if",
+        "good to have", "great if", "great to have", "ideally", "is helpful", "it helps if", "nice if", "nice to have", "optional",
+        "preferable", "preferably", "preference", "preferred", "would help",
     ];
 
     /// <summary>Makes one line a requirement, also when it is among the nice-to-haves.</summary>
     public static readonly string[] Must = ["must", "required", "mandatory"];
 
-    public static readonly string[] NotRequired = ["not a must", "not essential", "not mandatory", "not required"];
+    /// <summary>Makes a heading one for nice-to-haves: "Other skills (not required)".</summary>
+    public static readonly string[] NotRequired = ["not a must", "not essential", "not mandatory", "not necessary", "not needed", "not required"];
 
     public static readonly string[] Benefits =
     [
@@ -241,6 +256,13 @@ internal static class PostingPhrases
         "vision care", "wellness", "work from home", "work life balance",
     ];
 
+    /// <summary>
+    /// Behind one of <see cref="Benefits"/> or <see cref="OtherHeading"/>, they make it what the work is about: "pension software",
+    /// "hiring experience".
+    /// </summary>
+    public static readonly string[] Field =
+        ["background", "domain", "experience", "expertise", "industry", "knowledge", "sector", "skills", "software", "systems"];
+
     /// <summary>How a line starts that says what the job gives, not what it takes.</summary>
     public static readonly string[] Offered =
         ["a chance", "an opportunity", "chance to", "opportunities", "opportunity", "possibilities", "possibility", "the chance", "the opportunity"];
@@ -251,12 +273,13 @@ internal static class PostingPhrases
         "an hour", "annual bonus", "base pay", "commensurate", "compensation", "hourly rate", "pay range", "pay rate", "per annum",
         "per hour", "performance bonus", "signing bonus",
 
-        "agencies", "all of the requirements", "all the requirements", "apply anyway", "apply by", "apply directly", "apply here", "apply now",
-        "apply online", "apply through", "apply today", "apply via", "background check", "background checks", "call me", "call us",
-        "contact me", "contact us", "cover letter", "criminal record", "email me", "email us", "email your", "encouraged to apply",
-        "every box", "every requirement", "for your interest", "hear from you", "learn more about", "only selected", "only shortlisted", "only those",
-        "phone calls", "please apply", "reference checks", "still apply", "to apply", "unsolicited", "we thank", "welcome to apply",
-        "will be contacted", "you to apply", "your cv", "your resume",
+        "accept applications", "accepting applications", "agencies", "all of the requirements", "all the requirements", "application deadline",
+        "apply anyway", "apply by", "apply directly", "apply here", "apply now", "apply online", "apply through", "apply today", "apply via",
+        "background check", "background checks", "call me", "call us", "contact me", "contact us", "cover letter", "criminal record",
+        "email me", "email us", "email your", "encouraged to apply", "every box", "every requirement", "for your interest", "get in touch",
+        "hear from you", "if interested", "if you are interested", "learn more about", "let me know", "let us know", "only selected",
+        "only shortlisted", "only those", "phone calls", "please apply", "reference checks", "still apply", "to apply", "unsolicited",
+        "we thank", "welcome to apply", "will be contacted", "you to apply", "your cv", "your resume",
 
         "accommodation", "accommodations", "diverse", "diversity", "equal employment", "equal opportunities", "equal opportunity", "inclusion",
         "inclusive",
@@ -271,14 +294,14 @@ internal static class PostingPhrases
     [
         "background in", "degree in", "experience in", "experience managing", "experience with", "experience working", "expertise in",
         "expertise with", "familiar with", "familiarity with", "knowledge of", "proficiency in", "proficient in", "proficient with",
-        "understanding of", "worked with",
+        "understanding of", "worked in", "worked with",
     ];
 
     /// <summary>Words that make an amount of money pay, and not a budget that someone managed.</summary>
     public static readonly string[] Pay =
     [
-        "annual", "annually", "base", "bonus", "cad", "compensation", "eur", "gbp", "hour", "hourly", "hr", "ote", "pay", "range", "rate",
-        "salary", "usd", "year", "yearly",
+        "annual", "annually", "base", "bonus", "cad", "compensation", "depending on experience", "eur", "gbp", "hour", "hourly", "hr", "ote",
+        "pay", "range", "rate", "salary", "usd", "year", "yearly",
     ];
 
     /// <summary>How a sentence about the company starts, unless it says what it <see cref="CompanyAsks"/> for.</summary>

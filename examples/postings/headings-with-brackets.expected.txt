@@ -1,0 +1,12 @@
+required      Required skills ([C#], [Azure SQL])
+required      Experience in a similar role
+required      Willing to travel
+nice to have  Certification is a plus
+required      Clear writing
+nice to have  Nice to have (Kafka, Terraform)
+skipped       Backend Developer (Contract, 6 months)
+skipped       Northwind Traders
+skipped       About the role (hybrid, Seattle)
+skipped       Keep the order import running while we move it to a new server.
+skipped       Benefits (for everyone)
+skipped       Dental plan
