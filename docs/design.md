@@ -36,7 +36,7 @@ Always use a custom property, never a colour code in a rule. That is what makes 
 | `--onrecord-input-border` | The edge of the ask box, chips and source links | |
 | `--onrecord-accent` | Links, focus rings, the current page and the one main action | Decoration, or several filled buttons side by side |
 | `--onrecord-on-accent` | Text and icons on an accent fill | |
-| `--onrecord-visitor` | The visitor's own messages | |
+| `--onrecord-visitor` | The visitor's own messages, and the words in them that are on record | |
 | `--onrecord-error` | Error text, always with words that explain it | |
 
 ![Each colour with its use, then the text sizes and corners, in both themes](design/style/colours-and-type.png)
@@ -54,14 +54,14 @@ A new colour needs a light value and a dark one. Dark values are written twice i
 - **Weight and size make the hierarchy.** Section headings are bold and only a little larger than the text. The landing page's name is the one large piece of type.
 - **Width:** content stays within `--onrecord-width` so lines are comfortable to read. The bar spans the window.
 - **Space:** `--onrecord-space` is the standard gap. Smaller gaps are mostly in steps of 4 px. Use space before adding a line or a box.
-- **Corners:** buttons 8 px, blocks and menus `--onrecord-radius`, the overview card and message bubbles 16 px, chips and source links fully round. Reuse one of these rather than adding another.
+- **Corners:** buttons 8 px, blocks and menus `--onrecord-radius`, the overview card and message bubbles 16 px, chips and source links fully round, code and marked words inside a line 4 px. Reuse one of these rather than adding another.
 - **Shadows:** only on something that floats over the page, such as the phone menu.
 
 ## Shared pieces
 
 Use these before making something new.
 
-![The top bar, ask box, chips, messages, source link, buttons, quiet block and status text, in both themes](design/style/shared-pieces.png)
+![The top bar, ask box, chips, messages, source link, buttons, quiet block, a line of a job posting with its matching words marked, and status text, in both themes](design/style/shared-pieces.png)
 
 | Piece | Class or file | When |
 | --- | --- | --- |
@@ -69,10 +69,13 @@ Use these before making something new.
 | Header button | `.onrecord-header-button` | A small action in the bar. Outlined, so it stays quieter than the page. |
 | Chip | `.onrecord-chip` | A question or action the visitor can tap instead of typing. Written the way a visitor would say it: "What has Jordan built on Azure?" |
 | Filled chip | `.onrecord-chip[data-action="overview"]` | The one suggested first step. Never two in a row. |
-| Text button | `.onrecord-text-button` | A minor action beside the main one, such as "Copy chat". |
+| Filled button | `.onrecord-job-submit` | The one main action of a form that is more than a question, such as "Match posting". It says what it does, because an arrow alone wouldn't. |
+| Text button | `.onrecord-text-button` | A minor action beside the main one, such as "Copy chat", or one that every line of a list has, such as "Ask about this". |
 | Print button | `.resume-print` | The main action of a reading page. |
 | Quiet block | `.resume-project`, `.onrecord-highlights li` | One item in a list of work. |
 | Source link | `.onrecord-source` | Where an answer came from. Small and muted, because it supports the answer. |
+| Result rows | `.onrecord-match-rows` | A list to scan line by line, such as the requirements of a job posting. Thin dividers instead of a box around each line, its action at the end, and what supports it underneath, small and muted. |
+| Marked words | `mark` in `.onrecord-match` | The words of a line that are on record. Tinted and bold, so they don't depend on colour, with hidden text that names them for screen readers. A mark says that a word was found, so use it for nothing else. |
 
 - A button does something on the page (`<button type="button">`). A link goes somewhere (`<a>`).
 - Icons are simple line drawings, 20 px, inline SVG in `currentColor`. An icon with no visible label has a hidden one.
@@ -96,6 +99,7 @@ Motion shows what changed, and never makes anyone wait.
 
 - Everything works at 390 px wide, with nothing cut off and no sideways scrolling of the page. A wide diagram can scroll inside its own box.
 - Main controls are at least 44 px tall. Small ones, such as source links, grow to 44 px on touch screens.
+- The ask box stays in view. A form that is taller than a small window, such as the paste box for a job posting, scrolls with the page and takes the place of the introduction, so its button stays in reach.
 - The bar keeps the name, "New chat" and a menu button on one row. The links and theme toggle move into the menu.
 - In short windows, such as a phone on its side, the bar scrolls away so the ask box has room.
 
@@ -113,7 +117,7 @@ Motion shows what changed, and never makes anyone wait.
 - **Contrast:** at least 4.5:1 for text and 3:1 for the edge of a control that needs one, in both themes. Check a new colour on the background, the surface and the visitor's bubble if it can appear there.
 - **Keyboard:** everything works without a mouse, with a visible focus ring. Don't remove the ring unless the element around it shows one instead, as the ask box does.
 - **Screen readers:** real headings, lists and labels. New answers are announced once.
-- **Contrast themes:** anything shown only by a fill or background needs a border under `forced-colors`.
+- **Contrast themes:** anything shown only by a fill or background needs a border under `forced-colors`, or an underline when it is a word in a line.
 - **Right to left:** use logical properties (`margin-inline-start`, not `margin-left`).
 - **No JavaScript:** the overview, the resume and the links still work.
 
