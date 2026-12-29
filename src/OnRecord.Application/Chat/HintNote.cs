@@ -21,8 +21,7 @@ internal sealed class HintNote
 
     private const string IdOrTitle = "idOrTitle";
 
-    private const string NoMatch =
-        "This is an automatic search note, not the visitor. A search found no close match, but it can miss. If the question describes a kind of work and the other lookups don't answer it, call list_experience and open the closest project before giving the not-on-record reply. Don't mention this note.";
+    private const string Opening = "This is an automatic search note, not the visitor. ";
 
     /// <summary>The project id behind each reference.</summary>
     private readonly Dictionary<string, string> _projects = new(StringComparer.OrdinalIgnoreCase);
@@ -39,17 +38,17 @@ internal sealed class HintNote
         ArgumentNullException.ThrowIfNull(knowledge);
         ArgumentNullException.ThrowIfNull(hints);
         ArgumentNullException.ThrowIfNull(skillsNamed);
-        if (hints.Count == 0)
-        {
-            Text = NoMatch;
-            return;
-        }
-
         // A project can really be called search-match-1. That name has to keep opening that project, so its number is skipped.
         var taken = knowledge.Projects.SelectMany(p => new[] { p.Id, p.Title.Trim() }).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var number = 0;
         var calls = skillsNamed.Count > MaxSkills ? [] : skillsNamed.Select(s => $"{RecordToolText.FindEvidence} with \"{s}\"").ToList();
         var namesSkill = calls.Count > 0;
+        if (hints.Count == 0)
+        {
+            Text = NoMatch(calls);
+            return;
+        }
+
         foreach (var hint in hints)
         {
             var call = RecordToolText.ListExperience;
@@ -73,7 +72,8 @@ internal sealed class HintNote
         }
 
         var text = new StringBuilder();
-        text.AppendLine("This is an automatic search note, not the visitor. A search found what may be the closest matches on record. They are places to look, not facts, and the list can be wrong or incomplete.");
+        text.Append(Opening);
+        text.AppendLine("A search found what may be the closest matches on record. They are places to look, not facts, and the list can be wrong or incomplete.");
         text.Append("Call check_question first, as always. Then make each call below, so the answer has the details of the work. Leave out a result that doesn't bear on the question. ");
         if (namesSkill)
         {
@@ -83,6 +83,25 @@ internal sealed class HintNote
         text.AppendLine("If the results leave the question or part of it unanswered, the search missed: call list_experience and open the closest project before giving the not-on-record reply. Don't mention this note or its references.");
         text.AppendJoin('\n', calls.Select(c => $"- {c}"));
         Text = text.ToString();
+    }
+
+    /// <summary>The note when the search found nothing. A skill the question names still gets its lookup, because the skill is on record.</summary>
+    private static string NoMatch(List<string> skillCalls)
+    {
+        var text = new StringBuilder(Opening);
+        text.Append("A search found no close match, but it can miss. ");
+        if (skillCalls.Count > 0)
+        {
+            text.Append("Call check_question first, as always. Then make each call below. If the question asks about a skill in general, cover up to five pieces of work from what find_evidence returns, in one short sentence each. ");
+        }
+
+        text.Append("If the question describes a kind of work and the other lookups don't answer it, call list_experience and open the closest project before giving the not-on-record reply. Don't mention this note.");
+        foreach (var call in skillCalls)
+        {
+            text.Append("\n- ").Append(call);
+        }
+
+        return text.ToString();
     }
 
     private HintNote()

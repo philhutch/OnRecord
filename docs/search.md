@@ -10,8 +10,8 @@ The local search closes that gap. It runs a small AI model inside the chat API a
 2. **For each question**, `RecordSearch` scores every passage: 80% for how close it is in meaning, 20% for the words it shares with the question (BM25, which counts a rare word for more than a common one).
 3. The best three roles or projects become **hints**, if they score at least 0.29 and at least 65% of the best one. Often there are fewer, or none.
 4. The hints go to the chat model in a note after the question. A hint is a lookup to make: `list_experience` for a role, or `get_project` with a numbered reference such as `search-match-1`. The chat API swaps the reference for the project's id when the model makes the call.
-5. When the question names a skill on record, the note also asks for `find_evidence` on it, in the visitor's own words. Three hints are too few for a question such as "What has Jordan built on Azure?", so for a question about a skill in general the note asks for a short sentence on each of up to five pieces of work.
-6. The search can miss. The note says to go through `list_experience`, which shows every project, before the not-on-record reply. When there are no hints, that is all the note says.
+5. When the question names a skill on record, the note also asks for `find_evidence` on it, in the visitor's own words. Three hints are too few for a question such as "What has Jordan built on Azure?", so for a question about a skill in general the note asks for a short sentence on each of up to five pieces of work. It does this also when there are no hints. The answer's source links stop at `Chat:MaxSources`, four by default, so a five-part answer shows four.
+6. The search can miss. The note says to go through `list_experience`, which shows every project, before the not-on-record reply. When there are no hints and the question names no skill, that is all the note says.
 7. The chat model looks the work up with the usual tools, and answers from what they return.
 
 ## Rules it keeps
@@ -19,7 +19,7 @@ The local search closes that gap. It runs a small AI model inside the chat API a
 - **A hint is not evidence.** Only a lookup is. An answer that rests on a hint alone is replaced by the not-on-record reply.
 - **A hint says nothing about the match.** The note never holds an id, a title or any other text from the record. A skill is there only because the visitor named it. Even an id such as `atlas-rollout` is a name that the model could use without looking it up, so it learns the name from the lookup. The visitor never sees the note, and it isn't kept in the conversation.
 - **Approved answers come first.** Trigger words, small talk, and questions that may have an approved or declined answer get no note.
-- **It can't stop an answer.** If the search fails on a question, the error is logged and the chat answers without hints.
+- **It can't stop an answer.** If the search fails on a question, the error is logged and the chat answers without a note.
 - **Nothing leaves the process.** The search model runs on the CPU, with ONNX Runtime. It makes no network calls.
 - **It doesn't write anything.** The model only compares texts. `RecordQueries`, the lookups behind every answer, doesn't use it, and neither does the MCP server.
 
