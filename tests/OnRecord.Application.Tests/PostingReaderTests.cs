@@ -38,6 +38,11 @@ public class PostingReaderTests
     [InlineData("What we're looking for:")]
     [InlineData("Minimum qualifications (must have)")]
     [InlineData("Skills and responsibilities")]
+    [InlineData("Required and preferred skills")]
+    [InlineData("Essential and desirable")]
+    [InlineData("Minimum & preferred qualifications")]
+    [InlineData("Must have / nice to have")]
+    [InlineData("Requirements and nice-to-haves")]
     [InlineData("Person specification")]
     [InlineData("Essential")]
     [InlineData("Your profile.")]
@@ -54,10 +59,17 @@ public class PostingReaderTests
     [InlineData("Assets")]
     [InlineData("Desirable")]
     [InlineData("What sets you apart")]
+    [InlineData("What will set you apart")]
     [InlineData("Skills (nice to have)")]
     [InlineData("Nice to have (or willing to learn)")]
+    [InlineData("Nice to have, but not required")]
+    [InlineData("Other skills (not required)")]
     public void The_list_under_a_nice_to_have_heading_counts_as_that(string heading) =>
         AssertReads($"Requirements\n- Kafka\n\n{heading}\n- Terraform", "+ Kafka", "? Terraform");
+
+    [Fact]
+    public void A_nice_to_have_heading_needs_no_bullets_below_it() =>
+        AssertReads("Requirements\nKafka\n\nNice to have, but not mandatory\nTerraform\nOracle", "+ Kafka", "? Terraform", "? Oracle");
 
     [Theory]
     [InlineData("Benefits")]
@@ -69,6 +81,7 @@ public class PostingReaderTests
     [InlineData("How to apply")]
     [InlineData("Our hiring process")]
     [InlineData("Compensation and bonus")]
+    [InlineData("Basic salary and bonus")]
     [InlineData("Location requirements")]
     [InlineData("Technical interview")]
     [InlineData("What you'll do")]
@@ -97,6 +110,12 @@ public class PostingReaderTests
         Kafka
         """,
         "+ Strong SQL skills", "+ Great communication skills", "+ Kafka");
+
+    [Theory]
+    [InlineData("Travel required")]
+    [InlineData("Visa sponsorship not required")]
+    public void A_line_about_one_fact_is_no_heading(string line) =>
+        AssertReads($"What you'll bring\nKafka\n{line}\nTerraform", "+ Kafka", $"{(line.Contains("not", StringComparison.Ordinal) ? "?" : "+")} {line}", "+ Terraform");
 
     [Fact]
     public void A_heading_and_a_requirement_can_share_a_line() => AssertReads(

@@ -8,12 +8,12 @@ internal static class PostingPhrases
 {
     /// <summary>Words that can be in any heading and don't tell its kind.</summary>
     public static readonly HashSet<string> HeadingFiller = Words("""
-        a about added additional all an and applicant applicants are area areas as at basic be by can candidate candidates considered
-        core critical current details does else essential estimated even expected following for from general got hard here how i if ideal
-        important in include included includes is it its key kind like list main mandatory me minimum more most my necessary new non now of
-        on or other our person personal please points poster primary professional program ready related relevant section should some specific
-        succeed success successful table that the their these they this to today top total us use used using we what who will willing with
-        would you your
+        a about added additional all an and applicant applicants are area areas as at basic be but by can candidate candidates
+        considered core critical current details does else essential estimated even expected following for from general got hard
+        here how i ideal if important in include included includes is it its key kind like list main mandatory me minimum more
+        most my necessary new non not now of on or other our person personal please points poster primary professional program
+        ready related relevant section should some specific succeed success successful table that the their these they this to
+        today top total us use used using we what who will willing with would you your
         """);
 
     public static readonly HashSet<string> RequiredHeading = Words("""
@@ -30,7 +30,11 @@ internal static class PostingPhrases
         plusses preferable preferably preference preferences preferred
         """);
 
-    /// <summary>The words above that are only about a nice-to-have with "have": "Good to have", but not "Good working environment".</summary>
+    /// <summary>What makes a heading with one of the words above the heading of both lists: "Essential and desirable skills".</summary>
+    public static readonly string[] RequiredBesideNiceToHave =
+        ["basic", "essential", "mandatory", "minimum", "must", "required", "requirements and"];
+
+    /// <summary>The words for a nice-to-have that are only about one with "have": "Good to have", but not "Good working environment".</summary>
     public static readonly HashSet<string> Praise = Words("better good great");
 
     public static readonly HashSet<string> DutiesHeading = Words("""
@@ -103,6 +107,7 @@ internal static class PostingPhrases
         ["what do we expect from you"] = SectionKind.Required,
         ["english level"] = SectionKind.Required,
         ["what sets you apart"] = SectionKind.NiceToHave,
+        ["what will set you apart"] = SectionKind.NiceToHave,
         ["what success looks like"] = SectionKind.Duties,
         ["the impact you will have"] = SectionKind.Duties,
         ["what you will get to do"] = SectionKind.Duties,

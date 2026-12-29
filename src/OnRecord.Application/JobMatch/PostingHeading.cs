@@ -92,18 +92,27 @@ internal readonly partial record struct PostingHeading(SectionKind Kind, bool Is
 
         var telling = Telling(heading);
         bool Any(HashSet<string> list) => telling.Exists(list.Contains);
-        if (Any(PostingPhrases.Praise) && !telling.Exists(w => w is "have" or "haves"))
+        bool Has(string[] phrases) => phrases.Any(p => words.Contains($" {p} ", StringComparison.Ordinal));
+        if (telling.Count == 0
+            || !telling.TrueForAll(PostingPhrases.AllHeadings.Contains)
+            || (Any(PostingPhrases.Praise) && !telling.Exists(w => w is "have" or "haves"))
+
+            // "Travel required" says something itself.
+            || (Any(PostingPhrases.Fact) && telling.Contains("required") && telling.TrueForAll(w => w == "required" || PostingPhrases.Fact.Contains(w))))
         {
             return null;
         }
 
-        bool required = Any(PostingPhrases.RequiredHeading), nice = Any(PostingPhrases.NiceToHaveHeading), other = Any(PostingPhrases.OtherHeading);
-        return telling.Count == 0 || !telling.TrueForAll(w => PostingPhrases.AllHeadings.Contains(w)) ? null
+        // "Skills (not required)" are nice-to-haves. "Essential and desirable skills" are both, and each line can still say which it is.
+        var other = Any(PostingPhrases.OtherHeading);
+        var notRequired = Has(PostingPhrases.NotRequired);
+        var nice = notRequired || Any(PostingPhrases.NiceToHaveHeading);
+        var both = nice && !notRequired && !other && Has(PostingPhrases.RequiredBesideNiceToHave);
 
-            // "Compensation and bonus" is about pay, "Nice to have, or willing to learn" isn't about what you learn there, and
-            // "Skills and responsibilities" has skills.
-            : nice && (!other || words.Contains(" to have ", StringComparison.Ordinal)) ? SectionKind.NiceToHave
-            : required ? SectionKind.Required
+        // "Compensation and bonus" is about pay, "Nice to have, or willing to learn" isn't about what you learn there, and
+        // "Skills and responsibilities" has skills.
+        return nice && !both && (!other || words.Contains(" to have ", StringComparison.Ordinal)) ? SectionKind.NiceToHave
+            : both || Any(PostingPhrases.RequiredHeading) ? SectionKind.Required
             : other ? SectionKind.Other
             : SectionKind.Duties;
     }
