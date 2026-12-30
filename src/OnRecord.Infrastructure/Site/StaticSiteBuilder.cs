@@ -150,6 +150,7 @@ public sealed class StaticSiteBuilder
                 ["chatKept"] = _settings.ChatDays == 0 ? "until you close this tab" : "for " + Days(_settings.ChatDays),
                 ["logKept"] = "for " + Days(_settings.LogDays),
                 ["maxQuestionLength"] = _settings.MaxQuestionLength.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["maxPostingLength"] = _settings.MaxPostingLength.ToString(System.Globalization.CultureInfo.InvariantCulture),
             });
 
         var files = new List<(string Path, byte[] Bytes)>

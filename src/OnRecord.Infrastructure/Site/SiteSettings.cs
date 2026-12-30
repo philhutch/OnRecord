@@ -20,6 +20,9 @@ public sealed record SiteSettings
     /// <summary>The longest question the API takes. Match the API's <c>Chat:MaxQuestionLength</c>.</summary>
     public int MaxQuestionLength { get; init; } = 1000;
 
+    /// <summary>The longest job posting the API takes. Match the API's <c>Chat:Match:MaxPostingLength</c>.</summary>
+    public int MaxPostingLength { get; init; } = 8000;
+
     /// <summary>Throws <see cref="SiteBuildException"/> when a setting can't work.</summary>
     public void Validate()
     {
@@ -51,6 +54,11 @@ public sealed record SiteSettings
         if (MaxQuestionLength is < 1 or > 100_000)
         {
             throw new SiteBuildException("The maximum question length must be from 1 to 100000.");
+        }
+
+        if (MaxPostingLength is < 1 or > 100_000)
+        {
+            throw new SiteBuildException("The maximum posting length must be from 1 to 100000.");
         }
     }
 }

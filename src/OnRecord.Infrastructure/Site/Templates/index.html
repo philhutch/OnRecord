@@ -35,7 +35,7 @@
     <div class="onrecord-thread" data-thread role="log" aria-label="Chat" hidden></div>
 
     <div class="onrecord-composer" data-composer hidden>
-      <form class="onrecord-ask" data-ask-form>
+      <form class="onrecord-ask" data-ask-form data-when="chat">
         <label for="onrecord-question" class="onrecord-visually-hidden">Your question</label>
         <textarea id="onrecord-question" name="message" rows="2" maxlength="{{maxQuestionLength}}" data-question
           placeholder="Ask about {{name}}'s experience, or paste a job requirement"></textarea>
@@ -44,10 +44,26 @@
           <span class="onrecord-visually-hidden">Ask</span>
         </button>
       </form>
-      <div class="onrecord-composer-actions">
+      <div class="onrecord-composer-actions" data-when="chat">
         <p class="onrecord-counter" data-counter hidden></p>
+        <button type="button" class="onrecord-text-button" data-action="job-match" data-draft hidden>Back to your posting</button>
         <button type="button" class="onrecord-text-button" data-copy-chat hidden>Copy chat</button>
       </div>
+
+      <!-- Takes the ask box's place for a whole job posting. It has no maxlength, because browsers cut a long paste without a word. -->
+      <form class="onrecord-job" data-job-form data-when="job" hidden>
+        <h2><label for="onrecord-posting">Paste the job posting</label></h2>
+        <p class="onrecord-match-help" id="onrecord-posting-help">The whole thing is fine. You'll see what {{name}} has on record for each requirement.</p>
+        <div class="onrecord-ask">
+          <textarea id="onrecord-posting" name="posting" rows="10" spellcheck="false" data-posting data-max-length="{{maxPostingLength}}"
+            aria-describedby="onrecord-posting-help onrecord-posting-counter"></textarea>
+        </div>
+        <div class="onrecord-job-actions">
+          <p class="onrecord-counter" id="onrecord-posting-counter" data-posting-counter></p>
+          <button type="button" class="onrecord-text-button" data-action="chat">Back to chat</button>
+          <button type="submit" class="onrecord-job-submit" data-match-posting>Match posting</button>
+        </div>
+      </form>
       <p class="onrecord-status" data-status role="status"></p>
 
       <!-- Starter chips. data-ask sends the chip's text; data-action="overview" and "job-match" are handled in the page. -->
@@ -55,12 +71,78 @@
         <li><button type="button" class="onrecord-chip" data-action="overview">Give me the quick overview</button></li>
         <li><button type="button" class="onrecord-chip" data-ask>What are {{name}}'s strongest skills?</button></li>
         <li><button type="button" class="onrecord-chip" data-ask>Has {{name}} led a team?</button></li>
-        <li><button type="button" class="onrecord-chip" data-action="job-match" data-placeholder="Paste the key requirements from the job posting">Match {{name}} to my job posting</button></li>
+        <li><button type="button" class="onrecord-chip" data-action="job-match">Match {{name}} to my job posting</button></li>
       </ul>
 
-      <p class="onrecord-notice">An AI assistant that answers only from {{name}}'s public record and can be wrong. What you type is kept {{logKept}}, with emails and phone numbers masked. Your chat stays in this browser {{chatKept}}.</p>
+      <p class="onrecord-notice" data-when="chat">An AI assistant that answers only from {{name}}'s public record and can be wrong. What you type is kept {{logKept}}, with emails and phone numbers masked. Your chat stays in this browser {{chatKept}}.</p>
+      <p class="onrecord-notice" data-when="job" hidden>Compared with {{name}}'s public record by matching words, so it can miss things. The posting is kept {{logKept}}, with emails and phone numbers masked. It stays in this browser, with the result, {{chatKept}}.</p>
     </div>
   </main>
+
+  <!--
+    A matched job posting in the chat. The script copies these parts, puts the posting's and the record's own words where a word is in
+    single braces, such as {line}, and leaves out what isn't needed. Rewrite any of the words around them.
+  -->
+  <template data-template="posting">
+    <p>Match {{name}} to my job posting: {title}</p>
+    <details data-posting-text>
+      <summary>Show the posting</summary>
+      <p>{posting}</p>
+    </details>
+  </template>
+
+  <template data-template="match">
+    <div class="onrecord-match">
+      <div data-match-intro>
+        <h2>What's on record for this posting</h2>
+        <p class="onrecord-match-help">Highlighted words are on {{name}}'s record. The rest of a line isn't checked, and neither are years of experience.</p>
+      </div>
+      <!-- Lines with a skill that a project shows, lines with only skills that no project shows, and the others. -->
+      <section data-match-group="found">
+        <h3>Found on record</h3>
+        <ul class="onrecord-match-rows" data-match-rows></ul>
+      </section>
+      <section data-match-group="listed">
+        <h3>Listed, with no project to show it</h3>
+        <ul class="onrecord-match-rows" data-match-rows></ul>
+      </section>
+      <section data-match-group="open">
+        <h3>Worth asking about</h3>
+        <p class="onrecord-match-help">No match found for these. Ask, and the chat will look further.</p>
+        <ul class="onrecord-match-rows" data-match-rows></ul>
+      </section>
+      <details class="onrecord-match-skipped" data-match-skipped>
+        <summary><span data-one>1 other line skipped</span><span data-many>{count} other lines skipped, such as benefits and company details</span></summary>
+        <ul>
+          <li data-match-skipped-line>{line}</li>
+        </ul>
+      </details>
+      <ul class="onrecord-chips" aria-label="Next steps">
+        <li data-match-top><button type="button" class="onrecord-chip" data-ask>Tell me about "{project}"</button></li>
+        <li><a class="onrecord-chip" href="mailto:{{email}}" data-contact>Contact {{name}} about this role</a></li>
+        <li><button type="button" class="onrecord-chip" data-action="job-match">Match another posting</button></li>
+      </ul>
+    </div>
+  </template>
+
+  <!-- One line of the posting. The hidden words tell screen readers which words are highlighted, and the labels which line a button is for. -->
+  <template data-template="match-row">
+    <li>
+      <div class="onrecord-match-line">
+        <p data-match-line><span data-match-text></span> <span class="onrecord-match-extra" data-match-optional>(nice to have)</span></p>
+        <button type="button" class="onrecord-text-button" data-ask='The posting asks for "{line}". Does {{name}} have that?' aria-label="Ask about this: {line}">Ask about this</button>
+      </div>
+      <p class="onrecord-visually-hidden" data-match-words>Matched: {words}.</p>
+      <div class="onrecord-match-shown" data-match-shown>
+        <span class="onrecord-match-extra">Shown by:</span>
+        <ul>
+          <li data-match-project><a class="onrecord-source">{title}</a> <span class="onrecord-match-extra" data-match-some>({skills})</span></li>
+          <li data-match-more><button type="button" class="onrecord-text-button" aria-label="{count} more for: {line}">{count} more</button></li>
+        </ul>
+      </div>
+      <p class="onrecord-match-note" data-match-note>{skill}: <span data-match-unshown>listed, with no project to show it.</span> {note}</p>
+    </li>
+  </template>
 </div>
 </body>
 </html>

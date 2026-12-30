@@ -117,17 +117,43 @@ public sealed class StaticSiteBuilderTests : IDisposable
     }
 
     [Fact]
+    public async Task Landing_page_holds_the_paste_box_and_the_wording_of_a_match()
+    {
+        await new StaticSiteBuilder(Example, Out).BuildAsync();
+        var page = await File.ReadAllTextAsync(Path.Combine(Out, "index.html"));
+
+        // The limit isn't a maxlength, because browsers cut a longer paste without saying so.
+        var box = page[page.IndexOf("<textarea id=\"onrecord-posting\"", StringComparison.Ordinal)..];
+        box = box[..box.IndexOf("</textarea>", StringComparison.Ordinal)];
+        Assert.Contains("data-max-length=\"8000\"", box);
+        Assert.DoesNotContain("maxlength", box);
+
+        foreach (var name in new[] { "posting", "match", "match-row" })
+        {
+            Assert.Contains($"<template data-template=\"{name}\">", page);
+        }
+
+        // The build fills in the person. The script fills in what is in single braces, for each posting.
+        Assert.Contains("Match Jordan Sample to my job posting: {title}", page);
+        Assert.Contains("data-ask='The posting asks for \"{line}\". Does Jordan Sample have that?'", page);
+        Assert.Contains("href=\"mailto:jordan@example.com\" data-contact>Contact Jordan Sample about this role</a>", page);
+    }
+
+    [Fact]
     public async Task Chat_settings_are_written_into_the_landing_page()
     {
-        var settings = new SiteSettings { ApiBase = "https://api.example.com", ChatDays = 0, LogDays = 1, MaxQuestionLength = 500 };
+        var settings = new SiteSettings { ApiBase = "https://api.example.com", ChatDays = 0, LogDays = 1, MaxQuestionLength = 500, MaxPostingLength = 9000 };
 
         await new StaticSiteBuilder(Example, Out, settings: settings).BuildAsync();
         var page = await File.ReadAllTextAsync(Path.Combine(Out, "index.html"));
 
         Assert.Contains("data-api-base=\"https://api.example.com\" data-chat-days=\"0\"", page);
         Assert.Contains("maxlength=\"500\"", page);
-        Assert.Contains("kept for 1 day,", page);
-        Assert.Contains("stays in this browser until you close this tab.", page);
+        Assert.Contains("data-max-length=\"9000\"", page);
+        Assert.Contains("What you type is kept for 1 day,", page);
+        Assert.Contains("The posting is kept for 1 day,", page);
+        Assert.Contains("Your chat stays in this browser until you close this tab.", page);
+        Assert.Contains("It stays in this browser, with the result, until you close this tab.", page);
     }
 
     [Theory]
@@ -157,12 +183,20 @@ public sealed class StaticSiteBuilderTests : IDisposable
     public void Good_api_bases_pass(string apiBase) => new SiteSettings { ApiBase = apiBase }.Validate();
 
     [Theory]
-    [InlineData(-1, 90, 1000)]
-    [InlineData(366, 90, 1000)]
-    [InlineData(7, 0, 1000)]
-    [InlineData(7, 90, 0)]
-    public void Out_of_range_settings_are_refused(int chatDays, int logDays, int maxLength) =>
-        Assert.Throws<SiteBuildException>(() => new SiteSettings { ChatDays = chatDays, LogDays = logDays, MaxQuestionLength = maxLength }.Validate());
+    [InlineData(-1, 90, 1000, 8000)]
+    [InlineData(366, 90, 1000, 8000)]
+    [InlineData(7, 0, 1000, 8000)]
+    [InlineData(7, 90, 0, 8000)]
+    [InlineData(7, 90, 1000, 0)]
+    [InlineData(7, 90, 1000, 100_001)]
+    public void Out_of_range_settings_are_refused(int chatDays, int logDays, int maxLength, int maxPosting) =>
+        Assert.Throws<SiteBuildException>(() => new SiteSettings
+        {
+            ChatDays = chatDays,
+            LogDays = logDays,
+            MaxQuestionLength = maxLength,
+            MaxPostingLength = maxPosting,
+        }.Validate());
 
     [Fact]
     public async Task Resume_page_loads_the_theme_script_before_paint()

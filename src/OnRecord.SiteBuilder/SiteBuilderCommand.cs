@@ -27,6 +27,7 @@ internal static class SiteBuilderCommand
           --chat-days <days>           Days the chat stays in the visitor's browser; 0 keeps it until the tab closes. Default: 7.
           --log-days <days>            Days the API keeps what visitors type, for the notice. Default: 90.
           --max-question-length <n>    The API's Chat:MaxQuestionLength. Default: 1000.
+          --max-posting-length <n>     The API's Chat:Match:MaxPostingLength. Default: 8000.
           --export-templates <folder>  Write the default templates to a folder, as a starting point for your own.
           --help                       Show this help.
 
@@ -58,7 +59,7 @@ internal static class SiteBuilderCommand
                     settings = settings with { ApiBase = args[++i] };
                     settingsGiven = true;
                     break;
-                case "--chat-days" or "--log-days" or "--max-question-length" when i + 1 < args.Length:
+                case "--chat-days" or "--log-days" or "--max-question-length" or "--max-posting-length" when i + 1 < args.Length:
                     var option = args[i];
                     if (!int.TryParse(args[++i], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number))
                     {
@@ -69,7 +70,8 @@ internal static class SiteBuilderCommand
                     {
                         "--chat-days" => settings with { ChatDays = number },
                         "--log-days" => settings with { LogDays = number },
-                        _ => settings with { MaxQuestionLength = number },
+                        "--max-question-length" => settings with { MaxQuestionLength = number },
+                        _ => settings with { MaxPostingLength = number },
                     };
                     settingsGiven = true;
                     break;

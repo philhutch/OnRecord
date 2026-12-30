@@ -25,12 +25,13 @@
 .s-row { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 20px; align-items: center; padding: 12px 0; border-top: 1px solid var(--onrecord-border); }
 .s-name { margin: 0; font-weight: 600; }
 .s-show { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.s-show > .onrecord-bar, .s-show > .onrecord-ask, .s-show > .resume-project, .s-show > .onrecord-message { flex: 1; }
+.s-show > .onrecord-bar, .s-show > .onrecord-ask, .s-show > .resume-project, .s-show > .onrecord-message, .s-show > .onrecord-match { flex: 1; }
+.s-show .onrecord-match-rows { margin: 0; }
 .s-show > .onrecord-message[data-from="visitor"] { flex: 0 1 auto; margin-inline-start: auto; }
 .s-sheet .onrecord-bar { position: static; }
 .s-sheet .onrecord-sources { margin: 0; }
 .s-corners { display: flex; flex-wrap: wrap; gap: 16px; }
-.s-corners div { width: 120px; text-align: center; font-size: 0.8125rem; color: var(--onrecord-muted); }
+.s-corners div { width: 100px; text-align: center; font-size: 0.8125rem; color: var(--onrecord-muted); }
 .s-corners span { display: block; height: 56px; margin-bottom: 6px; border: 1px solid var(--onrecord-input-border); background: var(--onrecord-surface); }
 .s-pair { padding: 12px 0; border-top: 1px solid var(--onrecord-border); }
 .s-why { margin: 2px 0 10px; color: var(--onrecord-muted); }
@@ -59,7 +60,7 @@
 <li><span class="s-chip" style="background: var(--onrecord-input-border)"></span><span><code>input-border</code><small>Edges of controls</small></span></li>
 <li><span class="s-chip" style="background: var(--onrecord-accent)"></span><span><code>accent</code><small>Links, focus, the one main action</small></span></li>
 <li><span class="s-chip" style="background: var(--onrecord-on-accent)"></span><span><code>on-accent</code><small>Text on an accent fill</small></span></li>
-<li><span class="s-chip" style="background: var(--onrecord-visitor)"></span><span><code>visitor</code><small>The visitor's own messages</small></span></li>
+<li><span class="s-chip" style="background: var(--onrecord-visitor)"></span><span><code>visitor</code><small>The visitor's messages, marked words</small></span></li>
 <li><span class="s-chip" style="background: var(--onrecord-error)"></span><span><code>error</code><small>Error text, always with words</small></span></li>
 </ul>
 </section>
@@ -70,6 +71,7 @@
 <div class="s-row"><p class="s-name">Text<small>The device&#39;s own font</small></p><div class="s-show"><span>Moved the order domain to Azure SQL over six months.</span></div></div>
 <div class="s-row"><p class="s-name">Supporting text<small>Muted</small></p><div class="s-show"><span class="onrecord-provenance" style="margin: 0; font-size: 0.9rem">Feb 2023 to Aug 2023 · Seattle, WA</span></div></div>
 <div class="s-row"><p class="s-name">Corners</p><div class="s-corners">
+<div><span style="border-radius: 4px"></span>4 px<br>marked words</div>
 <div><span style="border-radius: 8px"></span>8 px<br>buttons</div>
 <div><span style="border-radius: var(--onrecord-radius)"></span>12 px<br>blocks, menu</div>
 <div><span style="border-radius: 16px"></span>16 px<br>card, bubbles</div>
@@ -86,8 +88,10 @@
 <div class="s-row"><p class="s-name">Answer<small>Plain text, no bubble</small></p><div class="s-show"><div class="onrecord-message" data-from="answer"><p>Yes. At Contoso, Jordan led the move of the order domain to Azure SQL.</p></div></div></div>
 <div class="s-row"><p class="s-name">Source link<small>Small, under an answer</small></p><div class="s-show"><ul class="onrecord-sources"><li><a class="onrecord-source" href="#pieces">Live migration of the order platform to Azure SQL</a></li></ul></div></div>
 <div class="s-row"><p class="s-name">Print button<small>A reading page&#39;s main action</small></p><div class="s-show"><button type="button" class="resume-print">Print / Save as PDF</button></div></div>
+<div class="s-row"><p class="s-name">Filled button<small>A form&#39;s one main action</small></p><div class="s-show"><button type="button" class="onrecord-job-submit">Match posting</button></div></div>
 <div class="s-row"><p class="s-name">Text button<small>A minor action</small></p><div class="s-show"><button type="button" class="onrecord-text-button">Copy chat</button></div></div>
 <div class="s-row"><p class="s-name">Quiet block<small>One item in a list of work</small></p><div class="s-show"><div class="resume-project"><strong>Reporting API for internal dashboards</strong><br>Built a REST API that replaced hand-run SQL reports.</div></div></div>
+<div class="s-row"><p class="s-name">Result row<small>With marked words, and what shows them</small></p><div class="s-show"><div class="onrecord-match"><ul class="onrecord-match-rows"><li><div class="onrecord-match-line"><p><mark>C#</mark> services running on <mark>Kubernetes</mark></p><button type="button" class="onrecord-text-button">Ask about this</button></div><div class="onrecord-match-shown"><span class="onrecord-match-extra">Shown by:</span> <ul><li><a class="onrecord-source" href="#pieces">Reporting API for internal dashboards</a></li></ul></div><p class="onrecord-match-note">Kubernetes: listed, with no project to show it.</p></li></ul></div></div></div>
 <div class="s-row"><p class="s-name">Status and error<small>Always in words</small></p><div class="s-show"><p class="onrecord-status" style="margin: 0; flex: 1">Chat cleared. <button type="button" class="onrecord-text-button">Undo</button></p><p class="onrecord-status" data-kind="error" style="margin: 0; flex: 1 1 100%">The chat couldn&#39;t be copied.</p></div></div>
 </section>
 <section id="do">

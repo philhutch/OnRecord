@@ -1,6 +1,6 @@
 # Job match design
 
-A visitor pastes a whole job posting and sees what is on record for each requirement. This page is the plan. Its first part is built: [`POST /match`](#how-it-works) reads a posting and shows which of its words are on record. The page and the AI's part [come next](#build-steps). [A trial](#what-the-chat-model-reads) has settled what the AI does.
+A visitor pastes a whole job posting and sees what is on record for each requirement. This page is the plan. The matching words are built: [`POST /match`](#how-it-works) finds which words of a posting are on record, and [the page](#what-the-visitor-sees) takes the posting and shows the result. The AI's part, [related work](#related-work), [comes next](#build-steps). [A trial](#what-the-chat-model-reads) has settled what the AI does.
 
 Tracking issue: [#33](https://github.com/philhutch/OnRecord/issues/33). Where it fits in the visitor's journey: [web-front-end.md](web-front-end.md). Written with the made-up example person.
 
@@ -8,7 +8,7 @@ Tracking issue: [#33](https://github.com/philhutch/OnRecord/issues/33). Where it
 
 ![On a phone: a posting pasted into the chat by mistake opens in the paste box, then the result in the light and dark themes](design/job-match/phone.png)
 
-The pages behind the pictures are [`paste.html`](design/job-match/paste.html) and [`result.html`](design/job-match/result.html), for the posting in [`northwind-backend.txt`](../examples/postings/northwind-backend.txt). The related work in them is what the chat model picked most often for that posting, in six runs of the trial. The order of the projects is what the local search gives.
+The pictures show the whole plan, with the related work. Their pages are [`paste.html`](design/job-match/paste.html) and [`result.html`](design/job-match/result.html), for the posting in [`northwind-backend.txt`](../examples/postings/northwind-backend.txt). The related work in them is what the chat model picked most often for that posting, in six runs of the trial. The order of the projects is what the local search gives.
 
 ## The rule that shapes it
 
@@ -35,8 +35,8 @@ Okta is only an example of what someone might ask for. It is a test, and is neve
 
 ## What the visitor sees
 
-1. **Open.** The "Match Jordan Sample to my job posting" chip swaps the ask box for a paste box. "Back to chat" returns with nothing lost.
-2. **Or paste into the chat.** Today a long paste is cut at 1,000 characters without a word. Instead, the whole text opens in the paste box, with a line that says why. The script reads the paste itself, before the ask box can cut it.
+1. **Open.** The "Match Jordan Sample to my job posting" chip swaps the ask box for a paste box. "Back to chat" returns with nothing lost, and "Back to your posting" leads to the paste box again while a posting is in it.
+2. **Or paste into the chat.** The ask box would cut a long paste at 1,000 characters, with what is in it already, without a word. Instead, the whole pasted text opens in the paste box, with a line that says why. A posting that was in there already is kept, with a button that swaps the two. The script reads the paste itself, before the ask box can cut it.
 3. **Result.** It appears in the chat, so it is saved, copied and cleared with it. The visitor's message shows the posting's first line, shortened to about 80 characters, with the rest folded away. Required lines come before nice-to-have ones. The heading is "What's on record for this posting", with no count such as "6 of 9", because a count reads as a score.
 
 | Group | What is in it | What each line shows |
@@ -304,7 +304,7 @@ This is the whole plan. `related` comes with [step 4](#build-steps), and until t
 - **`MatchJobPosting`** in Application is a use case, not a lookup, so `RecordQueries` stays free of models. It reads the posting, then finds the same skills as `match_requirements`. `RecordQueries.MatchLine` also says where each match is in the line, and which project shows which skill. Both lookups give each skill its own status.
 - **The local search** is the chat's own `RecordSearch`, with the passages it read at startup. Its second method, `TryScoreProjects`, returns how close each project is to a line, instead of hints. It only runs for a line with several projects, because one needs no order. The MCP server doesn't use it.
 - **Highlights.** Every matching word is kept, even when two belong to one skill, such as "OAuth" and "OpenID Connect". `match_requirements` keeps one term per skill. A match inside a longer one is left out, so "Azure SQL" isn't also "Azure". Two that only share a word both stay, as Microsoft Azure and Azure SQL do in "Microsoft Azure SQL", and the page highlights the words once. Skills are still counted once for projects and notes.
-- **Evidence belongs to a skill, not a line.** Each match has its own status, and each source names the matched skills it shows. Projects are ranked as in `match_requirements`, with two changes. A project that shows a skill not yet covered goes first, so every skill with evidence has a project beside it. And among projects that show equally many of the line's skills, [the closest to the line](#the-order-of-the-projects) goes first, not the newest. Every project is sent, best first. The page shows three, or more when a line needs them to cover every skill, and the "more" button opens the rest.
+- **Evidence belongs to a skill, not a line.** Each match has its own status, and each source names the matched skills it shows. Projects are ranked as in `match_requirements`, with two changes. A project that shows a skill not yet covered goes first, so every skill with evidence has a project beside it. And among projects that show equally many of the line's skills, [the closest to the line](#the-order-of-the-projects) goes first, not the newest. Every project is sent, best first. The page shows three, or more when a line needs them to cover every skill, and the "more" button opens the rest. When that would be a single project, it is shown too, because "1 more" takes as much room.
 - **`related`** has one entry for each row. It is empty when the chat model found nothing, and null when it [didn't get to the line](#when-the-chat-model-cant-be-used). When it is null for every line, the page takes the introduction for a chat model that can't be used, and puts no note on the lines. `link` is `related` or `closest`. `quote` is one sentence from the record, or null, and always comes from the first source. `skills` is empty when only a sentence or a role was picked. A role's `title` is its employer, with the dates only when the role was picked for a line about years. That differs from the chat's own sources, which start with the job title. `notes` holds the picked skills' own notes, each with its skill's name, and `sources` is empty when no project shows them.
 - **Outcomes.** `Matched`, `NoRequirements`, `Rejected` (blank, too long, too many lines or only a link), `LimitReached` and `Unavailable`, with the same status codes as `POST /chat`: 200, 200, 400, 429 and 503. `answer` is what to tell the visitor when there is no result, and null when there is. A posting without requirements also returns its lines, under `skipped`.
 - **Limits.** 8,000 characters and 60 requirement lines for a posting, and 20 postings an hour for each visitor. All three are settings, and postings are counted apart from chat questions. The line limit is there for the related work, where 60 lines take six calls. Matching the words alone takes about half a second for 60 lines on a quarter of a CPU, and costs no tokens, so it also works when the daily budget is spent. The human check and the request rate limits apply as they do to the chat. `Matched` and `NoRequirements` count towards the hourly limit and the conversation's turn limit. `Rejected` counts towards neither.
@@ -314,9 +314,9 @@ This is the whole plan. `related` comes with [step 4](#build-steps), and until t
 - **How a match turn is told apart.** Its `ToolsCalled` holds `match_job_posting`, which every store already saves. The skills line is `HistoryNote`, an optional field on `ConversationTurn`: a nullable column in SQLite, added the way `source` was, and a property in Azure Tables. A store that doesn't know the field loses only that line. The turn is then left out completely, never sent as it is, and so is one for a posting that names no skill on record.
 - **"Ask about this" is the exception, on purpose.** The visitor sends one line, of at most 300 characters, as their own question. From then on it is an ordinary turn, just as if they had typed it, and stays in the history so that "Tell me more" works. The chat's evidence rules apply to it like any other question.
 - **Telemetry** gets the outcome, the timing, how many lines were read, matched and skipped, and whether the chat model answered. It never gets the text, or which skills matched.
-- **Screen readers.** Most don't announce highlighting, so each line is followed by hidden text: "Matched: C# and .NET." Each "Ask about this" button also names its line. Labels such as "Closest on record, picked by AI" are text in the page, not added by the stylesheet, so they are read out, copied and translated with the rest.
+- **Screen readers.** Most don't announce highlighting, so each line is followed by hidden text: "Matched: C# and .NET." Each "Ask about this" button also names its line. When the result arrives, they hear its heading and introduction, and can then move through the lines. Labels such as "Closest on record, picked by AI" are text in the page, not added by the stylesheet, so they are read out, copied and translated with the rest.
 - **Paste box limit.** The box has no `maxlength`, because browsers cut a long paste without saying so. The limit is in a `data-` attribute and the script checks it.
-- **Page.** The script puts posting text in with `textContent`, never as HTML. The result's wording lives in a `<template>` in `index.html`, so a site can rewrite it.
+- **Page.** The script puts posting text in with `textContent`, never as HTML. The result's wording lives in `<template>` elements in `index.html`, so a site can [rewrite it](chat-front-end.md#the-wording-of-a-result). On a site whose own `index.html` has no paste box yet, the chip still leads to the ask box.
 
 ## Choices and reasons
 
@@ -342,7 +342,7 @@ This is the whole plan. `related` comes with [step 4](#build-steps), and until t
 
 1. **Trial: what the chat model should read.** Done on 29 December 2026, on a test branch that is never merged. It settled [what the chat model reads](#what-the-chat-model-reads), [how a long posting is split](#long-postings), [the order of the projects](#the-order-of-the-projects) and [what happens without the chat model](#when-the-chat-model-cant-be-used). [Its page](https://github.com/philhutch/OnRecord/blob/claude/project-thread-nqiq29/experiments/JobMatchTrial/README.md) has the record, the lines, the rules and every result.
 2. **Engine and API.** Built. Matching words only, with the projects closest to the line first: the reader, `MatchJobPosting`, a status for each skill ([#5](https://github.com/philhutch/OnRecord/issues/5)), `POST /match`, limits, log and history rule. The tests match the example person with the made-up postings in [`examples/postings/`](../examples/postings/README.md), also laid out the way job sites leave them after copying: without bullets, or with requirements under "What you'll do". Some mix in what doesn't belong, such as a company name and a contact line in a bare list, or pay among the requirement bullets.
-3. **Page.** Paste box, long-paste handling, result, "Copy chat" and saved chats. Updates the [design guide](design.md) with the highlight and the result rows.
+3. **Page.** Built, with matching words only ([on a wide window](design/job-match/built-wide.png), [on a phone](design/job-match/built-phone.png)): the paste box, long-paste handling, the result, "Copy chat" and saved chats. [chat-front-end.md](chat-front-end.md#what-a-visitor-sees) describes them, and the [design guide](design.md#shared-pieces) has the marked words and the result rows.
 4. **Related work.** The chat model's part, which starts from the trial's prompt, the calls for a long posting, the settings, the new evaluation cases, the related rows and the notice wording. The trial's code isn't carried over, because it was simpler than [the steps above](#what-happens-to-a-line): it split sentences by a rough rule, took any line with "year" in it for one about years, and treated a missing line as an empty one.
 5. **Release.** Each site then picks it up with its version bump and its own wording, and turns on related work once its own evaluation cases pass and someone has read the picks.
 
@@ -366,11 +366,17 @@ The first part has tests for these:
 - After a match, nothing from the posting appears in a chat model call.
 - With the local search off or failing, the newest projects come first, and nothing else changes.
 
-The page and the related work add these:
+The page has browser tests for these:
 
-- No text in the result says or implies that a requirement is met.
-- A posting over 8,000 characters stays whole in the paste box.
-- After "Ask about this", only the chosen line of the posting appears in a chat model call.
+- No text in the result says or implies that a requirement is met, or that the record doesn't mention something.
+- A posting over 8,000 characters stays whole in the paste box, and so does one that is pasted into the ask box, also when the ask box only lacks the room because of what is in it.
+- "Ask about this" sends only the chosen line of the posting.
+- A posting with HTML in it, or with the page's own `{line}`, shows as it was written.
+- A result looks the same after coming back to the page, and after "New chat" and "Undo".
+- It works at 390 px, by keyboard, in both themes and in contrast themes. With a screen reader, a listener can tell which words of "C#, Kafka and Terraform" matched.
+
+The related work adds these:
+
 - The related work call holds only the closed list and the lines read as requirements, with emails and phone numbers masked. A skipped line never appears in it. Tests read the request itself, also for a bare list with a company name and a contact line, and for pay among the requirement bullets.
 - "Experience with Okta" shows OAuth 2.0 / OpenID Connect and its project under "Closest on record", with Okta not highlighted.
 - "Nomad for container orchestration" shows Kubernetes and its note under "Closest on record", with no project.
@@ -391,6 +397,5 @@ The page and the related work add these:
 - A posting of 60 lines goes out in six calls. When one of them fails, the lines of the other five keep their related work, and its own ten say that AI didn't get to them.
 - With a fake model that refuses two of those six calls at first and never answers a third, the result comes when the time is up, counted from when the server got the posting. It has the five answers, and marks the ten lines of the sixth.
 - The whole wait is measured from pressing "Match posting" to the result on the page, for ten lines and for sixty, on a server as small as a site would use. At least 19 in 20 postings come back with every line looked at.
-- Nothing in the result says that the record doesn't mention something.
 - When six calls reserve tokens at the same time and only two fit above the chat's quarter, two go out and four are refused, with each kind of store (memory, SQLite and Azure Tables). The chat can still use its quarter.
-- The result works at 390 px, by keyboard, in both themes and in contrast themes. With a screen reader, a listener can tell which words of "C#, Kafka and Terraform" matched.
+- The related rows work at 390 px, by keyboard, in both themes, in contrast themes and with a screen reader, like the rest of the result.
