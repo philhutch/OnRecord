@@ -33,6 +33,10 @@ public sealed class PrivacyCheckScriptTests : IDisposable
     [InlineData("docs/northwind.example/notes.md", "northwind.example")]
     [InlineData("projects/Northwind notes.md", "Northwind")]
     [InlineData("examples/Northwind-résumé.txt", "Northwind")]
+    [InlineData("docs/Northwind2027.md", "Northwind")]
+    [InlineData("docs/2027northwind.md", "Northwind")]
+    [InlineData("docs/jane_roe.md", "Jane-Roe")]
+    [InlineData("docs/JaneRoe.md", "Jane-Roe")]
     public void Blocks_staged_and_tracked_paths_containing_a_deny_listed_term(string relativePath, string denylist)
     {
         WriteRepoFile(relativePath, "Clean content.\n");
@@ -46,7 +50,9 @@ public sealed class PrivacyCheckScriptTests : IDisposable
 
         var all = RunPrivacyCheck(all: true, denylist);
         Assert.NotEqual(0, all.ExitCode);
-        Assert.Contains($"{relativePath}: file path contains a deny-listed term", all.Stdout, StringComparison.Ordinal);
+        Assert.Contains("a tracked file's path contains a deny-listed term; run this script locally to see which", all.Stdout, StringComparison.Ordinal);
+        Assert.DoesNotContain(relativePath, all.Stdout, StringComparison.Ordinal);
+        Assert.DoesNotContain(relativePath, all.Stderr, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -66,7 +72,33 @@ public sealed class PrivacyCheckScriptTests : IDisposable
 
         var all = RunPrivacyCheck(all: true, "Northwind");
         Assert.NotEqual(0, all.ExitCode);
-        Assert.Contains($"{relativePath}: file path contains a deny-listed term", all.Stdout, StringComparison.Ordinal);
+        Assert.Contains("a tracked file's path contains a deny-listed term; run this script locally to see which", all.Stdout, StringComparison.Ordinal);
+        Assert.DoesNotContain(relativePath, all.Stdout, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Omits_matching_path_from_content_and_secret_messages_in_all_mode()
+    {
+        var relativePath = "projects/northwind.md";
+        var fakeSecret = "Account" + "Key=AAAAAAAAAAAAAAAAAAAA==";
+        WriteRepoFile(relativePath, $"Notes for Northwind.\n{fakeSecret}\n");
+        RunGit("add", "--", relativePath);
+
+        var staged = RunPrivacyCheck(all: false, "Northwind");
+        Assert.NotEqual(0, staged.ExitCode);
+        Assert.Contains($"{relativePath}: file path contains a deny-listed term", staged.Stdout, StringComparison.Ordinal);
+        Assert.Contains($"{relativePath}:1 contains a deny-listed term", staged.Stdout, StringComparison.Ordinal);
+        Assert.Contains($"{relativePath}:2 looks like a secret or key", staged.Stdout, StringComparison.Ordinal);
+
+        RunGit("commit", "-q", "-m", "Commit file matching path, content, and secret");
+
+        var all = RunPrivacyCheck(all: true, "Northwind");
+        Assert.NotEqual(0, all.ExitCode);
+        Assert.Contains("a tracked file's path contains a deny-listed term; run this script locally to see which", all.Stdout, StringComparison.Ordinal);
+        Assert.Contains("a tracked file (line 1) contains a deny-listed term", all.Stdout, StringComparison.Ordinal);
+        Assert.Contains("a tracked file (line 2) looks like a secret or key", all.Stdout, StringComparison.Ordinal);
+        Assert.DoesNotContain("northwind", all.Stdout, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("northwind", all.Stderr, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

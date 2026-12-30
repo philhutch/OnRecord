@@ -8,7 +8,8 @@
 # published) come from two places, so the list itself is never committed:
 #   .privacy/denylist.txt      local file, git-ignored, one term per line, '#' for comments
 #   PRIVACY_DENYLIST           environment variable, one term per line (a CI secret)
-# Matches are reported by file and line only, so the terms never appear in logs.
+# Matches are reported by file and line only (and matching paths are omitted in --all mode),
+# so the terms never appear in logs.
 set -eu
 
 mode=${1:-staged}
@@ -38,30 +39,47 @@ fi
 cat <<'EOF' > "$work/expand.sh"
 expand_paths() {
   tr '\000' '\n' < "$1"
-  tr '\000' '\n' < "$1" | tr '/._-' '    '
-  tr '\000' '\n' < "$1" | sed -e 's/\([a-z0-9]\)\([A-Z]\)/\1 \2/g' -e 's/\([A-Z]\)\([A-Z][a-z]\)/\1 \2/g' | tr '/._-' '    '
+  tr '\000' '\n' < "$1" | tr '/._-' '    ' | tr -s ' '
+  tr '\000' '\n' < "$1" \
+    | sed -e 's/\([a-z0-9]\)\([A-Z]\)/\1 \2/g' \
+          -e 's/\([A-Z]\)\([A-Z][a-z]\)/\1 \2/g' \
+          -e 's/\([A-Za-z]\)\([0-9]\)/\1 \2/g' \
+          -e 's/\([0-9]\)\([A-Za-z]\)/\1 \2/g' \
+    | tr '/._-' '    ' | tr -s ' '
 }
 EOF
 . "$work/expand.sh"
 
+path_terms="$work/path-terms"
+: > "$path_terms"
+if [ -s "$terms" ]; then
+  expand_paths "$terms" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '^$' | sort -u > "$path_terms" || true
+fi
+
 check_paths=0
-if [ -s "$terms" ] && [ -s "$work/files" ] && expand_paths "$work/files" | grep -q -i -w -F -f "$terms"; then
+if [ -s "$path_terms" ] && [ -s "$work/files" ] && expand_paths "$work/files" | grep -q -i -w -F -f "$path_terms"; then
   check_paths=1
 fi
 
 if [ -s "$work/files" ]; then
   xargs -0 sh -eu -c '
-    mode=$1; work=$2; terms=$3; secrets=$4; check_paths=$5; shift 5
+    mode=$1; work=$2; terms=$3; path_terms=$4; secrets=$5; check_paths=$6; shift 6
     . "$work/expand.sh"
     for path do
       case "$path" in
         scripts/privacy-check.sh) continue ;;
       esac
 
+      redact_path=0
       if [ "$check_paths" -ne 0 ]; then
         printf "%s\n" "$path" > "$work/path"
-        if expand_paths "$work/path" | grep -q -i -w -F -f "$terms"; then
-          printf "privacy-check: %s: file path contains a deny-listed term\n" "$path"
+        if expand_paths "$work/path" | grep -q -i -w -F -f "$path_terms"; then
+          if [ "$mode" = "--all" ]; then
+            printf "privacy-check: a tracked file'\''s path contains a deny-listed term; run this script locally to see which\n"
+            redact_path=1
+          else
+            printf "privacy-check: %s: file path contains a deny-listed term\n" "$path"
+          fi
           : > "$work/found"
         fi
       fi
@@ -74,17 +92,25 @@ if [ -s "$work/files" ]; then
       fi
 
       for line in $(grep -n -I -E "$secrets" "$work/content" | cut -d: -f1); do
-        printf "privacy-check: %s:%s looks like a secret or key\n" "$path" "$line"
+        if [ "$redact_path" -ne 0 ]; then
+          printf "privacy-check: a tracked file (line %s) looks like a secret or key\n" "$line"
+        else
+          printf "privacy-check: %s:%s looks like a secret or key\n" "$path" "$line"
+        fi
         : > "$work/found"
       done
       if [ -s "$terms" ]; then
         for line in $(grep -n -I -i -w -F -f "$terms" "$work/content" | cut -d: -f1); do
-          printf "privacy-check: %s:%s contains a deny-listed term\n" "$path" "$line"
+          if [ "$redact_path" -ne 0 ]; then
+            printf "privacy-check: a tracked file (line %s) contains a deny-listed term\n" "$line"
+          else
+            printf "privacy-check: %s:%s contains a deny-listed term\n" "$path" "$line"
+          fi
           : > "$work/found"
         done
       fi
     done
-  ' _ "$mode" "$work" "$terms" "$secrets" "$check_paths" < "$work/files"
+  ' _ "$mode" "$work" "$terms" "$path_terms" "$secrets" "$check_paths" < "$work/files"
 fi
 
 if [ -e "$work/found" ]; then
