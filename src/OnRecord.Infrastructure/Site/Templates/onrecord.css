@@ -777,6 +777,10 @@ body.onrecord-chat-page {
 .onrecord-match-shown .onrecord-source { margin-block: 3px; }
 .onrecord-match-shown .onrecord-text-button { min-height: 24px; padding: 0 4px; font-size: inherit; }
 .onrecord-match .onrecord-match-note { padding-bottom: 8px; color: var(--onrecord-muted); font-size: 0.875rem; }
+/* Work that AI picked. The label says what is only close, and the dashed edge repeats it. */
+.onrecord-related strong { font-weight: 650; }
+.onrecord-related[data-link="closest"] .onrecord-source { border-style: dashed; }
+.onrecord-match .onrecord-match-quote { padding-bottom: 10px; font-size: 0.9375rem; }
 .onrecord-match-skipped summary { padding: 10px 0; }
 .onrecord-match-skipped ul { margin: 0; padding-inline-start: 1.4em; color: var(--onrecord-muted); }
 

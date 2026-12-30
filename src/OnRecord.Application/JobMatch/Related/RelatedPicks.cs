@@ -75,7 +75,10 @@ internal sealed partial class RelatedPicks
         var related = SkillsIn(entry, "related").Where(s => !matched.Contains(s.Name) && !closest.Contains(s)).ToList();
         var closestSentence = SentenceIn(entry, "closest");
         var relatedSentence = SentenceIn(entry, "related");
-        var role = AsksForYears(line.Text) && TextIn(entry, "role") is { } id ? _roles.GetValueOrDefault(id) : null;
+
+        // Its dates beside something else that was picked would read as the years spent on that.
+        var isOnlyPick = related.Count == 0 && closest.Count == 0 && relatedSentence is null && closestSentence is null;
+        var role = isOnlyPick && AsksForYears(line.Text) && TextIn(entry, "role") is { } id ? _roles.GetValueOrDefault(id) : null;
         return new LinePicks(
             new KindPicks([.. related.Take(SkillsPerKind)], relatedSentence == closestSentence ? null : relatedSentence),
             new KindPicks([.. closest.Take(SkillsPerKind)], closestSentence),

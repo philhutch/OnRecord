@@ -23,6 +23,12 @@ public sealed record SiteSettings
     /// <summary>The longest job posting the API takes. Match the API's <c>Chat:Match:MaxPostingLength</c>.</summary>
     public int MaxPostingLength { get; init; } = 8000;
 
+    /// <summary>
+    /// Whether AI looks for related work when a visitor pastes a job posting, for the notice under the paste box. Match the API's
+    /// <c>Chat:Match:RelatedWork:Enabled</c>.
+    /// </summary>
+    public bool RelatedWork { get; init; }
+
     /// <summary>Throws <see cref="SiteBuildException"/> when a setting can't work.</summary>
     public void Validate()
     {

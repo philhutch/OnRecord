@@ -317,18 +317,32 @@ public class RelatedWorkTests
     {
         var lines = await Answer(
             ["5+ yrs of backend work", "Reports for the fiscal year", "3 years of reporting"],
-            new { line = 1, role = "contoso", related_sentence = 1, related_starts = "Backend developer, then technical" },
+            new { line = 1, role = "contoso" },
             new { line = 2, role = "contoso" },
             new { line = 3, role = "fabrikam" });
 
-        Assert.Equal(2, lines[0].Related!.Count);
-        Assert.Equal("Backend developer, then technical lead, on a multi-tenant order management SaaS.", lines[0].Related![0].Quote);
-        AssertSources(lines[0].Related![0], ("role-contoso", "Contoso Ltd.", []));
-        Assert.Equal(new { Quote = (string?)null, Skills = 0 }, new { lines[0].Related![1].Quote, Skills = lines[0].Related![1].Skills.Count });
-        AssertSources(lines[0].Related![1], ("role-contoso", "Contoso Ltd., 2018 to now", []));
+        var row = Assert.Single(lines[0].Related!);
+        Assert.Equal((null, 0), (row.Quote, row.Skills.Count));
+        AssertSources(row, ("role-contoso", "Contoso Ltd., 2018 to now", []));
         Assert.Empty(lines[1].Related!);
         AssertSources(Assert.Single(lines[2].Related!), ("role-fabrikam", "Fabrikam, Inc., 2015 to 2018", []));
         Assert.All(lines.SelectMany(l => l.Related!).SelectMany(r => r.Sources), s => Assert.DoesNotContain("Developer", s.Title));
+    }
+
+    [Fact]
+    public async Task A_roles_dates_never_come_with_something_else_that_was_picked()
+    {
+        // Beside "Technical leadership", "2018 to now" would claim more years as a lead than the record does.
+        var lines = await Answer(
+            ["10 years in software, some as a lead", "5 years of guiding others", "4 years with Okta"],
+            new { line = 1, role = "contoso", related_sentence = 1, related_starts = "Backend developer, then technical" },
+            new { line = 2, role = "contoso", related = new[] { "Technical leadership" } },
+            new { line = 3, role = "contoso", closest = new[] { "OpenID Connect" } });
+
+        AssertSources(Assert.Single(lines[0].Related!), ("role-contoso", "Contoso Ltd.", []));
+        Assert.Equal(["Technical leadership"], Assert.Single(lines[1].Related!).Skills);
+        Assert.Equal(["OpenID Connect"], Assert.Single(lines[2].Related!).Skills);
+        Assert.DoesNotContain(lines.SelectMany(l => l.Related!).SelectMany(r => r.Sources), s => s.Title.Contains("2018", StringComparison.Ordinal));
     }
 
     [Fact]

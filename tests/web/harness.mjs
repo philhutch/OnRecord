@@ -24,6 +24,7 @@ const values = {
   overview: '<article class="onrecord-overview" data-overview><h2>Jordan Lee</h2><p data-field="summary">Builds web apps at Fabrikam.</p></article>\n',
   photo: "",
   profileLinks: "",
+  relatedWork: "off",
   root: "/",
   siteStylesheet: "",
 };

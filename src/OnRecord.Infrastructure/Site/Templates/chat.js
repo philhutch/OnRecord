@@ -229,6 +229,12 @@
     var maxPosting = parseInt((pasteBox && pasteBox.getAttribute("data-max-length")) || "0", 10);
     // Null when the page has no paste box, or no wording for a result, as in a site's own index.html from before there was one.
     var jobMatch = jobForm && pasteBox ? jobMatchParts(app, resumeUrl, maxLength) : null;
+    // The page can say one thing when AI looks for related work, and another when it doesn't.
+    app.querySelectorAll("[data-related-work]").forEach(function (part) {
+      if (part.getAttribute("data-related-work") !== (app.getAttribute("data-related-work") || "off")) {
+        part.remove();
+      }
+    });
     var defaultPlaceholder = question.getAttribute("placeholder") || "";
     var coarsePointer = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
     var busy = false;
@@ -1468,13 +1474,37 @@
   // How a posting and its result look in the chat. The page's <template>s hold the markup and every word, so a site can change both. A copy
   // gets the posting's and the record's own words where a {word} is, always as text, and loses the parts it doesn't need.
 
-  // Projects shown beside a line at first, and the longest line that can be asked about.
+  // Projects shown at first beside a line, and beside the closest work that AI picked for it, and the longest line that can be asked about.
   var PROJECTS_SHOWN = 3;
+  var CLOSEST_SHOWN = 2;
   var LONGEST_LINE_TO_ASK = 300;
 
   // A result from the API or a saved chat, keeping only its well-formed parts; null when no line is left.
   function validMatch(match) {
     var list = function (value) { return Array.isArray(value) ? value : []; };
+    var sources = function (value) {
+      return list(value).filter(function (source) {
+        return validSources([source]).length;
+      }).map(function (source) {
+        return { kind: source.kind, title: source.title, anchor: source.anchor, skills: list(source.skills).filter(isText) };
+      });
+    };
+    // Work that AI picked. A row has to say what it shows, and a sentence where it comes from.
+    var related = function (value) {
+      return value.filter(function (row) {
+        return row && (row.link === "related" || row.link === "closest");
+      }).map(function (row) {
+        var from = sources(row.sources);
+        return {
+          link: row.link,
+          skills: list(row.skills).filter(isText),
+          quote: from.length && isText(row.quote) ? row.quote : null,
+          sources: from,
+          notes: list(row.notes).filter(function (note) { return note && isText(note.skill) && isText(note.note); })
+            .map(function (note) { return { skill: note.skill, note: note.note }; }),
+        };
+      }).filter(function (row) { return row.skills.length || row.sources.length; });
+    };
     var requirements = list(match.requirements).filter(function (line) {
       return line && isText(line.text);
     }).map(function (line) {
@@ -1487,11 +1517,9 @@
         }).map(function (match) {
           return { start: match.start, length: match.length, skill: match.skill, status: match.status, note: isText(match.note) ? match.note : null };
         }),
-        sources: list(line.sources).filter(function (source) {
-          return validSources([source]).length;
-        }).map(function (source) {
-          return { kind: source.kind, title: source.title, anchor: source.anchor, skills: list(source.skills).filter(isText) };
-        }),
+        sources: sources(line.sources),
+        // Null means that AI didn't look at the line, and an empty list that it found nothing.
+        related: Array.isArray(line.related) ? related(line.related) : null,
       };
     });
     return requirements.length ? { kind: "match", requirements: requirements, skipped: list(match.skipped).filter(isText) } : null;
@@ -1521,6 +1549,10 @@
       return null;
     }
 
+    // A page from before AI looked at the lines has no place for what it picked, and shows the matching words only.
+    var showsRelated = !!templates["match"].querySelector('[data-match-group="related"] [data-match-rows]')
+      && !!templates["match-row"].querySelector("[data-match-related] [data-match-project] a");
+
     function copyOf(name) {
       return document.importNode(templates[name], true);
     }
@@ -1536,7 +1568,12 @@
 
     function result(match) {
       var part = copyOf("match");
-      var project = topProject(match.requirements, projectsShown);
+      var requirements = showsRelated ? match.requirements
+        : match.requirements.map(function (line) { return Object.assign({}, line, { related: null }); });
+      var read = requirements.some(function (line) { return line.related; });
+      var project = topProject(requirements, inView);
+      only(part, "[data-match-with-ai]", read);
+      only(part, "[data-match-without-ai]", !read);
       var skipped = match.skipped.length;
       only(part, "[data-match-top]", project);
       only(part, "[data-match-skipped]", skipped);
@@ -1547,44 +1584,56 @@
       match.skipped.forEach(function (line) { addSkipped({ line: line }); });
 
       // What is required comes first in each group. The sort is stable, so the posting's order is kept otherwise.
-      var lines = match.requirements.slice().sort(function (a, b) { return a.niceToHave - b.niceToHave; });
+      var lines = requirements.slice().sort(function (a, b) { return a.niceToHave - b.niceToHave; });
       part.querySelectorAll("[data-match-group]").forEach(function (group) {
         var rows = lines.filter(function (line) { return groupOf(line) === group.getAttribute("data-match-group"); });
         if (!rows.length) {
           group.remove();
           return;
         }
-        rows.forEach(function (line) { group.querySelector("[data-match-rows]").append(row(line)); });
+        rows.forEach(function (line) { group.querySelector("[data-match-rows]").append(row(line, read)); });
       });
       return part;
     }
 
-    // How many of a line's projects are in view before a click. Without the button that opens the rest, all of them.
-    function projectsShown(line) {
-      return templates["match-row"].querySelector("[data-match-more] button") ? projectsToShow(line) : line.sources.length;
+    // Whether a click can open the rest of the projects, for the ones that the line's words match or the ones that AI picked.
+    function canOpenMore(ofRelated) {
+      return Array.from(templates["match-row"].querySelectorAll("[data-match-more] button")).some(function (button) {
+        return !!button.closest("[data-match-related]") === ofRelated;
+      });
     }
 
-    function row(line) {
-      var part = copyOf("match-row");
-      var words = matchedWords(line);
-      var skills = skillsIn(line);
-      var evidenced = skills.filter(isEvidenced);
-      only(part, "[data-match-optional]", line.niceToHave);
-      only(part, "[data-match-words]", words.length);
-      only(part, "[data-match-shown]", line.sources.length);
-      var visible = projectsShown(line);
+    // How many projects are in view before a click. Without the button that opens the rest, all of them.
+    function matchedAtFirst(line) {
+      return canOpenMore(false) ? projectsToShow(line.sources, evidencedIn(line), PROJECTS_SHOWN) : line.sources.length;
+    }
+
+    function relatedAtFirst(work) {
+      var most = work.link === "closest" ? CLOSEST_SHOWN : PROJECTS_SHOWN;
+      return canOpenMore(true) ? projectsToShow(work.sources, skillsOf(work.sources), most) : work.sources.length;
+    }
+
+    // The titles of the projects that are in view beside a line.
+    function inView(line) {
+      return (line.related || []).reduce(function (sources, work) {
+        return sources.concat(work.sources.slice(0, relatedAtFirst(work)));
+      }, line.sources.slice(0, matchedAtFirst(line))).filter(function (source) {
+        return source.kind === "project";
+      }).map(function (source) { return source.title; });
+    }
+
+    // Takes the places for projects out of a part, and gives a function that puts links to them there, with the ones past the first few
+    // behind a button. named is how many skills they show together: a project that shows only some of them says which, and one that comes
+    // without any has nothing to say there.
+    function projectList(part) {
       var addProject = repeater(part, "[data-match-project]");
       var addMore = repeater(part, "[data-match-more]");
-      var addNote = repeater(part, "[data-match-note]");
-      fill(part, { line: line.text, words: listed(words.map(function (place) { return line.text.slice(place.start, place.end); })) });
-      highlight(part.querySelector("[data-match-text]"), line.text, words);
+      return function (sources, visible, named, text) { addProjects(addProject, addMore, sources, visible, named, text); };
+    }
 
-      var ask = part.querySelector("[data-ask]");
-      only(part, "[data-ask]", ask && line.text.length <= LONGEST_LINE_TO_ASK
-        && (maxQuestion <= 0 || questionOf(ask).length <= maxQuestion));
-
+    function addProjects(addProject, addMore, sources, visible, named, text) {
       var folded = [];
-      line.sources.forEach(function (source, index) {
+      sources.forEach(function (source, index) {
         var item = addProject({ title: source.title, skills: listed(source.skills) });
         if (!item) {
           return;
@@ -1593,14 +1642,13 @@
         if (link) {
           linkToSource(link, source, resumeUrl);
         }
-        // A project that shows only some of the line's skills says which. One that comes without any has nothing to say there.
-        only(item, "[data-match-some]", source.skills.length && source.skills.length < evidenced.length);
+        only(item, "[data-match-some]", source.skills.length && source.skills.length < named);
         if (index >= visible) {
           item.hidden = true;
           folded.push(item);
         }
       });
-      var more = folded.length ? addMore({ count: count(folded.length), line: line.text }) : null;
+      var more = folded.length ? addMore({ count: count(folded.length), line: text }) : null;
       if (more) {
         more.querySelector("button").addEventListener("click", function () {
           folded.forEach(function (item) { item.hidden = false; });
@@ -1611,8 +1659,32 @@
           }
         });
       }
+    }
 
-      skills.forEach(function (skill) {
+    // read says whether AI looked at any line of the posting. Then a line that it didn't get to says so.
+    function row(line, read) {
+      var part = copyOf("match-row");
+      var words = matchedWords(line);
+      var evidenced = evidencedIn(line);
+      var addRelated = repeater(part, "[data-match-related]");
+      only(part, "[data-match-optional]", line.niceToHave);
+      only(part, "[data-match-words]", words.length);
+      only(part, "[data-match-shown]", line.sources.length);
+      only(part, "[data-match-unread]", read && !line.related);
+      var showProjects = projectList(part);
+      var addNote = repeater(part, "[data-match-note]");
+      var ask = part.querySelector("[data-ask]");
+      var close = workToAskAbout(line);
+      if (ask && close && ask.hasAttribute("data-ask-related")) {
+        ask.setAttribute("data-ask", ask.getAttribute("data-ask-related"));
+      }
+      fill(part, { line: line.text, words: listed(words.map(function (place) { return line.text.slice(place.start, place.end); })), work: close || "" });
+      highlight(part.querySelector("[data-match-text]"), line.text, words);
+      only(part, "[data-ask]", ask && line.text.length <= LONGEST_LINE_TO_ASK
+        && (maxQuestion <= 0 || questionOf(ask).length <= maxQuestion));
+
+      showProjects(line.sources, matchedAtFirst(line), evidenced.length, line.text);
+      skillsIn(line).forEach(function (skill) {
         // The projects beside the line are for its other skills. Without any, the group's heading says so.
         var unshown = evidenced.length > 0 && !isEvidenced(skill);
         var note = unshown || skill.note ? addNote({ skill: skill.skill, note: skill.note || "" }) : null;
@@ -1620,7 +1692,35 @@
           only(note, "[data-match-unshown]", unshown);
         }
       });
+      (line.related || []).forEach(function (work) { related(addRelated, work, line.text); });
       return part;
+    }
+
+    // Work that AI picked for a line: its label, the skills, the projects or the role, and one sentence from the first of those.
+    function related(add, work, text) {
+      var shown = skillsOf(work.sources);
+      var part = add({});
+      if (!part) {
+        return;
+      }
+      var showProjects = projectList(part);
+      var addNote = repeater(part, "[data-match-note]");
+      part.setAttribute("data-link", work.link);
+      only(part, "[data-match-is-related]", work.link === "related");
+      only(part, "[data-match-is-closest]", work.link === "closest");
+      only(part, "[data-match-skills]", work.skills.length);
+      only(part, "[data-match-quote]", work.quote);
+      only(part, "[data-match-first]", work.sources.length > 1);
+      fill(part, { skills: listed(work.skills), quote: work.quote || "" });
+      showProjects(work.sources, relatedAtFirst(work), shown.length, text);
+      work.skills.forEach(function (skill) {
+        var unshown = shown.indexOf(skill) === -1;
+        var own = work.notes.find(function (note) { return note.skill === skill; });
+        var note = unshown || own ? addNote({ skill: skill, note: own ? own.note : "" }) : null;
+        if (note) {
+          only(note, "[data-match-unshown]", unshown);
+        }
+      });
     }
 
     // What a screen reader hears when the result arrives: its heading and introduction. The lines are there to move through.
@@ -1642,7 +1742,9 @@
             var line = row.querySelector("[data-match-line]");
             parts.push("- " + visibleText(line));
             Array.prototype.forEach.call(row.children, function (under) {
-              if (!under.contains(line)) {
+              if (under.matches("[data-match-related]")) {
+                Array.prototype.forEach.call(under.children, function (piece) { parts.push("  " + visibleText(piece)); });
+              } else if (!under.contains(line)) {
                 parts.push("  " + visibleText(under));
               }
             });
@@ -1659,9 +1761,16 @@
     return element ? Array.prototype.map.call(element.children, function (child) { return visibleText(child); }) : [];
   }
 
-  // Which group a line goes in: a project shows one of its skills, its skills are only listed, or no word matched.
+  // Which group a line goes in: a project shows one of its skills, its skills are only listed, AI picked something, or none of those.
   function groupOf(line) {
-    return line.matches.some(isEvidenced) ? "found" : line.matches.length ? "listed" : "open";
+    return line.matches.some(isEvidenced) ? "found" : line.matches.length ? "listed" : line.related && line.related.length ? "related" : "open";
+  }
+
+  // What a question about the line can start from: the skills that AI picked first, or else the project or employer that its sentence is
+  // from. Null when there is none. A role without a sentence only answers a line about years.
+  function workToAskAbout(line) {
+    var work = (line.related || []).find(function (row) { return row.skills.length || row.quote; });
+    return work ? listed(work.skills.length ? work.skills : [work.sources[0].title]) : null;
   }
 
   function isEvidenced(match) {
@@ -1675,27 +1784,37 @@
     });
   }
 
-  // Three projects, more when it takes more to show every skill that has one, and never "1 more".
-  function projectsToShow(line) {
-    var missing = skillsIn(line).filter(isEvidenced).map(function (skill) { return skill.skill; });
+  // Those of them that a project shows, by name.
+  function evidencedIn(line) {
+    return skillsIn(line).filter(isEvidenced).map(function (skill) { return skill.skill; });
+  }
+
+  // The skills that the projects show, once each.
+  function skillsOf(sources) {
+    return Array.from(new Set(sources.reduce(function (skills, source) { return skills.concat(source.skills); }, [])));
+  }
+
+  // As many projects as most says, more when it takes more to show every skill, and never "1 more".
+  function projectsToShow(sources, skills, most) {
+    var missing = skills;
     var needed = 0;
-    line.sources.forEach(function (source, index) {
+    sources.forEach(function (source, index) {
       var left = missing.filter(function (skill) { return source.skills.indexOf(skill) === -1; });
       if (left.length < missing.length) {
         needed = index + 1;
       }
       missing = left;
     });
-    var shown = Math.max(PROJECTS_SHOWN, needed);
-    return line.sources.length - shown > 1 ? shown : line.sources.length;
+    var shown = Math.max(most, needed);
+    return sources.length - shown > 1 ? shown : sources.length;
   }
 
   // The title of the project that is in view beside the most lines, the first of them when there are several. Null when there is none.
-  function topProject(lines, projectsShown) {
+  function topProject(lines, inView) {
     var times = new Map();
     lines.forEach(function (line) {
-      line.sources.slice(0, projectsShown(line)).forEach(function (source) {
-        times.set(source.title, (times.get(source.title) || 0) + 1);
+      new Set(inView(line)).forEach(function (title) {
+        times.set(title, (times.get(title) || 0) + 1);
       });
     });
     var most = Math.max.apply(null, Array.from(times.values()));

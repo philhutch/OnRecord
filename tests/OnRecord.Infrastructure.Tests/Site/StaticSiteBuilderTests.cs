@@ -92,7 +92,7 @@ public sealed class StaticSiteBuilderTests : IDisposable
         Assert.Contains("<meta name=\"color-scheme\" content=\"light dark\">", page);
         Assert.Contains("<title>Jordan Sample: Senior Backend Developer (.NET, Azure)</title>", page);
         Assert.Contains("<h1>Jordan Sample</h1>", page);
-        Assert.Contains("data-api-base=\"\" data-chat-days=\"7\" data-name=\"Jordan Sample\" data-resume-url=\"./resume/\"", page);
+        Assert.Contains("data-api-base=\"\" data-chat-days=\"7\" data-related-work=\"off\" data-name=\"Jordan Sample\" data-resume-url=\"./resume/\"", page);
         Assert.Contains("maxlength=\"1000\"", page);
         Assert.Contains("<a href=\"./resume/\" data-nav=\"resume\">Resume</a>", page);
         Assert.Contains("<a href=\"https://www.linkedin.com/in/jordan-sample-example\" data-profile-link>LinkedIn</a>", page);
@@ -142,12 +142,12 @@ public sealed class StaticSiteBuilderTests : IDisposable
     [Fact]
     public async Task Chat_settings_are_written_into_the_landing_page()
     {
-        var settings = new SiteSettings { ApiBase = "https://api.example.com", ChatDays = 0, LogDays = 1, MaxQuestionLength = 500, MaxPostingLength = 9000 };
+        var settings = new SiteSettings { ApiBase = "https://api.example.com", ChatDays = 0, LogDays = 1, MaxQuestionLength = 500, MaxPostingLength = 9000, RelatedWork = true };
 
         await new StaticSiteBuilder(Example, Out, settings: settings).BuildAsync();
         var page = await File.ReadAllTextAsync(Path.Combine(Out, "index.html"));
 
-        Assert.Contains("data-api-base=\"https://api.example.com\" data-chat-days=\"0\"", page);
+        Assert.Contains("data-api-base=\"https://api.example.com\" data-chat-days=\"0\" data-related-work=\"on\"", page);
         Assert.Contains("maxlength=\"500\"", page);
         Assert.Contains("data-max-length=\"9000\"", page);
         Assert.Contains("What you type is kept for 1 day,", page);

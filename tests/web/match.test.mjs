@@ -2,61 +2,13 @@
 // answers in the shape of POST /match.
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { gate, json, launch, open, within } from "./harness.mjs";
+import { gate, json } from "./harness.mjs";
+import {
+  SHORT, LONG, projects, by, line, LISTED, matched, without, simple, start, match, result, words, focused, status, openBrowser, closeBrowser, openPage,
+} from "./match-harness.mjs";
 
-let browser;
-before(async () => { browser = await launch(); });
-after(async () => { await browser?.close(); });
-
-const SHORT = "Senior Backend Developer\n\nWhat you'll bring\n- C# and .NET\n- Kafka\n\nWhat we offer\n- Four weeks of vacation";
-const LONG = SHORT + "\n\nAbout Northwind\n" + "Northwind helps food importers run their orders. ".repeat(25).trim();
-
-const projects = {
-  migration: { kind: "project", title: "Order platform migration", anchor: "project-order-platform-migration" },
-  signIn: { kind: "project", title: "Multi-tenant sign-in", anchor: "project-tenant-authorization" },
-  reporting: { kind: "project", title: "Reporting API", anchor: "project-reporting-api" },
-  billing: { kind: "project", title: "Billing service", anchor: "project-billing" },
-  search: { kind: "project", title: "Product search", anchor: "project-search" },
-};
-const by = (project, ...skills) => ({ ...projects[project], skills });
-
-// A requirement as the API returns it. words maps the words in the line to [skill, note?, status?].
-function line(text, words = {}, sources = [], niceToHave = false) {
-  const matches = Object.entries(words).map(([word, [skill, note = null, status = "Evidenced"]]) =>
-    ({ start: text.indexOf(word), length: word.length, skill, status, note }));
-  return { text, niceToHave, matches, sources };
-}
-const LISTED = "ListedWithoutEvidence";
-const matched = (requirements, skipped = []) => ({ conversationId: "c1", outcome: "Matched", answer: null, requirements, skipped });
-const without = (outcome, answer) => ({ conversationId: "c1", outcome, answer, requirements: [], skipped: [] });
-const simple = matched([line("C# and .NET", { "C#": ["C#"], ".NET": [".NET"] }, [by("migration", "C#", ".NET")]), line("Kafka")], ["Four weeks of vacation"]);
-
-// Opens the page with an API that gives replies in turn (the last one again and again), and keeps the requests it gets. A reply is a
-// body for a 200, a [status, body], or a function of the route. Motion is off unless a test asks for it, because clicks wait for it.
-async function start(replies, options) {
-  const sent = [];
-  const opened = await open(browser, (route, request) => {
-    const path = new URL(request.url()).pathname;
-    if (path !== "/match" && path !== "/chat") {
-      return undefined;
-    }
-    sent.push({ path, ...request.postDataJSON() });
-    const reply = replies[Math.min(sent.length, replies.length) - 1];
-    return typeof reply === "function" ? reply(route) : Array.isArray(reply) ? json(route, ...reply) : json(route, 200, reply);
-  }, { reducedMotion: "reduce", ...options });
-  return { ...opened, sent };
-}
-
-async function match(page, posting = SHORT) {
-  await page.locator("[data-action=job-match]:visible").last().click();
-  await page.fill("[data-posting]", posting);
-  await page.click("[data-match-posting]");
-}
-
-const result = (page) => page.locator("[data-outcome=Matched]");
-const words = (locator) => locator.evaluateAll((all) => all.map((element) => element.textContent.replace(/\s+/g, " ").trim()));
-const focused = (page, selector) => page.evaluate((selector) => document.activeElement.matches(selector), selector);
-const status = (page) => page.textContent("[data-status]");
+before(openBrowser);
+after(closeBrowser);
 
 describe("the paste box", () => {
   test("takes the ask box's place, and gives it back with nothing lost", async () => {
@@ -941,7 +893,7 @@ describe("a result is part of the chat", () => {
   test("sent with the link's tag when it starts the chat, and with the human check's token", async () => {
     let posts = 0;
     const requests = [];
-    const { context, page } = await open(browser, (route, request) => {
+    const { context, page } = await openPage((route, request) => {
       const path = new URL(request.url()).pathname;
       if (path === "/match") {
         posts++;
