@@ -78,11 +78,13 @@ public sealed partial class PostingReader
             }
 
             PostingLine? optional = null;
+            PostingLine? aside = null;
             foreach (var line in section.Lines)
             {
-                // "Any of these is an asset:" goes for the bullets inside it.
+                // "Any of these is an asset:" goes for the bullets inside it, and so does "Travel:".
                 optional = optional is not null && line.IsUnder(optional) ? optional : line.LeadsIn && IsNiceToHave(line) ? line : null;
-                if (!counting.Contains(line))
+                aside = aside is not null && line.IsUnder(aside) ? aside : PostingHeading.LeadsAway(line, _namesASkill) ? line : null;
+                if (aside is not null || !counting.Contains(line))
                 {
                     skipped.Add(line.Text);
                     continue;
@@ -202,17 +204,15 @@ public sealed partial class PostingReader
         for (var i = 0; i < lines.Count; i++)
         {
             var above = sections[^1];
-            if (PostingHeading.Of(lines, i, namesASkill) is not { } heading)
+            if (PostingHeading.Of(lines, i, namesASkill) is not { } heading || (i + 1 < lines.Count && above.HasListInside(lines[i], lines[i + 1])))
             {
                 above.Lines.Add(lines[i]);
                 continue;
             }
 
-            // Without bullets, "Languages (English)" counts as the lines around it do.
-            var goesOn = heading.IsOneMoreLine(lines, i, above.Kind);
-            var hasText = heading.HasText || (goesOn && !above.HasBullets);
-            sections.Add(new Section(heading.Kind, heading.IsKnown || hasText ? null : lines[i].Text) { GoesOn = goesOn });
-            if (hasText)
+            var title = heading.IsKnown || heading.HasText ? null : lines[i].Text;
+            sections.Add(new Section(heading.Kind, title) { Heading = lines[i], GoesOn = heading.IsOneMoreLine(lines, i, above.Kind) });
+            if (heading.HasText)
             {
                 sections[^1].Lines.Add(lines[i] with { IsHeadingToo = true });
             }
@@ -272,6 +272,7 @@ public sealed partial class PostingReader
     private static bool IsSomethingElse(PostingLine line) =>
         PostingHeading.SaysNothing(line)
         || NotWords().IsMatch(line.Text)
+        || UpdateNote().IsMatch(line.Words)
         || PostingHeading.IsFact(line.Text)
         || (Money().IsMatch(line.Text) && (line.Has(PostingPhrases.Pay) || !line.Has(PostingPhrases.Requirement)))
         || ((HasABenefit(line) || line.Has(PostingPhrases.Closing) || line.StartsWith(PostingPhrases.Offered)) && !line.Has(PostingPhrases.SubjectOfTheWork))
@@ -287,6 +288,9 @@ public sealed partial class PostingReader
         /// <summary>The heading, when its words could mean something to a visitor.</summary>
         public string? Title { get; } = title;
 
+        /// <summary>The line with the heading, or null for the lines above the first one.</summary>
+        public PostingLine? Heading { get; init; }
+
         /// <summary>The heading is only one more line of the list above: "Education: a degree".</summary>
         public bool GoesOn { get; init; }
 
@@ -295,6 +299,14 @@ public sealed partial class PostingReader
         public bool IsRequirements => Kind is SectionKind.Required or SectionKind.NiceToHave;
 
         public bool HasBullets => Lines.Exists(l => l.IsBullet);
+
+        /// <summary>
+        /// Whether a bullet is in this list, and has one inside it: "Education:" or "Travel:" among the requirements. It is no heading then,
+        /// because this list goes on below the other one. "Required:" among the nice-to-haves still is.
+        /// </summary>
+        public bool HasListInside(PostingLine line, PostingLine next) =>
+            IsRequirements && next.IsUnder(line) && (Heading is not { IsBullet: true } || line.IsUnder(Heading))
+            && !(Kind == SectionKind.NiceToHave && line.Has(PostingPhrases.RequiredBesideNiceToHave));
     }
 
     /// <summary>"$45 an hour", "90k-110k", "95,000 to 110,000 a year", but not "10,000 to 100,000 users".</summary>
@@ -307,6 +319,10 @@ public sealed partial class PostingReader
     [GeneratedRegex(@"[^\s@]@[^\s@]+\.\p{L}|^(?:(?:https?://|www\.|#\p{L})\S*(?:\s+|$))+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NotWords();
 
+    /// <summary>"Updated 2026", "Last updated: 5 January 2027", "Posted yesterday".</summary>
+    [GeneratedRegex(@"^ (?:last )?(?:posted|reposted|revised|updated) (?:\S+ ){0,2}(?:\d|(?:today|yesterday) )")]
+    private static partial Regex UpdateNote();
+
     /// <summary>"Kafka is an asset" and "a big plus", but not "an asset management system".</summary>
     [GeneratedRegex(@" an? (?:\w+ )?(?:advantage|asset|bonus|plus) (?=$|(?:and|as|but|for|here|if|in|not|or|to|when) )")]
     private static partial Regex IsAPlus();
@@ -315,11 +331,32 @@ public sealed partial class PostingReader
     [GeneratedRegex(@" (?:as|if|unless|when|where)(?: (?:be|is|it|may|might|otherwise|this)){0,3} (?:mandatory|needed|required)(?= )")]
     private static partial Regex Sometimes();
 
-    /// <summary>"No experience with Kafka is required", "none of these is a must", but not "no less than five years required".</summary>
-    [GeneratedRegex(@" (?:neither|never|no|none|not)(?! (?:fewer|less|only) )(?: (?!must )\S+){0,10}? (?:an? must|must haves|essential|mandatory|necessary|needed|required)(?= )")]
+    private const string RequiredWord =
+        "(?:an? (?:\\S+ )?(?:must|prerequisite|requirement)|essential|expected|mandatory|must haves|necessary|needed|prerequisites?|required|requirements?)";
+
+    private const string RequiredWords = RequiredWord + "(?: n?or " + RequiredWord + ")?(?= )";
+
+    /// <summary>What comes behind one of these is another clause: "No sponsorship is available and work authorization is required".</summary>
+    private const string Verb = "(?:are|can|did|do|does|had|has|have|is|may|must|should|was|were|will|would)";
+
+    /// <summary>
+    /// What an "and" can go on with: "No experience with Kafka and Oracle is required". Without one of these, it starts another clause:
+    /// "No agencies, and Kafka is required".
+    /// </summary>
+    private const string Qualification =
+        "(?:background|certification|degree|education|experience|expertise|familiarity|knowledge|qualification|skills|training|understanding)";
+
+    /// <summary>"Kafka is not strictly required", "none of these is a must", but not "no less than five years required".</summary>
+    [GeneratedRegex(
+        " (?:never|not)(?! only )(?: (?:\\S+ly|all|always|at|be|even|yet))* " + RequiredWords
+        + "| (?:neither|no|none|not (?:all|any|each|every|everything|one))(?! (?:fewer|less|matter|more than|only) )"
+        + "(?: (?!(?:and|" + Verb + ") )\\S+){0,10}?(?: " + Qualification + "(?: (?!" + Verb + " )\\S+){0,10}?)?"
+        + "(?: (?:are|is|was|were|(?:will|would) be))?(?: (?:\\S+ly|all|always|even))? " + RequiredWords)]
     private static partial Regex NotRequired();
 
     /// <summary>Where one thing that a sentence says ends and the next one starts. A comma in "no Java, Kafka or Oracle required" only divides a list.</summary>
-    [GeneratedRegex(@"[;:]\s|\s[-–—]\s|\bbut\b|,(?![^.;:]{0,80}\b(?:and|nor|or)\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(
+        @"[;:]\s|\s[-–—]\s|\b(?:because|but|so|though|while)\b|,(?![^.;:]{0,80}\b(?:and|nor|or)\b)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ClauseEnd();
 }

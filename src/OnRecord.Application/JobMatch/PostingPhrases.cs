@@ -247,7 +247,7 @@ internal static class PostingPhrases
     ];
 
     /// <summary>Makes one line a requirement, also when it is among the nice-to-haves.</summary>
-    public static readonly string[] Must = ["must", "required", "mandatory"];
+    public static readonly string[] Must = ["must", "required", "mandatory", "non negotiable", "not optional"];
 
     /// <summary>Makes a heading one for nice-to-haves: "Other skills (not required)".</summary>
     public static readonly string[] NotRequired = ["not a must", "not essential", "not mandatory", "not necessary", "not needed", "not required"];

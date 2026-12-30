@@ -1,7 +1,6 @@
 required      Required skills ([C#], [Azure SQL])
 required      Experience in a similar role
 required      Willing to travel
-required      Languages (English)
 nice to have  Certification is a plus
 required      Clear writing
 required      [Kubernetes]
@@ -11,6 +10,7 @@ skipped       Backend Developer (Contract, 6 months)
 skipped       Northwind Traders
 skipped       About the role (hybrid, Seattle)
 skipped       Keep the order import running while we move it to a new server.
+skipped       Languages (English)
 skipped       What you'll bring (nobody has all of this, and that's fine)
 skipped       Benefits (for everyone)
 skipped       Dental plan

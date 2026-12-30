@@ -13,7 +13,7 @@ Made-up job postings, laid out the way people paste them, for testing [job match
 | `requirements-in-the-duties` | No requirements heading. They are among the duties |
 | `person-specification` | Lists headed "Essential" and "Desirable" |
 | `divided-requirements` | One heading, and a list for each part of the job under it |
-| `nested-list` | A list of nice-to-haves inside the requirements |
+| `nested-list` | Two lists inside the requirements: nice-to-haves, and one that isn't about what the job takes |
 | `unknown-headings` | Headings that no word list knows |
 | `headings-with-brackets` | Headings that ask for something in brackets, or only say something, and lines without bullets that are worded like a heading |
 | `closing-lines` | Pay and how to apply, with no heading above them |

@@ -36,9 +36,10 @@ internal readonly partial record struct PostingHeading(SectionKind Kind, bool Is
         var next = index + 1 < lines.Count ? lines[index + 1] : null;
         if (line.IsBullet)
         {
-            // Some postings head their lists with a bullet: "• What you bring:". Any other bullet is part of a list, and so is a
-            // nice-to-have one with a list inside it, because the requirements can go on below that.
-            return line.LeadsIn && next is { IsBullet: true } && InKnownWords(line, namesASkill) is { } list && !(list.Kind == SectionKind.NiceToHave && next.IsUnder(line))
+            // Some postings head their lists with a bullet: "• What you bring:". Any other bullet is part of a list. So is a skill on record,
+            // and a nice-to-have one with a list inside it, because the requirements can go on below that.
+            return line.LeadsIn && next is { IsBullet: true } && !IsOneSkill(line.Text, namesASkill)
+                && InKnownWords(line, namesASkill) is { } list && !(list.Kind == SectionKind.NiceToHave && next.IsUnder(line))
                 ? list
                 : null;
         }
@@ -86,14 +87,14 @@ internal readonly partial record struct PostingHeading(SectionKind Kind, bool Is
     }
 
     /// <summary>
-    /// Whether a line with a heading of the same kind as the list it is in is only one more line of that list, as "Languages (English)" and
-    /// "Education: a degree" often are. A heading looks like one, or has a blank line above it and none below.
+    /// Whether a line with a heading of the same kind as the list it is in is only one more line of that list, as "Education: a degree" and
+    /// "Languages (English)" often are. A heading looks like one, or has a blank line above it and none below.
     /// </summary>
     /// <param name="above">What the lines above it are.</param>
     public bool IsOneMoreLine(IReadOnlyList<PostingLine> lines, int index, SectionKind above)
     {
         var next = index + 1 < lines.Count ? lines[index + 1] : null;
-        return Kind == above && Kind != SectionKind.Unknown && (HasText || !IsKnown)
+        return Kind == above && (HasText || !IsKnown)
             && !StandsAbove(lines[index], next) && !(lines[index].AfterBlank && next is { AfterBlank: false });
     }
 
@@ -103,8 +104,9 @@ internal readonly partial record struct PostingHeading(SectionKind Kind, bool Is
     /// </summary>
     private static bool IsLastAboveAHeading(IReadOnlyList<PostingLine> lines, int index, Func<string, bool> namesASkill)
     {
-        bool IsHeading(PostingLine line) => line.LeadsIn || line.IsMarked || InKnownWords(line, namesASkill) is not null;
-        return IsHeading(lines[index + 1]) && (index == 0 || lines[index - 1].AfterBlank || IsHeading(lines[index - 1]));
+        bool IsHeading(int i) =>
+            StandsAbove(lines[i], lines[i + 1]) || InKnownWords(lines[i], namesASkill) is not null || KindBeforeColon(lines[i].Text) is not null;
+        return IsHeading(index + 1) && (index == 0 || lines[index - 1].AfterBlank || IsHeading(index - 1));
     }
 
     private static bool StandsAbove(PostingLine line, PostingLine? next) =>
@@ -171,13 +173,32 @@ internal readonly partial record struct PostingHeading(SectionKind Kind, bool Is
     public static bool SaysNothing(PostingLine line) => !line.Text.Any(char.IsLetter) || Telling(line.Words).Count == 0;
 
     /// <summary>
-    /// The heading in known words that a line is. What it says in brackets isn't on the lists, so a visitor has to see it: "Required skills
-    /// (C#, Azure SQL)", "Requirements (please read before applying)".
+    /// The heading in known words that a line is. It is left out only when a visitor misses nothing, so not when it says more in brackets,
+    /// or behind a colon or a dash, as "Requirements (please read before applying)" and "Skills (nice to have)" do, and not when a skill on
+    /// record is one of the known words: "Required skills (accessibility)".
     /// </summary>
-    private static PostingHeading? InKnownWords(PostingLine line, Func<string, bool> namesASkill) =>
-        KindOf(line.Words) is { } kind ? new PostingHeading(kind, IsKnown: true)
-        : KindOf(WordsOutsideBrackets(line.Text)) is { } outside ? new PostingHeading(outside, HasText: Asks(line, outside, namesASkill))
-        : null;
+    private static PostingHeading? InKnownWords(PostingLine line, Func<string, bool> namesASkill)
+    {
+        if (KindOf(line.Words) is not { } kind)
+        {
+            return KindOf(WordsOutsideBrackets(line.Text)) is { } outside ? new PostingHeading(outside, HasText: Asks(line, outside, namesASkill)) : null;
+        }
+
+        // "Requirements: travel" says something as "Requirements: a degree" does. "Requirements: skills and experience" is only a heading.
+        if (ColonOf(line.Text) is > 0 and var colon && KindOf(PostingText.WordsOf(line.Text[(colon + 1)..])) is SectionKind.Other)
+        {
+            return null;
+        }
+
+        // Accessibility alone is about something else, but "Bonus (accessibility)" is a nice-to-have.
+        var label = LabelOf(line.Text);
+        return !namesASkill(line.Text) ? new PostingHeading(kind, IsKnown: PostingText.WordsOf(label) == line.Words)
+            : new PostingHeading(namesASkill(label) ? kind : KindOf(PostingText.WordsOf(label)) ?? kind, HasText: true);
+    }
+
+    /// <summary>Whether a line above a list says that the list is about something else than requirements: "Travel:", but no skill on record.</summary>
+    public static bool LeadsAway(PostingLine line, Func<string, bool> namesASkill) =>
+        line.LeadsIn && InKnownWords(line, namesASkill) is { Kind: SectionKind.Duties or SectionKind.Other } && !namesASkill(line.Text);
 
     /// <summary>
     /// Whether a line above a list asks for something itself: "5+ years of experience with:", "Education (a degree)", "Required skills
@@ -205,11 +226,11 @@ internal readonly partial record struct PostingHeading(SectionKind Kind, bool Is
         && (items.TrueForAll(i => !i.Contains(' ')) || Name().IsMatch(text));
 
     /// <summary>Whether a heading is one word, and that is a skill on record: "Accessibility", "Accessibility: WCAG 2.2", but not "About accessibility".</summary>
-    private static bool IsOneSkill(string text, Func<string, bool> namesASkill)
-    {
-        var heading = InBrackets().Replace(ColonOf(text) is > 0 and var colon ? text[..colon] : text, " ");
-        return PostingPhrases.AllHeadings.Contains(PostingText.WordsOf(heading).Trim()) && namesASkill(heading);
-    }
+    private static bool IsOneSkill(string text, Func<string, bool> namesASkill) =>
+        LabelOf(text) is var label && PostingPhrases.AllHeadings.Contains(PostingText.WordsOf(label).Trim()) && namesASkill(label);
+
+    /// <summary>What a line says outside brackets, before its colon or dash.</summary>
+    private static string LabelOf(string text) => BehindTheLabel().Replace(InBrackets().Replace(text, " "), "");
 
     private static string WordsOutsideBrackets(string text) => PostingText.WordsOf(InBrackets().Replace(text, " "));
 
@@ -238,6 +259,9 @@ internal readonly partial record struct PostingHeading(SectionKind Kind, bool Is
 
     [GeneratedRegex(@"\([^()]*\)")]
     private static partial Regex InBrackets();
+
+    [GeneratedRegex(@"(?::|\s[-–—]\s).*$")]
+    private static partial Regex BehindTheLabel();
 
     /// <summary>"Experience (5+)" and "at least one year", but not "50+ colleagues" or "this year".</summary>
     [GeneratedRegex(@"\d\s?\+(?!\s?\w)|\b(?:1\s?\+?|one)[\s-]?(?:year|yr)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

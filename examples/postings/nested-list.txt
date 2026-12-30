@@ -12,6 +12,8 @@ About you:
   - Azure SQL
   - Kafka
   - Kubernetes
+- Travel:
+  - Twice a year, to Chicago
 - Comfortable talking to customers
 
 Compensation:

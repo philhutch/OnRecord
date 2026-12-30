@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using OnRecord.Application.JobMatch;
 using OnRecord.Application.Text;
 
@@ -37,7 +38,6 @@ public class PostingReaderTests
     [InlineData("Skills & experience")]
     [InlineData("What we're looking for:")]
     [InlineData("What we need to see")]
-    [InlineData("Minimum qualifications (must have)")]
     [InlineData("Skills and responsibilities")]
     [InlineData("Required and preferred skills")]
     [InlineData("Essential and desirable")]
@@ -61,13 +61,19 @@ public class PostingReaderTests
     [InlineData("Desirable")]
     [InlineData("What sets you apart")]
     [InlineData("What will set you apart")]
-    [InlineData("Skills (nice to have)")]
-    [InlineData("Nice to have (or willing to learn)")]
     [InlineData("Nice to have, but not required")]
-    [InlineData("Other skills (not required)")]
-    [InlineData("Other skills (not needed)")]
+    [InlineData("Other skills, not required")]
     public void The_list_under_a_nice_to_have_heading_counts_as_that(string heading) =>
         AssertReads($"Requirements\n- Kafka\n\n{heading}\n- Terraform", "+ Kafka", "? Terraform");
+
+    [Theory]
+    [InlineData("Skills (nice to have)")]
+    [InlineData("Nice to have (or willing to learn)")]
+    [InlineData("Other skills (not required)")]
+    [InlineData("Other skills (not needed)")]
+    [InlineData("Other skills: nice to have")]
+    public void It_can_say_so_in_brackets_or_behind_a_colon(string heading) =>
+        AssertReads($"Requirements\n- Kafka\n\n{heading}\n- Terraform", "+ Kafka", "? Terraform", $"- {heading}");
 
     [Theory]
     [InlineData("Nice to have, but not mandatory")]
@@ -169,18 +175,52 @@ public class PostingReaderTests
     [InlineData("Accessibility")]
     [InlineData("Accessibility: WCAG 2.2")]
     [InlineData("Accessibility (WCAG 2.2)")]
-    public void A_heading_word_can_be_a_skill_on_record(string line) =>
+    [InlineData("Accessibility - required")]
+    public void A_heading_word_can_be_a_skill_on_record(string line)
+    {
         AssertReads($"What you'll bring\nKafka\n{line}\nTerraform", "+ Kafka", $"+ {line}", "+ Terraform");
+        AssertReads($"What you'll bring\n- Kafka\n- {line}:\n- Terraform", "+ Kafka", $"+ {line}:", "+ Terraform");
+    }
 
     [Theory]
-    [InlineData("About accessibility\nA ramp at the front door", "- A ramp at the front door")]
-    [InlineData("Our accessibility policy\nA ramp at the front door", "- A ramp at the front door")]
-    [InlineData("Accessibility\nPlease tell us how we can help.", "- Please tell us how we can help.")]
-    [InlineData("\nAccessibility\n- A ramp at the front door", "- A ramp at the front door")]
+    [InlineData("About accessibility\nA ramp at the front door", "- About accessibility", "- A ramp at the front door")]
+    [InlineData("Our accessibility policy\nA ramp at the front door", "- Our accessibility policy", "- A ramp at the front door")]
+    [InlineData("Accessibility\nPlease tell us how we can help.", "- Accessibility", "- Please tell us how we can help.")]
+    [InlineData("\nAccessibility\n- A ramp at the front door", "- Accessibility", "- A ramp at the front door")]
     [InlineData("Accessibility: we can help.\nA ramp at the front door", "- Accessibility: we can help.", "- A ramp at the front door")]
     [InlineData("About Kubernetes\nA ramp at the front door", "- About Kubernetes", "- A ramp at the front door")]
     public void Such_a_word_can_still_be_a_heading(string below, params string[] skipped) =>
         AssertReads($"What you'll bring\nKafka\n{below}", ["+ Kafka", .. skipped]);
+
+    [Theory]
+    [InlineData("Required skills (Accessibility)", "+")]
+    [InlineData("Required skills: Accessibility", "+")]
+    [InlineData("Accessibility requirements", "+")]
+    [InlineData("Accessibility (required)", "+")]
+    [InlineData("Accessibility: required", "+")]
+    [InlineData("Bonus (accessibility)", "?")]
+    [InlineData("Bonus: accessibility", "?")]
+    [InlineData("Accessibility (nice to have)", "?")]
+    public void It_counts_in_any_heading_of_a_list_that_counts(string heading, string kind)
+    {
+        AssertReads($"{heading}\n- Terraform", $"{kind} {heading}", $"{kind} Terraform");
+        AssertReads($"What you'll do\n- Plan releases\n\n{heading}:\n- Terraform", $"{kind} {heading}:", $"{kind} Terraform", "- Plan releases");
+    }
+
+    [Theory]
+    [InlineData("{0}")]
+    [InlineData("{0}\n- Kafka")]
+    [InlineData("{0}:\nKafka")]
+    [InlineData("Must have\n- Oracle\n\n{0}\n- Kafka")]
+    [InlineData("Must have\nOracle\n{0}\nKafka")]
+    [InlineData("Must have\n\nOracle\n\n{0}\n\nKafka\n\nBenefits")]
+    public void No_heading_takes_a_skill_on_record_away(string posting)
+    {
+        string[] forms = ["{0} (accessibility)", "{0}: accessibility", "{0} accessibility", "accessibility {0}", "accessibility: {0}", "accessibility ({0})"];
+        var lines = PostingPhrases.AllHeadings.Concat(PostingPhrases.Headings.Keys).SelectMany(h => forms.Select(f => string.Format(CultureInfo.InvariantCulture, f, h)));
+
+        Assert.DoesNotContain(lines, l => !Read(string.Format(CultureInfo.InvariantCulture, posting, l)).Contains(l, StringComparison.Ordinal));
+    }
 
     [Theory]
     [InlineData("What is required", "+")]
@@ -248,6 +288,10 @@ public class PostingReaderTests
     [InlineData("Requirements ($120,000 - $150,000)")]
     [InlineData("Requirements ($120,000 - $150,000, depending on years of experience)")]
     [InlineData("Requirements (updated January 5, 2027)")]
+    [InlineData("Requirements (travel)")]
+    [InlineData("Minimum qualifications (must have)")]
+    [InlineData("Requirements: skills and experience")]
+    [InlineData("Requirements - travel")]
     public void Any_other_remark_in_brackets_is_among_the_skipped_lines(string heading)
     {
         AssertReads($"What you'll do\nPlan releases\n{heading}\nKafka\nTerraform", "+ Kafka", "+ Terraform", "- Plan releases", $"- {heading}");
@@ -262,8 +306,9 @@ public class PostingReaderTests
         Nice to have: Terraform
         Benefits: dental plan
         Hiring experience: at least one team
+        Requirements: travel
         """,
-        "+ Requirements: 5+ years of C#", "? Nice to have: Terraform", "+ Hiring experience: at least one team", "- Developer", "- Benefits: dental plan");
+        "+ Requirements: 5+ years of C#", "? Nice to have: Terraform", "+ Hiring experience: at least one team", "+ Requirements: travel", "- Developer", "- Benefits: dental plan");
 
     [Theory]
     [InlineData("Requirements: Salary $120,000 - $150,000")]
@@ -296,15 +341,19 @@ public class PostingReaderTests
     }
 
     [Theory]
-    [InlineData("Languages (English)")]
-    [InlineData("Soft skills (communication)")]
-    [InlineData("Experience (5+ years)")]
-    [InlineData("Education: a degree")]
-    [InlineData("Our tech stack: Terraform")]
-    public void In_a_list_without_bullets_such_a_line_is_one_more_line(string line)
+    [InlineData("Experience (5+ years)", "+")]
+    [InlineData("Education: a degree", "+")]
+    [InlineData("Our tech stack: Terraform", "+")]
+    [InlineData("Required skills: accessibility", "+")]
+    [InlineData("Languages (English)", "-")]
+    [InlineData("Soft skills (communication)", "-")]
+    [InlineData("Skills (Backend)", "-")]
+    [InlineData("Skills (updated 2026)", "-")]
+    public void In_a_list_without_bullets_such_a_line_follows_the_same_rules(string line, string kind)
     {
-        AssertReads($"Requirements\nKafka\n{line}\nOracle", "+ Kafka", $"+ {line}", "+ Oracle");
-        AssertReads($"Requirements\n\nKafka\n\n{line}\n\nGoodies\n- A bike shed", "+ Kafka", $"+ {line}", "- Goodies", "- A bike shed");
+        string[] below = kind == "+" ? [$"+ {line}", "+ Oracle"] : ["+ Oracle", $"- {line}"];
+        AssertReads($"Requirements\nKafka\n{line}\nOracle", ["+ Kafka", .. below]);
+        AssertReads($"Requirements\n\nKafka\n\n{line}\n\nOracle\n\nGoodies\n- A bike shed", ["+ Kafka", .. below, "- Goodies", "- A bike shed"]);
     }
 
     [Fact]
@@ -316,6 +365,15 @@ public class PostingReaderTests
         AssertReads("Requirements\n\nEducation: a degree\n\nBackend\n- Kafka\n\nFrontend\n- Accessible forms",
             "+ Education: a degree", "+ Kafka", "+ Accessible forms", "- Backend", "- Frontend");
     }
+
+    [Theory]
+    [InlineData("Technical skills\n\nBackend")]
+    [InlineData("**Technical skills (by team)**\n\nBackend", "- Technical skills (by team)")]
+    [InlineData("Technical skills (by team):\n\nBackend", "- Technical skills (by team):")]
+    [InlineData("Technical skills (by team)\nBackend", "- Technical skills (by team)")]
+    public void A_heading_below_them_still_does(string headings, params string[] skipped) =>
+        AssertReads($"Requirements\n- Kafka\n\n{headings}\n- Oracle\n\nFrontend\n- Accessible forms",
+            ["+ Kafka", "+ Oracle", "+ Accessible forms", .. skipped, "- Backend", "- Frontend"]);
 
     [Theory]
     [InlineData("Must have\nKafka\n\nTechnical skills (in order of importance)\nTerraform")]
@@ -575,6 +633,11 @@ public class PostingReaderTests
     [InlineData("Read the questions below before applying")]
     [InlineData("Read the questions below before you apply")]
     [InlineData("Please read our blog")]
+    [InlineData("Updated 2026")]
+    [InlineData("Updated on January 5")]
+    [InlineData("Last updated: 5 January 2027")]
+    [InlineData("Posted 3 days ago")]
+    [InlineData("Posted yesterday")]
     public void A_remark_about_the_set_up_or_how_to_apply_is_skipped_too(string line) => AssertReads($"What you'll bring\nKafka\n{line}", "+ Kafka", $"- {line}");
 
     [Theory]
@@ -646,6 +709,56 @@ public class PostingReaderTests
         AssertReads($"Requirements\n- Any of these is an asset:\n  - Oracle\n  - {line}", "? Oracle", $"{kind} {line}", "- Any of these is an asset:");
     }
 
+    [Theory]
+    [InlineData("No sponsorship is available and work authorization is required.", "+")]
+    [InlineData("No travel is expected, and C# is required.", "+")]
+    [InlineData("No agencies, and Kafka is required", "+")]
+    [InlineData("No Java, C# is required", "+")]
+    [InlineData("No Java here, C# and Kafka are required", "+")]
+    [InlineData("No Java here though C# is required", "+")]
+    [InlineData("No beginners because C# is required from day one", "+")]
+    [InlineData("No sponsorship is available, a permit or citizenship is required", "+")]
+    [InlineData("No experience with Java is fine, and C# is required", "+")]
+    [InlineData("No matter the team, C# or Kafka is required", "+")]
+    [InlineData("No more than two days of travel are required", "+")]
+    [InlineData("No two weeks are the same and a clear head is required", "+")]
+    [InlineData("No office so good English is required", "+")]
+    [InlineData("There is no dress code while a laptop is required", "+")]
+    [InlineData("There is no degree requirement and five years of Kafka are required", "+")]
+    [InlineData("None of our teams are remote and a car is required", "+")]
+    [InlineData("We do not offer sponsorship and a work permit is required", "+")]
+    [InlineData("This is not a remote role and C# is required", "+")]
+    [InlineData("You will never work alone and good English is required", "+")]
+    [InlineData("Kafka is not only required but loved", "+")]
+    [InlineData("Kafka is required as there is no other queue", "+")]
+    [InlineData("Kafka is not optional", "+")]
+    [InlineData("Kafka is a non-negotiable", "+")]
+    [InlineData("No knowledge of accounting and finance is required", "?")]
+    [InlineData("No experience with accounting, payroll, and tax is required", "?")]
+    [InlineData("No prior experience with the tools of Contoso, Fabrikam, or Northwind is strictly required", "?")]
+    [InlineData("No box experience would be required", "?")]
+    [InlineData("No degree is needed or required", "?")]
+    [InlineData("There is no formal requirement for a degree", "?")]
+    [InlineData("There are no formal education requirements", "?")]
+    [InlineData("No Kafka experience is expected", "?")]
+    [InlineData("Kafka is in no way required", "?")]
+    [InlineData("Kafka is neither needed nor a must", "?")]
+    [InlineData("Kafka is not an absolute must", "?")]
+    [InlineData("Kafka is not a hard requirement", "?")]
+    [InlineData("Kafka is not a prerequisite", "?")]
+    [InlineData("Kafka is no prerequisite", "?")]
+    [InlineData("Kafka is not really necessary", "?")]
+    [InlineData("Kafka is not yet required", "?")]
+    [InlineData("Kafka will never be required", "?")]
+    [InlineData("Not one of these is mandatory", "?")]
+    [InlineData("Not every skill below is essential", "?")]
+    [InlineData("C# would be great though it is not required", "?")]
+    public void A_no_goes_only_for_its_own_clause(string line, string kind)
+    {
+        AssertReads($"Requirements\n- Oracle\n- {line}", "+ Oracle", $"{kind} {line}");
+        AssertReads($"Nice to have\n- Oracle\n- {line}", "? Oracle", $"{kind} {line}");
+    }
+
     [Fact]
     public void One_of_the_sentences_in_a_bullet_is_enough_for_that() =>
         AssertReads("Nice to have\n- Oracle\n- No travel. C# is required.", "? Oracle", "+ No travel. C# is required.");
@@ -661,6 +774,50 @@ public class PostingReaderTests
         - Clear writing
         """,
         "+ Oracle", "? Kafka", "? Terraform", "+ Clear writing", "- Any of these is an asset:");
+
+    [Fact]
+    public void The_requirements_go_on_below_a_list_inside_them()
+    {
+        AssertReads(
+            """
+            Requirements
+            - Oracle
+            - Must have:
+              - A permit
+            - Travel (rarely):
+              - Twice a year
+            - Accessibility:
+              - Screen readers
+            - Kafka
+            """,
+            "+ Oracle", "+ A permit", "+ Accessibility:", "+ Screen readers", "+ Kafka", "- Must have:", "- Travel (rarely):", "- Twice a year");
+        AssertReads(
+            """
+            - Requirements:
+              - Oracle
+              - Travel:
+                - Twice a year
+              - Kafka
+            - Benefits:
+              - A bike shed
+            """,
+            "+ Oracle", "+ Kafka", "- Travel:", "- Twice a year", "- A bike shed");
+        AssertReads("Requirements\n- Oracle\n- Benefits:\n- A bike shed", "+ Oracle", "- A bike shed");
+    }
+
+    [Fact]
+    public void So_do_the_nice_to_haves() => AssertReads(
+        """
+        Nice to have
+        - Education:
+          - A master's degree
+        - Projects:
+          - Two or three
+        - Kafka
+        - Required:
+          - A permit
+        """,
+        "? A master's degree", "? Kafka", "+ A permit", "- Education:", "- Projects:", "- Two or three");
 
     [Fact]
     public void An_unknown_heading_with_something_else_under_it_ends_the_requirements() => AssertReads(
@@ -711,6 +868,8 @@ public class PostingReaderTests
     [Theory]
     [InlineData("Benefits")]
     [InlineData("Benefits (for everyone)", "- Benefits (for everyone)")]
+    [InlineData("Benefits: a gym", "- Benefits: a gym")]
+    [InlineData("Location: Seattle", "- Location: Seattle")]
     [InlineData("**Goodies**", "- Goodies")]
     [InlineData("Goodies:", "- Goodies:")]
     public void The_last_line_above_a_heading_is_none_itself(string heading, params string[] skipped)
@@ -837,7 +996,7 @@ public class PostingReaderTests
     public void Awkward_text_takes_no_longer_than_other_text()
     {
         // Each of these could keep a careless pattern busy for minutes.
-        string[] parts = ["*", "**a", "_a", "[a](", "[", "• ", "a. ", "a.b", "(", "\n", "- ", "1. ", "\U0001F539", "e.g. ", "$1,", "a ", "' ", ":\n", "Requirements\n"];
+        string[] parts = ["*", "**a", "_a", "[a](", "[", "• ", "a. ", "a.b", "(", "\n", "- ", "1. ", "\U0001F539", "e.g. ", "$1,", "a ", "' ", ":\n", "Requirements\n", "no, ", "no experience ", "not all "];
         var started = Stopwatch.GetTimestamp();
 
         foreach (var part in parts)
