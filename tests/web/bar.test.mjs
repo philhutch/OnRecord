@@ -122,6 +122,83 @@ describe("the theme toggle is in the bar from the first paint", () => {
       await context.close();
     });
   }
+
+  // Opens a custom chat page with a slow, parser-blocking script after [data-chat], returning after pagereveal has run start().
+  async function openSlowChat(edit) {
+    const script = gate();
+    let hold = false;
+    const { context, page } = await open(browser, async (route, request) => {
+      if (new URL(request.url()).pathname !== "/slow.js") {
+        return undefined;
+      }
+      if (hold) {
+        await script.promise;
+      }
+      await route.fulfill({ contentType: "text/javascript", body: "" });
+      return true;
+    }, { colorScheme: "light", reducedMotion: "no-preference", edit });
+    await page.click("[data-nav=resume]");
+    await page.waitForURL("**/resume/");
+    hold = true;
+    await context.addInitScript(() => {
+      window.addEventListener("pagereveal", (event) => {
+        window.revealed = (event.viewTransition ? event.viewTransition.ready : Promise.resolve()).then(() => ({
+          toggleShown: document.querySelector(".onrecord-header-button[data-theme-toggle]")?.hidden === false,
+          composerShown: !document.querySelector("[data-composer]").hidden,
+          latePresent: !!document.querySelector("#late"),
+        }));
+      });
+    });
+    await page.click("[data-nav=index]", { noWaitAfter: true });
+    await page.waitForURL("**/", { waitUntil: "commit" });
+    await page.waitForFunction(() => window.revealed);
+    return { context, page, script, revealed: await page.evaluate(() => window.revealed) };
+  }
+
+  test("a toggle after a slow script on a custom chat page is shown and kept in sync", async () => {
+    const { context, page, script, revealed } = await openSlowChat((html) =>
+      html.replace("</body>", '<script src="/slow.js"></script><button data-theme-toggle id="late" hidden>Theme</button></body>'));
+    assert.deepEqual(revealed, { toggleShown: true, composerShown: true, latePresent: false });
+
+    // Switching the theme before the slow script finishes still leaves the late toggle in sync once it arrives.
+    await page.click(".onrecord-header-button[data-theme-toggle]");
+    script.open();
+    await page.waitForLoadState("domcontentloaded");
+    assert.equal(await page.$eval("#late", (toggle) => toggle.hidden), false);
+    assert.deepEqual(await page.$$eval("[data-theme-toggle]", (all) => all.map((t) => t.getAttribute("aria-pressed"))), ["true", "true", "true"]);
+
+    for (const [toggle, dark] of [["#late", "false"], [".onrecord-header-button[data-theme-toggle]", "true"], ["#late", "false"]]) {
+      await page.click(toggle);
+      assert.deepEqual(await page.$$eval("[data-theme-toggle]", (all) => all.map((t) => t.getAttribute("aria-pressed"))), [dark, dark, dark]);
+    }
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForFunction(() => [...document.querySelectorAll("[data-theme-toggle]")].every((t) => t.getAttribute("aria-pressed") === "true"));
+    await context.close();
+  });
+
+  test("a lone toggle after a slow script on a custom chat page is shown and follows system changes", async () => {
+    const { context, page, script, revealed } = await openSlowChat((html) => html
+      .replaceAll("data-theme-toggle", "data-removed-toggle")
+      .replace("</body>", '<script src="/slow.js"></script><button data-theme-toggle id="late" hidden>Theme</button></body>'));
+    assert.deepEqual(revealed, { toggleShown: false, composerShown: true, latePresent: false });
+
+    script.open();
+    await page.waitForLoadState("domcontentloaded");
+    assert.equal(await page.$eval("#late", (toggle) => toggle.hidden), false);
+    assert.equal(await page.getAttribute("#late", "aria-pressed"), "false");
+
+    await page.click("#late");
+    assert.equal(await page.getAttribute("html", "data-theme"), "dark");
+    assert.equal(await page.getAttribute("#late", "aria-pressed"), "true");
+
+    await page.click("#late");
+    assert.equal(await page.getAttribute("html", "data-theme"), null);
+    assert.equal(await page.getAttribute("#late", "aria-pressed"), "false");
+
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForFunction(() => document.querySelector("#late").getAttribute("aria-pressed") === "true");
+    await context.close();
+  });
 });
 
 test("only the current page has a line when colours are forced", async () => {
