@@ -1,0 +1,17 @@
+Full Stack Developer
+
+Requirements
+
+Backend
+- C# and ASP.NET Core
+- Azure SQL
+
+Frontend
+- Vue.js or React
+- Accessible forms
+
+Teamwork
+- Mentoring junior developers
+
+Perks
+- Free lunch

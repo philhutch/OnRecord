@@ -1,0 +1,8 @@
+required      Northwind Traders
+required      [C#]
+required      [Azure SQL]
+required      Kafka
+required      Terraform
+required      5+ years building web applications
+required      Clear written communication
+skipped       Questions? talent@northwind.example

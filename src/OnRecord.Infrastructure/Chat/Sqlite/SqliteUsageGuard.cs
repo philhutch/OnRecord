@@ -31,7 +31,7 @@ public sealed class SqliteUsageGuard : IUsageGuard, IStoreMaintenance
         await using var transaction = connection.BeginTransaction();
         var now = _time.GetUtcNow();
 
-        if (_limits.DailyTokenBudget > 0)
+        if (request.Kind == UsageKind.Question && _limits.DailyTokenBudget > 0)
         {
             var ledger = await ReadLedgerAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
             ledger.Roll(now);
@@ -41,19 +41,20 @@ public sealed class SqliteUsageGuard : IUsageGuard, IStoreMaintenance
             }
         }
 
+        var key = UsageLimits.CountedUnder(request);
         await using var read = Command(connection, transaction, "SELECT asked FROM usage_clients WHERE client_key = $key");
-        read.Parameters.AddWithValue("$key", request.ClientKey);
+        read.Parameters.AddWithValue("$key", key);
         var window = QuestionWindow.Parse(await read.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as string);
-        if (!window.TryAdmit(Guid.NewGuid().ToString("N"), now, _limits.QuestionsPerClientPerHour))
+        if (!window.TryAdmit(Guid.NewGuid().ToString("N"), now, _limits.PerClientPerHour(request.Kind)))
         {
-            return UsageDecision.Deny("Too many questions this hour.");
+            return UsageLimits.TooMany(request.Kind);
         }
 
         await using var write = Command(connection, transaction, """
             INSERT INTO usage_clients (client_key, asked, empty_after) VALUES ($key, $asked, $emptyAfter)
             ON CONFLICT (client_key) DO UPDATE SET asked = excluded.asked, empty_after = excluded.empty_after
             """);
-        write.Parameters.AddWithValue("$key", request.ClientKey);
+        write.Parameters.AddWithValue("$key", key);
         write.Parameters.AddWithValue("$asked", window.ToJson());
         write.Parameters.AddWithValue("$emptyAfter", window.EmptyAfter.UtcTicks);
         await write.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);

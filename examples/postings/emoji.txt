@@ -1,0 +1,19 @@
+🚀 We're hiring a Senior .NET Developer!
+📍 Seattle, WA
+💰 $110K - $130K
+
+🔹 What you'll do
+✅ Build APIs that ship parcels
+✅ Mentor juniors
+
+🔹 What you'll need
+✅ 5+ years of C#
+✅ Azure SQL
+✅ Kafka or RabbitMQ
+
+🔹 What we offer
+✅ Hybrid work
+✅ Training budget
+
+👉 Apply here: https://contoso.example/jobs/12
+#hiring #dotnet

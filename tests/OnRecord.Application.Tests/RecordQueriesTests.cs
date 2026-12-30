@@ -342,6 +342,56 @@ public class RecordQueriesTests
     }
 
     [Fact]
+    public void MatchRequirements_gives_every_skill_a_status_of_its_own()
+    {
+        var match = Assert.Single(_queries.MatchRequirements(["C# on Kubernetes"]).Requirements);
+
+        // The projects show C#, and none of them Kubernetes.
+        Assert.Equal(EvidenceStatus.Evidenced, match.Status);
+        Assert.Equal(
+            [("C#", EvidenceStatus.Evidenced), ("Kubernetes", EvidenceStatus.ListedWithoutEvidence)],
+            match.Skills.Select(s => (s.Name, s.Status)));
+    }
+
+    [Theory]
+    [InlineData("C#, T-SQL or SQL Server on kubernetes", "C#=C#|T-SQL=SQL Server|SQL Server=SQL Server|kubernetes=Kubernetes")]
+    [InlineData("C# or csharp: c# it is", "C#=C#|csharp=C#|c#=C#")]
+    [InlineData("Azure SQL", "Azure SQL=Azure SQL")]
+    [InlineData("Microsoft Azure", "Microsoft Azure=Microsoft Azure")]
+    [InlineData("Microsoft Azure SQL", "Microsoft Azure=Microsoft Azure|Azure SQL=Azure SQL")]
+    [InlineData("Kafka", "")]
+    public void MatchLine_finds_every_place_that_names_a_skill(string line, string expected)
+    {
+        var places = _queries.MatchLine(line).Places;
+
+        Assert.Equal(expected, string.Join('|', places.Select(p => $"{line.Substring(p.Start, p.Length)}={p.Skill}")));
+        Assert.All(places, p => Assert.Equal(p.Skill == "Kubernetes" ? EvidenceStatus.ListedWithoutEvidence : EvidenceStatus.Evidenced, p.Status));
+        Assert.All(places, p => Assert.Equal(_queries.FindEvidence(p.Skill).Skill!.Note, p.Note));
+    }
+
+    [Theory]
+    [InlineData("C# with SQL Server", "reports: C#, SQL Server|platform: C#|migration: C#")]
+    [InlineData("C#, Azure and SQL Server", "platform: C#, Microsoft Azure|reports: C#, SQL Server|migration: C#, Microsoft Azure")]
+    [InlineData("Kubernetes", "")]
+    [InlineData("Kafka", "")]
+    public void MatchLine_gives_every_skill_a_project_before_one_that_adds_nothing_new(string line, string expected) =>
+        Assert.Equal(expected, Shown(_queries.MatchLine(line)));
+
+    [Fact]
+    public void MatchLine_puts_the_closest_of_equal_projects_first()
+    {
+        var closeness = new Dictionary<string, double> { ["reports"] = 0.9, ["migration"] = 0.2 };
+
+        Assert.Equal("platform: C#|migration: C#|reports: C#", Shown(_queries.MatchLine("C#")));
+        Assert.Equal("reports: C#|migration: C#|platform: C#", Shown(_queries.MatchLine("C#", closeness)));
+
+        // A close project never goes ahead of one that shows more of the line's skills.
+        Assert.Equal("migration: C#, Azure SQL|reports: C#|platform: C#", Shown(_queries.MatchLine("C# with Azure SQL", closeness)));
+    }
+
+    private static string Shown(LineMatch match) => string.Join('|', match.Projects.Select(p => $"{p.Id}: {string.Join(", ", p.Skills)}"));
+
+    [Fact]
     public void CheckQuestion_returns_an_approved_answer_word_for_word()
     {
         var candidate = Assert.Single(_queries.CheckQuestion("Would Jordan RELOCATE for the right role?").Candidates);

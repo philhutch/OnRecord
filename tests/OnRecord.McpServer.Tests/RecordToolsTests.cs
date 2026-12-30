@@ -61,7 +61,7 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
         var languages = categories.EnumerateArray().Single(c => c.GetProperty("category").GetString() == "Languages");
         var csharp = languages.GetProperty("skills")[0];
         Assert.Equal("C#", csharp.GetProperty("name").GetString());
-        Assert.Contains("dotnet", csharp.GetProperty("aliases").EnumerateArray().Select(a => a.GetString()));
+        Assert.Contains("csharp", csharp.GetProperty("aliases").EnumerateArray().Select(a => a.GetString()));
         Assert.Equal(3, csharp.GetProperty("projectCount").GetInt32());
         Assert.Equal("Example State University", education[0].GetProperty("institution").GetString());
     }
@@ -132,13 +132,16 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
     [Fact]
     public async Task Match_requirements_cites_projects_by_id_and_lists_each_once()
     {
-        var result = await CallAsync("match_requirements", new() { ["requirements"] = new[] { "5+ years of C#", ".NET", "Rust" } });
+        var result = await CallAsync("match_requirements", new() { ["requirements"] = new[] { "5+ years of C#", "dotnet on Kubernetes", "Rust" } });
         var requirements = result.GetProperty("requirements");
         var projects = result.GetProperty("projects");
 
         Assert.Equal("Evidenced", requirements[0].GetProperty("status").GetString());
         Assert.False(requirements[0].GetProperty("skills")[0].TryGetProperty("matchedTerm", out _));
-        Assert.Equal(".NET", requirements[1].GetProperty("skills")[0].GetProperty("matchedTerm").GetString());
+        Assert.Equal("dotnet", requirements[1].GetProperty("skills")[0].GetProperty("matchedTerm").GetString());
+        Assert.Equal(
+            ["Evidenced", "ListedWithoutEvidence"],
+            requirements[1].GetProperty("skills").EnumerateArray().Select(s => s.GetProperty("status").GetString()));
         Assert.Equal(3, requirements[0].GetProperty("projectIds").GetArrayLength());
         Assert.Equal("NotOnRecord", requirements[2].GetProperty("status").GetString());
         Assert.Equal(3, projects.GetArrayLength());

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using OnRecord.Application.JobMatch;
 using OnRecord.Application.Ports;
 using OnRecord.Application.Queries;
 using OnRecord.Application.Search;
@@ -72,8 +73,7 @@ public sealed class AnswerVisitorQuestion
     private readonly string _unknownAnswer;
     private readonly KnowledgeBase _knowledge;
     private readonly HashSet<string> _approvedReplies;
-    private readonly HashSet<string> _sourceTags;
-    private readonly SemaphoreSlim[] _gates = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+    private readonly ConversationGates _gates;
 
     public AnswerVisitorQuestion(
         IChatModel model,
@@ -84,7 +84,8 @@ public sealed class AnswerVisitorQuestion
         ChatOptions options,
         TimeProvider? time = null,
         OnRecordMetrics? metrics = null,
-        RecordSearch? search = null)
+        RecordSearch? search = null,
+        ConversationGates? gates = null)
     {
         _model = model ?? throw new ArgumentNullException(nameof(model));
         _toolbox = toolbox ?? throw new ArgumentNullException(nameof(toolbox));
@@ -96,10 +97,10 @@ public sealed class AnswerVisitorQuestion
         _time = time ?? TimeProvider.System;
         _metrics = metrics;
         _search = search;
+        _gates = gates ?? new ConversationGates();
         _instructions = ChatInstructions.For(knowledge, options.ExtraInstructions, options.MaxSuggestions);
         _unknownAnswer = knowledge.Policy.UnknownAnswer;
         _wording = new RecordWording(knowledge);
-        _sourceTags = (options.SourceTags ?? []).Select(t => t.Trim().ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
 
         // Replies the owner wrote word for word. One of these can go out even when no lookup matched the question,
         // for example a declined topic asked about in words its keywords don't cover.
@@ -133,25 +134,10 @@ public sealed class AnswerVisitorQuestion
                 return rejected;
             }
 
-            // One question at a time per conversation, from reading the history to logging the answer, so overlapping
-            // follow-ups each see the other's turn and can't both slip past the turn limit. (In this process only: a host
-            // that runs several instances needs the log to reject a stale append instead.)
-            var gate = question.ConversationId is { } requested ? GateFor(requested) : null;
-            if (gate is not null)
-            {
-                await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            try
-            {
-                var answer = await AskSerializedAsync(question, text, stats, cancellationToken).ConfigureAwait(false);
-                RecordOutcome(activity, answer.Outcome, started, stats);
-                return answer;
-            }
-            finally
-            {
-                gate?.Release();
-            }
+            using var gate = await _gates.EnterAsync(question.ConversationId, cancellationToken).ConfigureAwait(false);
+            var answer = await AskSerializedAsync(question, text, stats, cancellationToken).ConfigureAwait(false);
+            RecordOutcome(activity, answer.Outcome, started, stats);
+            return answer;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -187,7 +173,7 @@ public sealed class AnswerVisitorQuestion
         var history = conversation?.Turns ?? [];
 
         // Only a conversation that starts here records where it came from, and only with a tag the owner approved.
-        var source = conversation is null ? ApprovedSource(question.Source) : null;
+        var source = conversation is null ? _options.ApprovedSource(question.Source) : null;
 
         if (history.Count >= _options.MaxTurnsPerConversation)
         {
@@ -227,7 +213,7 @@ public sealed class AnswerVisitorQuestion
         }
 
         var messages = new List<ChatMessage>();
-        foreach (var turn in history.TakeLast(Math.Max(0, _options.HistoryTurns)))
+        foreach (var turn in history.Select(MatchTurn.ForHistory).OfType<ConversationTurn>().TakeLast(Math.Max(0, _options.HistoryTurns)))
         {
             messages.Add(ChatMessage.User(turn.Question));
             messages.Add(ChatMessage.Assistant(turn.Answer));
@@ -285,9 +271,6 @@ public sealed class AnswerVisitorQuestion
         stats.SearchHints = hints.Count;
         return new HintNote(_knowledge, hints, _toolbox.SkillsNamedIn(question));
     }
-
-    private SourceTag? ApprovedSource(string? text) =>
-        SourceTag.TryParse(text, out var tag) && _sourceTags.Contains(tag.Value.Value) ? tag : null;
 
     private sealed class AskStats
     {
@@ -457,9 +440,6 @@ public sealed class AnswerVisitorQuestion
 
         return tokens + _model.MaxOutputTokens;
     }
-
-    private SemaphoreSlim GateFor(ConversationId id) =>
-        _gates[(int)((uint)StringComparer.Ordinal.GetHashCode(id.Value) % (uint)_gates.Length)];
 
     private static ChatAnswer Rejected(ConversationId? id, string message) => new(ChatOutcome.Rejected, id, message, []);
 

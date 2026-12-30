@@ -53,3 +53,18 @@ Content-Type: application/json
   "message": ""
 }
 
+### Match a job posting (works without a model key)
+POST {{OnRecord_ChatApi_HostAddress}}/match
+Content-Type: application/json
+
+{
+  "posting": "Requirements\n- 5+ years of C# and .NET\n- Azure SQL or another relational database\n- Kafka\nNice to have\n- Kubernetes"
+}
+
+### A posting without requirements
+POST {{OnRecord_ChatApi_HostAddress}}/match
+Content-Type: application/json
+
+{
+  "posting": "Contoso makes boxes."
+}

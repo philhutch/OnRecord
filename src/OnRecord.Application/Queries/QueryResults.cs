@@ -97,10 +97,25 @@ public sealed record RequirementMatch(
 /// A skill found in a requirement. <see cref="MatchedTerm"/> is the part of the requirement that matched when it differs
 /// from the skill's name, such as an alias ("Azure" for "Microsoft Azure"); it is null when the name itself matched.
 /// Either way the match can be only part of the requirement ("Kubernetes" in "Kubernetes operators"), so a caller
-/// compares the name or term with the requirement. <see cref="Note"/> is the skill's own caveat, such as how deep
+/// compares the name or term with the requirement. <see cref="Status"/> is the skill's own, because a requirement with one
+/// evidenced skill can name another that no project shows. <see cref="Note"/> is the skill's own caveat, such as how deep
 /// the experience goes.
 /// </summary>
-public sealed record MatchedSkill(string Name, string? MatchedTerm, string? Note);
+public sealed record MatchedSkill(string Name, EvidenceStatus Status, string? MatchedTerm, string? Note);
+
+/// <summary>
+/// A line of text with every place in it that names a skill, and every project that shows one of those skills, best first.
+/// </summary>
+public sealed record LineMatch(IReadOnlyList<SkillPlace> Places, IReadOnlyList<ShowingProject> Projects);
+
+/// <summary>
+/// One place that names a skill on record. Two places can share some words: "Microsoft Azure SQL" names both Microsoft Azure
+/// and Azure SQL.
+/// </summary>
+public sealed record SkillPlace(int Start, int Length, string Skill, EvidenceStatus Status, string? Note);
+
+/// <summary>A project, and which of a line's skills it shows. It is no evidence for the others.</summary>
+public sealed record ShowingProject(string Id, string Title, IReadOnlyList<string> Skills);
 
 public enum QuestionCandidateKind
 {

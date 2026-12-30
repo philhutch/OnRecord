@@ -4,7 +4,7 @@ title: Multi-tenant sign-in and authorization
 role: contoso
 start: 2021-01
 end: 2021-09
-skills: [C#, OAuth 2.0 / OpenID Connect]
+skills: [C#, .NET, OAuth 2.0 / OpenID Connect]
 summary: >
   Added enterprise single sign-on per customer tenant and a resource-based
   permission model.

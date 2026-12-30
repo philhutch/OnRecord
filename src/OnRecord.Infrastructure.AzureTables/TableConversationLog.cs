@@ -55,7 +55,10 @@ public sealed class TableConversationLog : IConversationLog, IStoreMaintenance
             row.GetDateTimeOffset("At")!.Value,
             row.GetString("Question") ?? "",
             row.GetString("Answer") ?? "",
-            JsonSerializer.Deserialize<List<string>>(row.GetString("Tools") ?? "[]") ?? [])).ToList();
+            JsonSerializer.Deserialize<List<string>>(row.GetString("Tools") ?? "[]") ?? [])
+        {
+            HistoryNote = row.GetString("HistoryNote"),
+        }).ToList();
         return new Conversation(id, startedAt, turns)
         {
             Source = SourceTag.TryParse(rows[0].GetString("Source"), out var source) ? source : null,
@@ -81,6 +84,11 @@ public sealed class TableConversationLog : IConversationLog, IStoreMaintenance
                 ["Answer"] = Cut(turn.Answer),
                 ["Tools"] = JsonSerializer.Serialize(turn.ToolsCalled),
             };
+            if (turn.HistoryNote is { } note)
+            {
+                entity["HistoryNote"] = Cut(note);
+            }
+
             if (existing.Count == 0 && source is { } tag)
             {
                 entity["Source"] = tag.Value;

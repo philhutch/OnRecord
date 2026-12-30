@@ -57,8 +57,14 @@ internal sealed class FakeGuard : IUsageGuard
 
     public int SettleCalls { get; private set; }
 
-    public Task<UsageDecision> CheckAsync(UsageRequest request, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Allow ? UsageDecision.Allow : UsageDecision.Deny("No."));
+    /// <summary>What was counted against a limit, or refused.</summary>
+    public List<UsageRequest> Checked { get; } = [];
+
+    public Task<UsageDecision> CheckAsync(UsageRequest request, CancellationToken cancellationToken = default)
+    {
+        Checked.Add(request);
+        return Task.FromResult(Allow ? UsageDecision.Allow : UsageDecision.Deny("No."));
+    }
 
     public Task<UsageReservation?> ReserveAsync(UsageRequest request, long tokens, CancellationToken cancellationToken = default)
     {

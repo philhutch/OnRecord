@@ -24,6 +24,17 @@ public class InMemoryConversationLogTests
     }
 
     [Fact]
+    public async Task Keeps_what_the_chat_model_gets_of_a_posting()
+    {
+        var log = new InMemoryConversationLog(TimeSpan.FromDays(90), _time);
+        var id = ConversationId.New();
+
+        await log.AppendAsync(id, new ConversationTurn(_time.Now, "A posting", "The result", ["match_job_posting"]) { HistoryNote = "C#." });
+
+        Assert.Equal("C#.", (await log.GetAsync(id))!.Turns.Single().HistoryNote);
+    }
+
+    [Fact]
     public async Task Keeps_the_source_tag_from_the_first_turn_only()
     {
         var log = new InMemoryConversationLog(TimeSpan.FromDays(90), _time);

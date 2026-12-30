@@ -4,7 +4,7 @@ using OnRecord.Application.Ports;
 namespace OnRecord.Infrastructure.Chat;
 
 /// <summary>
-/// Per-client hourly question limits and a site-wide daily token budget, kept in memory. The budget counts
+/// Per-client hourly limits and a site-wide daily token budget, kept in memory. The budget counts
 /// settled usage plus every open reservation, so concurrent calls can't overspend it. Fits one server process;
 /// a host that scales out needs a shared store instead.
 /// </summary>
@@ -16,7 +16,7 @@ public sealed class InMemoryUsageGuard : IUsageGuard
     private readonly UsageLimits _limits;
     private readonly TimeProvider _time;
     private readonly Lock _gate = new();
-    private readonly Dictionary<string, Queue<DateTimeOffset>> _questions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Queue<DateTimeOffset>> _clients = new(StringComparer.Ordinal);
     private DateOnly _day;
     private long _settledToday;
     private long _outstanding;
@@ -25,16 +25,7 @@ public sealed class InMemoryUsageGuard : IUsageGuard
     public InMemoryUsageGuard(UsageLimits limits, TimeProvider? time = null)
     {
         _limits = limits ?? throw new ArgumentNullException(nameof(limits));
-        if (limits.QuestionsPerClientPerHour < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(limits), "Chat:Limits:QuestionsPerClientPerHour must be at least 1.");
-        }
-
-        if (limits.DailyTokenBudget < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(limits), "Chat:Limits:DailyTokenBudget can't be negative (0 means no cap).");
-        }
-
+        limits.Validate();
         _time = time ?? TimeProvider.System;
     }
 
@@ -46,15 +37,16 @@ public sealed class InMemoryUsageGuard : IUsageGuard
             // Read the clock under the lock, so a stale sample can't be applied after a newer one.
             var now = _time.GetUtcNow();
             RollDay(now);
-            if (_limits.DailyTokenBudget > 0 && Committed >= _limits.DailyTokenBudget)
+            if (request.Kind == UsageKind.Question && _limits.DailyTokenBudget > 0 && Committed >= _limits.DailyTokenBudget)
             {
                 return Task.FromResult(UsageDecision.Deny("The daily budget is used up."));
             }
 
-            if (!_questions.TryGetValue(request.ClientKey, out var asked))
+            var key = UsageLimits.CountedUnder(request);
+            if (!_clients.TryGetValue(key, out var asked))
             {
                 asked = new Queue<DateTimeOffset>();
-                _questions[request.ClientKey] = asked;
+                _clients[key] = asked;
             }
 
             while (asked.Count > 0 && now - asked.Peek() >= Window)
@@ -62,9 +54,9 @@ public sealed class InMemoryUsageGuard : IUsageGuard
                 asked.Dequeue();
             }
 
-            if (asked.Count >= _limits.QuestionsPerClientPerHour)
+            if (asked.Count >= _limits.PerClientPerHour(request.Kind))
             {
-                return Task.FromResult(UsageDecision.Deny("Too many questions this hour."));
+                return Task.FromResult(UsageLimits.TooMany(request.Kind));
             }
 
             asked.Enqueue(now);
@@ -128,15 +120,15 @@ public sealed class InMemoryUsageGuard : IUsageGuard
     private void PruneIdleClients(DateTimeOffset now)
     {
         // At most once a minute, and only once there are many clients, so a request never pays for a full scan.
-        if (_questions.Count < 10_000 || now - _lastPruned < PruneEvery)
+        if (_clients.Count < 10_000 || now - _lastPruned < PruneEvery)
         {
             return;
         }
 
         _lastPruned = now;
-        foreach (var key in _questions.Where(p => p.Value.Count == 0 || now - p.Value.Last() >= Window).Select(p => p.Key).ToList())
+        foreach (var key in _clients.Where(p => p.Value.Count == 0 || now - p.Value.Last() >= Window).Select(p => p.Key).ToList())
         {
-            _questions.Remove(key);
+            _clients.Remove(key);
         }
     }
 }

@@ -1,0 +1,22 @@
+Your role:
+You will join one of three small teams.
+
+Your responsibilities:
+- Write clean C#
+- Support production one week in eight
+
+About you:
+- 5+ years of professional software development
+- Strong C# and .NET
+- Experience with any of the following is considered an asset:
+  - Azure SQL
+  - Kafka
+  - Kubernetes
+- Travel:
+  - Twice a year, to Chicago
+- Comfortable talking to customers
+
+Compensation:
+The base salary for this role is between $90,000 and $130,000.
+What you can expect:
+We give you room to learn.

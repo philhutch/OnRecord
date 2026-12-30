@@ -1,0 +1,17 @@
+Backend Developer at Northwind
+
+The story so far
+We started with one warehouse and a spreadsheet. Now 300 shops order through us.
+
+Your toolbox
+- 4+ years of C# in production
+- SQL Server or PostgreSQL
+- Experience with message queues
+
+Goodies
+- Dental plan from day one
+- A bike shed with real tools
+- Dog-friendly office
+
+Our promise
+Northwind is an equal opportunity employer.

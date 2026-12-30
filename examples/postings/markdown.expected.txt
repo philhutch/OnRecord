@@ -1,0 +1,9 @@
+required      [C#]/[.NET]: 5+ years in production
+required      Data: [SQL Server], Dapper
+nice to have  Nice to have: [Kubernetes], Terraform
+skipped       Senior Backend Developer
+skipped       Northwind Traders | Remote
+skipped       You will look after the order service.
+skipped       Sweeteners
+skipped       Two offsites a year
+skipped       Learning budget

@@ -1,0 +1,13 @@
+required      Two years' work with [C#] or Java
+required      Able to explain a fault to someone who isn't technical
+required      Willing to work one Saturday in six
+nice to have  [T-SQL]
+nice to have  Has worked in the public sector
+skipped       Software Developer (Grade 7)
+skipped       Fabrikam Council
+skipped       To look after the software that books halls, pitches and swimming lanes.
+skipped       Support the booking system and the people who use it
+skipped       Plan and test upgrades
+skipped       37 hours a week
+skipped       Pension scheme
+skipped       Closing date: 9 March

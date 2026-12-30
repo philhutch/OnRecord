@@ -1,0 +1,13 @@
+required      4+ years of [C#] in production
+required      [SQL Server] or PostgreSQL
+required      Experience with message queues
+skipped       Backend Developer at Northwind
+skipped       The story so far
+skipped       We started with one warehouse and a spreadsheet.
+skipped       Now 300 shops order through us.
+skipped       Goodies
+skipped       Dental plan from day one
+skipped       A bike shed with real tools
+skipped       Dog-friendly office
+skipped       Our promise
+skipped       Northwind is an equal opportunity employer.

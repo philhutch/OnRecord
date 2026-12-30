@@ -1,0 +1,6 @@
+required      [C#] and [.NET]
+required      Kafka
+required      $90,000 to $105,000 a year, depending on experience
+required      Based in Seattle
+skipped       Developer, Orders
+skipped       Contact: Sam Sample, 206-555-0100, sam@fabrikam.example

@@ -4,7 +4,7 @@ OnRecord runs anywhere .NET runs: a single server, a container platform, or a cl
 
 ## Where limits and the log are kept
 
-The chat API keeps two kinds of state: the usage limits (each visitor's questions in the last hour, and the site-wide daily token budget) and the conversation log. Pick a store with `Chat:Store:Provider`.
+The chat API keeps two kinds of state: the usage limits (each visitor's questions and job postings in the last hour, and the site-wide daily token budget) and the conversation log. Pick a store with `Chat:Store:Provider`.
 
 | Store | Setting | Survives a restart | Several instances | Needs |
 | --- | --- | --- | --- | --- |
@@ -39,7 +39,7 @@ Keep the timeout longer than the slowest model call, so a slow call isn't counte
 
 ### Retention and cleanup
 
-Conversations are kept for `Chat:Log:RetentionDays` (90), counted from the first question. Neither SQLite nor Table Storage deletes rows by itself, so:
+Conversations are kept for `Chat:Log:RetentionDays` (90), counted from the first question or job posting. Neither SQLite nor Table Storage deletes rows by itself, so:
 
 - an expired conversation is hidden as soon as it expires, and
 - the server deletes expired conversations, and limit rows for visitors who haven't asked in the last hour, when it starts and every `Chat:Store:CleanupIntervalHours` (6).
@@ -54,9 +54,9 @@ It deletes what has expired and exits.
 
 ### What the stores hold about visitors
 
-The conversation log holds the question and answer text (emails and phone numbers masked), the tools called and the times, under a random conversation id, plus the link source tag when the chat started from a tagged link (see below). It holds no address, no client key, no referrer and no user agent.
+The conversation log holds the question and answer text (emails and phone numbers masked), the tools called and the times. A job posting is kept the same way, with its result as the answer and the names of the skills it matched. All of it is under a random conversation id, together with the link source tag when the chat started from a tagged link (see below). It holds no address, no client key, no referrer and no user agent.
 
-The limit store holds, for up to an hour after a visitor's last question, an opaque key for that visitor and the times of their questions. The key is an HMAC of their address. Set `Chat:ClientKeySecret` (at least 32 random characters, kept in a secret store) so the key stays the same across restarts and instances; otherwise a new secret is made each time the server starts, and per-visitor limits start over with it. The daily budget is not affected either way.
+The limit store holds, for up to an hour after a visitor's last question or job posting, an opaque key for that visitor and the times of both. The key is an HMAC of their address. Set `Chat:ClientKeySecret` (at least 32 random characters, kept in a secret store) so the key stays the same across restarts and instances; otherwise a new secret is made each time the server starts, and per-visitor limits start over with it. The daily budget is not affected either way.
 
 ### Where chats come from (link source tags)
 
@@ -69,12 +69,13 @@ An owner who shares the chat page in a few places can tell which one starts conv
 Jordan's newsletter then links to `https://jordan-sample.example/ask?from=newsletter`, and the QR code on the business card to `?from=business-card`.
 
 - The reference front end reads `from` from the page address once and sends it as `source` with the first question of a chat ([chat-front-end.md](chat-front-end.md#link-source-tag)). Nothing else about the visit is sent to the API, not even the page address in a `Referer` header.
+- A chat can also start with a job posting, so `POST /match` takes `source` in the same way.
 - The API keeps the tag with the conversation only when it is in `Chat:SourceTags`; anything else is dropped, never stored. A tag is 1 to 24 lowercase letters, digits or hyphens (`^[a-z0-9-]{1,24}$`; upper case is folded), and the API refuses to start if a listed tag isn't. With no tags listed (the default), nothing is kept.
 - Stores that implement `IConversationLog` keep it through the `AppendAsync` overload that takes a `SourceTag`. A store written before tags existed keeps working: the interface's default for that overload logs the turn and drops the tag.
-- It is stored once per conversation, from its first question, and never changes after that. It lives inside the same anonymous log, under the same retention, and is deleted with the conversation.
+- It is stored once per conversation, from its first question or job posting, and never changes after that. It lives inside the same anonymous log, under the same retention, and is deleted with the conversation.
 - The chat notice already says questions are kept; an owner who uses tags may add "and which link you came from" to their notice.
 
-**Limits:** only visits that ask at least one question are counted. A visitor who opens the page and leaves, or whose first question is stopped by a limit, isn't in the log at all. Anyone can type a listed tag into the address, so the counts are a guide, not proof.
+**Limits:** only visits with at least one question or job posting are counted. A visitor who opens the page and leaves, or whose first question is stopped by a limit, isn't in the log at all. Anyone can type a listed tag into the address, so the counts are a guide, not proof.
 
 #### Counting chats by source
 
@@ -165,7 +166,7 @@ You can check the result by sending a request with a made-up `X-Forwarded-For` t
 
 ## Request rate limits
 
-Before a request reaches the usage guard or the model, the chat endpoints apply ASP.NET Core's rate limiter. It stops bursts cheaply; the hourly question limit and the daily token budget still apply after it.
+Before a request reaches the usage guard or the model, the chat endpoints and `POST /match` apply ASP.NET Core's rate limiter, with one count for all of them. It stops bursts cheaply; the hourly limits and the daily token budget still apply after it.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
@@ -182,7 +183,7 @@ Every model call costs the site owner money, so the chat API can ask for a human
 1. `GET /chat/challenge` returns a puzzle: `algorithm` (`SHA-256`), `challenge`, `salt`, `signature` and `maxnumber`. The salt is always 24 hex digits, `?expires=` with a Unix time, and a closing `&`; the closing `&` keeps the salt and the number apart in the hash, so digits can't be moved from one to the other.
 2. The browser finds `n` (0 to `maxnumber`) where SHA-256(`salt` + `n`) in hex equals `challenge`, and sends `{ "solution": "<Base64 JSON>" }` to `POST /chat/session`. The solution is Base64 of `{ algorithm, challenge, number, salt, signature }`, as ALTCHA solvers produce it.
 3. The API checks the salt's shape, the number's range, the signature, the hash and the expiry, marks the puzzle as used (each one works once; the record is kept in the chosen store until 10 minutes after the puzzle expires), checks the expiry again, and returns a signed session token with its expiry. A malformed solution gets `400`.
-4. `POST /chat` needs that token in the `X-OnRecord-Session` header. Without a valid one it answers `401` with `WWW-Authenticate: OnRecord-HumanCheck`.
+4. `POST /chat` and `POST /match` need that token in the `X-OnRecord-Session` header. Without a valid one it answers `401` with `WWW-Authenticate: OnRecord-HumanCheck`.
 
 The reference front end does all of this by itself (see [chat-front-end.md](chat-front-end.md#human-check)).
 

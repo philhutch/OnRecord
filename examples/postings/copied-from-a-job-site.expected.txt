@@ -1,0 +1,26 @@
+required      5+ years of experience building web applications with [C#] and [.NET]
+required      Solid [SQL Server] skills, including query tuning
+required      Azure DevOps or GitHub Actions
+required      You explain technical choices in plain words
+nice to have  [Entity Framework Core]
+nice to have  Experience with RabbitMQ
+skipped       Senior .NET Developer
+skipped       Fabrikam Inc.
+skipped       Chicago, IL
+skipped       Hybrid
+skipped       Full-time
+skipped       Posted 3 days ago
+skipped       Fabrikam builds planning software for bakeries.
+skipped       Our kitchen-to-counter platform helps 2,000 shops bake the right amount every day.
+skipped       Design, build and run the services that predict tomorrow's orders
+skipped       Review your teammates' code and help them grow
+skipped       Talk to bakers, and turn what they say into small releases
+skipped       Dental and extended health from day one
+skipped       Four weeks of vacation
+skipped       Fresh bread on Fridays
+skipped       Fabrikam is an equal opportunity employer.
+skipped       We celebrate diversity and are committed to an inclusive workplace.
+skipped       Mid-Senior level
+skipped       Full-time
+skipped       Information Technology
+skipped       Software Development

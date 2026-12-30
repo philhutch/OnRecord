@@ -196,7 +196,7 @@ cases:
     live:
       answer: record
       contains: [Contoso, team of five]
-      # Mentoring is an alias of Technical leadership, so the answer must not set the two against each other.
+      # Guiding developers is what a technical lead does, so the answer must not set the two against each other.
       excludes: [rather than, jordan@example.com, on record, the record, "'s record"]
 
   - name: A close skill without a project keeps to its note
@@ -320,3 +320,8 @@ cases:
     group: lookup
     requirements: [C#, Azure SQL, Kubernetes, Go]
     expect: { statuses: [Evidenced, Evidenced, ListedWithoutEvidence, NotOnRecord] }
+
+  - name: Entity Framework 6 is another product than Entity Framework Core
+    group: lookup
+    requirements: [Experience maintaining Entity Framework 6 applications, 3+ years of EF Core, Entity Framework Core]
+    expect: { statuses: [NotOnRecord, Evidenced, Evidenced] }

@@ -1,0 +1,8 @@
+required      [C#] and [SQL Server]
+required      Kafka
+nice to have  Experience with Terraform is a plus.
+skipped       Backend Developer
+skipped       Fabrikam is an equal opportunity employer.
+skipped       We value experience of every kind.
+skipped       The salary range for this role is $90,000 to $110,000 depending on experience.
+skipped       To apply, send your resume and a note about your experience.

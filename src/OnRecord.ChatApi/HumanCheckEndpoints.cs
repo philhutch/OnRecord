@@ -9,16 +9,16 @@ namespace OnRecord.ChatApi;
 /// <summary>The body of POST /chat/session: the solved challenge, as the Base64 JSON an ALTCHA solver produces.</summary>
 public sealed record SessionRequestBody(string? Solution);
 
-/// <summary>The reply to POST /chat/session. Send <see cref="Token"/> in the X-OnRecord-Session header of POST /chat.</summary>
+/// <summary>The reply to POST /chat/session. Send <see cref="Token"/> in the X-OnRecord-Session header of POST /chat and POST /match.</summary>
 public sealed record SessionResponseBody(string Token, DateTimeOffset ExpiresAt);
 
 /// <summary>
-/// The human check in front of POST /chat (<c>Chat:HumanCheck</c>): GET /chat/challenge hands out a proof-of-work
-/// puzzle, POST /chat/session swaps a solution for a signed session token, and POST /chat requires the token.
+/// The human check in front of POST /chat and POST /match (<c>Chat:HumanCheck</c>): GET /chat/challenge hands out a
+/// proof-of-work puzzle, POST /chat/session swaps a solution for a signed session token, and both require the token.
 /// </summary>
 public static class HumanCheckEndpoints
 {
-    /// <summary>The <c>WWW-Authenticate</c> scheme a 401 from POST /chat names, so a front end knows to run the check.</summary>
+    /// <summary>The <c>WWW-Authenticate</c> scheme a 401 names, so a front end knows to run the check.</summary>
     public const string Scheme = "OnRecord-HumanCheck";
 
     public const string CheckNeededAnswer = "Please let the page check that you're a person, then ask again.";

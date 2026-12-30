@@ -1,0 +1,38 @@
+Senior .NET Developer
+Fabrikam Inc.
+Chicago, IL
+Hybrid
+Full-time
+Posted 3 days ago
+Apply now
+About the job
+
+Fabrikam builds planning software for bakeries. Our kitchen-to-counter platform helps 2,000 shops bake the right amount every day.
+
+What You'll Do
+Design, build and run the services that predict tomorrow's orders
+Review your teammates' code and help them grow
+Talk to bakers, and turn what they say into small releases
+What You'll Bring
+5+ years of experience building web applications with C# and .NET
+Solid SQL Server skills, including query tuning
+Azure DevOps or GitHub Actions
+You explain technical choices in plain words
+Nice to Have
+Entity Framework Core
+Experience with RabbitMQ
+What You'll Get
+Dental and extended health from day one
+Four weeks of vacation
+Fresh bread on Fridays
+Fabrikam is an equal opportunity employer. We celebrate diversity and are committed to an inclusive workplace.
+Show more
+Show less
+Seniority level
+Mid-Senior level
+Employment type
+Full-time
+Job function
+Information Technology
+Industries
+Software Development
