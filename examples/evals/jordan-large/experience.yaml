@@ -1,0 +1,55 @@
+# Made up. Roles newest first.
+roles:
+  - id: contoso
+    employer: Contoso Commerce
+    title: Principal Software Engineer
+    start: 2022-01
+    location: Seattle, WA
+    summary: >
+      Technical lead for the checkout and billing teams of a shop platform that 300 retailers use.
+      Joined as a senior developer and took over the technical direction of both teams in 2023.
+    projects:
+      - checkout-rollouts
+      - payments-ledger
+      - fraud-screening
+      - storefront-redesign
+      - product-search
+      - shared-platform
+      - orders-table
+      - team-practices
+  - id: northwind
+    employer: Northwind Logistics
+    title: Senior Software Developer
+    start: 2018-03
+    end: 2021-12
+    location: Seattle, WA
+    summary: >
+      Built warehouse, carrier and customer systems for a freight company with nine distribution
+      centres. Took a week of night and weekend calls every month when one of them broke.
+    projects:
+      - scanner-sync
+      - carrier-messages
+      - freight-map
+      - partner-updates
+      - customs-papers
+      - cloud-move
+      - shipping-mail
+  - id: fabrikam
+    employer: Fabrikam Finance
+    title: Software Developer
+    start: 2014-06
+    end: 2018-02
+    location: Bellevue, WA
+    summary: >
+      Wrote reporting, import and audit tools for the finance department of a company that leases
+      equipment.
+    projects:
+      - finance-reports
+      - price-lists
+      - approval-log
+      - leasing-upgrade
+      - lease-quotes
+education:
+  - institution: Example State University
+    credential: B.Sc. Computer Science
+    year: 2014

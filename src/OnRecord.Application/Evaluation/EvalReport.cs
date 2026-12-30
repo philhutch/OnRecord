@@ -1,4 +1,5 @@
 using System.Globalization;
+using OnRecord.Application.JobMatch.Related;
 
 namespace OnRecord.Application.Evaluation;
 
@@ -47,6 +48,48 @@ public static class EvalReport
         if (results.Count > 0)
         {
             output.WriteLine($"  By group: {string.Join(", ", groups)}");
+        }
+    }
+
+    /// <summary>
+    /// One run of a posting, with every line and everything it shows, because a limit that is kept says nothing about how the picks read.
+    /// A "?" is before a pick that the case doesn't list.
+    /// </summary>
+    public static void WritePosting(TextWriter output, EvalPostingResult result)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(result);
+        var usage = result.Usage;
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"  {result.Posting.Name}, run {result.Run}{(result.Backwards ? ", backwards" : "")}  ({usage.ModelCalls} model calls, {usage.InputTokens:N0} in / {usage.OutputTokens:N0} out tokens, {usage.Elapsed.TotalSeconds:0.0}s)"));
+        foreach (var error in result.Errors)
+        {
+            output.WriteLine($"        {error}");
+        }
+
+        foreach (var line in result.Lines)
+        {
+            output.WriteLine($"    {(line.Failure is null ? "ok  " : "MISS")}  {line.Line.Text}{(line.Failure is null ? "" : $": {line.Failure}")}");
+            string Marked(string pick) => line.Unlisted.Contains(pick) ? $"? {pick}" : pick;
+            foreach (var row in line.Rows ?? [])
+            {
+                var quote = row.Quote is null ? "" : $"\"{Marked(row.Quote)}\"";
+                var source = row.Sources.Count == 0 ? "" : $"[{(row.Quote is null && row.Skills.Count == 0 ? Marked(row.Sources[0].Title) : row.Sources[0].Title)}]";
+                var parts = new[] { string.Join(", ", row.Skills.Select(Marked)), quote, source }.Where(p => p.Length > 0);
+                output.WriteLine($"            {(row.Link == RelatedLink.Related ? "related" : "closest")}: {string.Join("  ", parts)}");
+            }
+        }
+    }
+
+    /// <summary>The limits, over all postings and, when some are held back, over those as well.</summary>
+    public static void WriteLimits(TextWriter output, string title, IReadOnlyList<EvalLimit> limits)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(limits);
+        output.WriteLine($"{title}: {limits.Count(l => l.Kept)} of {limits.Count} limits kept");
+        foreach (var limit in limits)
+        {
+            output.WriteLine($"  {(limit.Kept ? "PASS" : "FAIL")}  {limit.Name}: {limit.Count} of {limit.Of} (at {(limit.AtLeast ? "least" : "most")} {limit.Needed})");
         }
     }
 }

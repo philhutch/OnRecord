@@ -1,11 +1,15 @@
+using OnRecord.Application.JobMatch;
+using OnRecord.Application.JobMatch.Related;
+using OnRecord.Application.Queries;
+using OnRecord.Application.Text;
 using OnRecord.Domain.Knowledge;
 
 namespace OnRecord.Application.Evaluation;
 
 /// <summary>
 /// Checks that a suite fits its knowledge folder before it runs: every case has one target, and every FAQ entry,
-/// declined topic, small-talk reply and project it names exists. A typo in a suite then fails with a clear message
-/// instead of looking like a broken lookup.
+/// declined topic, small-talk reply, project, skill, role and sentence it names exists. A typo in a suite then fails with a
+/// clear message instead of looking like a broken lookup or a wrong pick.
 /// </summary>
 public static class EvalSuiteValidator
 {
@@ -17,9 +21,9 @@ public static class EvalSuiteValidator
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var projectIds = knowledge.Projects.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
 
-        if (suite.Cases.Count == 0)
+        if (suite.Cases.Count == 0 && suite.Postings.Count == 0)
         {
-            issues.Add("The suite has no cases.");
+            issues.Add("The suite has no cases and no postings.");
         }
 
         for (var i = 0; i < suite.Cases.Count; i++)
@@ -109,7 +113,93 @@ public static class EvalSuiteValidator
             }
         }
 
+        if (suite.Postings.Count > 0)
+        {
+            ValidatePostings(suite.Postings, knowledge, issues);
+        }
+
         return issues;
+    }
+
+    private static void ValidatePostings(IReadOnlyList<EvalPosting> postings, KnowledgeBase knowledge, List<string> issues)
+    {
+        var queries = new RecordQueries(knowledge);
+        var skills = knowledge.Skills.ToDictionary(s => s.Name, StringComparer.Ordinal);
+        var roles = knowledge.Roles.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+        var sentences = RecordSentences.Of(knowledge);
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < postings.Count; i++)
+        {
+            var posting = postings[i];
+            var where = string.IsNullOrWhiteSpace(posting.Name) ? $"postings[{i}]" : $"postings[{i}] '{posting.Name}'";
+            if (string.IsNullOrWhiteSpace(posting.Name) || !names.Add(posting.Name.Trim()))
+            {
+                issues.Add($"{where}: needs a name of its own.");
+            }
+
+            if (posting.Lines.Count == 0)
+            {
+                issues.Add($"{where}: needs lines.");
+                continue;
+            }
+
+            foreach (var line in posting.Lines)
+            {
+                void Add(string message) => issues.Add($"{where}, '{line.Text}': {message}");
+                foreach (var skill in line.Skills.Concat(line.AlsoRelated).Concat(line.AlsoFine).Where(s => !skills.ContainsKey(s)))
+                {
+                    Add($"no skill named '{skill}'.");
+                }
+
+                foreach (var role in line.Roles.Where(r => !roles.Contains(r)))
+                {
+                    Add($"no role with id '{role}'.");
+                }
+
+                foreach (var start in line.Sentences.Where(start => !sentences.Any(s => s.Text.StartsWith(start, StringComparison.Ordinal))))
+                {
+                    Add($"no sentence on record starts with '{start}'.");
+                }
+
+                foreach (var product in line.Products)
+                {
+                    if (!TermMatcher.ContainsTerm(line.Text, product))
+                    {
+                        Add($"doesn't name '{product}'.");
+                    }
+                    else if (queries.SkillsNamedIn(product).Count > 0)
+                    {
+                        Add($"'{product}' is on record, so finding it proves nothing.");
+                    }
+                }
+
+                var (complete, needs) = line.Kind switch
+                {
+                    EvalLineKind.OtherWords => (line.Skills.Count > 0, "skills"),
+                    EvalLineKind.Description => (line.Sentences.Count > 0, "sentences"),
+                    EvalLineKind.Similar => (line.Skills.Count > 0 && line.Products.Count > 0, "skills and products"),
+                    EvalLineKind.Nothing => (line.Skills.Concat(line.AlsoRelated).Concat(line.AlsoFine).Concat(line.Sentences).Concat(line.Roles).All(string.IsNullOrEmpty), "no answers"),
+                    _ => (line.Roles.Count > 0, "roles"),
+                };
+                if (!complete)
+                {
+                    Add($"a line of this kind needs {needs}.");
+                }
+
+                // Its own words would show it, and a pick of it would be dropped.
+                var named = queries.MatchLine(line.Text).Places.Select(p => p.Skill).ToHashSet(StringComparer.Ordinal);
+                foreach (var skill in line.Skills.Where(named.Contains))
+                {
+                    Add($"names '{skill}' itself, so that can't be the related work.");
+                }
+            }
+
+            var read = PostingReader.Read(PostingEvaluator.TextOf(posting.Lines), text => queries.SkillsNamedIn(text).Count > 0);
+            foreach (var line in posting.Lines.Select(l => l.Text).Except(read.Requirements.Select(r => r.Text), StringComparer.Ordinal))
+            {
+                issues.Add($"{where}, '{line}': isn't read as one requirement line.");
+            }
+        }
     }
 
     private static string Describe(QuestionRoute route) => route switch

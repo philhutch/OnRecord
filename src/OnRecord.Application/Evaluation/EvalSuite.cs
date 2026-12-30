@@ -5,9 +5,12 @@ namespace OnRecord.Application.Evaluation;
 /// <summary>
 /// A set of test cases for one knowledge folder. Tier 1 checks every case against the deterministic lookups; tier 2
 /// also asks the question cases that have a <see cref="EvalCase.Live"/> block through the chat use case and a real
-/// model. See docs/evaluation.md.
+/// model, and matches the <see cref="Postings"/> with it. See docs/evaluation.md.
 /// </summary>
-public sealed record EvalSuite(IReadOnlyList<EvalCase> Cases);
+public sealed record EvalSuite(IReadOnlyList<EvalCase> Cases)
+{
+    public IReadOnlyList<EvalPosting> Postings { get; init; } = [];
+}
 
 /// <summary>
 /// One test case. Exactly one of <see cref="Question"/>, <see cref="Skill"/>, <see cref="Project"/> and

@@ -45,7 +45,8 @@ public static class EvalSuiteFile
 
         var issues = new List<string>();
         var cases = (dto?.Cases ?? []).Select((c, i) => Map(c, i, issues)).ToList();
-        var suite = new EvalSuite(cases);
+        var postings = (dto?.Postings ?? []).Select((p, i) => Map(p, i, dto!.Shows ?? [], issues)).ToList();
+        var suite = new EvalSuite(cases) { Postings = postings };
         issues.AddRange(EvalSuiteValidator.Validate(suite, knowledge));
         return issues.Count == 0 ? suite : throw new EvalSuiteException(fileName, issues);
     }
@@ -151,6 +152,33 @@ public static class EvalSuiteFile
         return new EvalCase(name, group, question, skill, project, requirements, live);
     }
 
+    private static EvalPosting Map(PostingDto dto, int index, Dictionary<string, List<string>> shows, List<string> issues)
+    {
+        var name = dto.Name?.Trim() ?? "";
+        var lines = new List<EvalPostingLine>();
+        foreach (var line in dto.Lines ?? [])
+        {
+            var text = line.Text?.Trim() ?? "";
+            if (ParseName<EvalLineKind>(line.Kind) is not { } kind)
+            {
+                issues.Add($"postings[{index}] '{name}', '{text}': kind must be otherWords, description, similar, nothing or years.");
+                continue;
+            }
+
+            var skills = line.Skills ?? [];
+            lines.Add(new EvalPostingLine(text, kind, skills)
+            {
+                AlsoRelated = line.AlsoRelated ?? [],
+                AlsoFine = line.AlsoFine ?? [],
+                Sentences = [.. (line.Sentences ?? []).Concat(skills.SelectMany(s => shows.GetValueOrDefault(s) ?? [])).Distinct(StringComparer.Ordinal)],
+                Roles = line.Roles ?? [],
+                Products = line.Products ?? [],
+            });
+        }
+
+        return new EvalPosting(name, dto.HeldBack, lines);
+    }
+
     private static IEnumerable<string> AnswerValues(object? answer) => answer switch
     {
         null => [],
@@ -194,6 +222,29 @@ public static class EvalSuiteFile
     private sealed class SuiteDto
     {
         public List<CaseDto>? Cases { get; set; }
+
+        /// <summary>For the postings: how the sentences start that show a skill without naming it.</summary>
+        public Dictionary<string, List<string>>? Shows { get; set; }
+        public List<PostingDto>? Postings { get; set; }
+    }
+
+    private sealed class PostingDto
+    {
+        public string? Name { get; set; }
+        public bool HeldBack { get; set; }
+        public List<LineDto>? Lines { get; set; }
+    }
+
+    private sealed class LineDto
+    {
+        public string? Text { get; set; }
+        public string? Kind { get; set; }
+        public List<string>? Skills { get; set; }
+        public List<string>? AlsoRelated { get; set; }
+        public List<string>? AlsoFine { get; set; }
+        public List<string>? Sentences { get; set; }
+        public List<string>? Roles { get; set; }
+        public List<string>? Products { get; set; }
     }
 
     private sealed class CaseDto

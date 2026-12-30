@@ -1,0 +1,14 @@
+# Made-up person for the eval harness, with a larger record than examples/jordan-sample. Never put real personal data in this repository.
+name: Jordan Sample
+headline: Principal Software Engineer (.NET, Azure)
+location: Seattle, WA
+summary: >
+  Backend developer and technical lead who has built shop, freight and finance systems in C# and Azure.
+workPreferences:
+  targetRoles:
+    - Principal Software Engineer
+  workSetup: Hybrid in the Seattle area
+  availability: Available within two weeks
+contact:
+  email: jordan@example.com
+lastUpdated: 2026-12-29

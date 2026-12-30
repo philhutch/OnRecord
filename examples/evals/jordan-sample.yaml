@@ -325,3 +325,49 @@ cases:
     group: lookup
     requirements: [Experience maintaining Entity Framework 6 applications, 3+ years of EF Core, Entity Framework Core]
     expect: { statuses: [NotOnRecord, Evidenced, Evidenced] }
+
+# --- Job postings --------------------------------------------------------------------------------
+# Tier 2 only: a real model points to related work for the lines. See docs/evaluation.md, "Job postings". The larger set, with
+# the limits that say most, is jordan-large.yaml.
+postings:
+  # The requirement lines of examples/postings/northwind-backend.txt.
+  - name: Senior backend developer for a food importer
+    lines:
+      - { kind: years, text: "5+ years of backend development in C# and .NET", roles: [contoso, fabrikam], alsoFine: [T-SQL, SQL Server, Azure SQL],
+          sentences: ["Backend developer, then technical lead", Built internal reporting tools and APIs] }
+      - { kind: otherWords, text: "Azure SQL or another relational database, with schema changes on live systems", skills: [SQL Server], alsoFine: [T-SQL, Entity Framework Core],
+          sentences: [Moved the order domain from a legacy, Jordan led the move, Introduced repository interfaces, Kept read-only projections, Released in stages behind feature flags] }
+      - { kind: otherWords, text: "Identity and access management for a C# web application", skills: [OAuth 2.0 / OpenID Connect],
+          sentences: [Added enterprise single sign-on, Implemented OpenID Connect sign-in, Designed resource-based authorization, Customers wanted to sign in] }
+      - { kind: nothing, text: "C# services running on Kubernetes" }
+      - { kind: otherWords, text: Guiding other developers and setting technical direction, skills: [Technical leadership],
+          sentences: [Set technical direction for a team of five, "Backend developer, then technical lead", Jordan led the move] }
+      - { kind: description, text: Gradual releases with feature flags,
+          sentences: [Released in stages behind feature flags] }
+      - { kind: description, text: Experience with multi-tenant SaaS products, alsoFine: [OAuth 2.0 / OpenID Connect],
+          sentences: ["Backend developer, then technical lead", Added enterprise single sign-on, Implemented OpenID Connect sign-in, Customers wanted to sign in] }
+      - { kind: nothing, text: Kafka or another message broker, products: [Kafka] }
+      - { kind: nothing, text: Clear written communication }
+      - { kind: nothing, text: Clean Architecture or domain-driven design }
+      - { kind: nothing, text: Kubernetes operators }
+      - { kind: similar, text: Experience with Okta, products: [Okta], skills: [OAuth 2.0 / OpenID Connect],
+          sentences: [Added enterprise single sign-on, Customers wanted to sign in] }
+      - { kind: nothing, text: Terraform, products: [Terraform] }
+
+  - name: Developer for an accounting product
+    lines:
+      - { kind: similar, text: Nomad for container orchestration, products: [Nomad], skills: [Kubernetes] }
+      - { kind: otherWords, text: "C# and identity and access management", skills: [OAuth 2.0 / OpenID Connect],
+          sentences: [Added enterprise single sign-on, Implemented OpenID Connect sign-in, Designed resource-based authorization, Customers wanted to sign in] }
+      - { kind: similar, text: PostgreSQL or MySQL, products: [PostgreSQL, MySQL], skills: [SQL Server, Azure SQL], alsoFine: [T-SQL],
+          sentences: [Moved the order domain from a legacy, Jordan led the move] }
+      - { kind: nothing, text: Fluent in French }
+      - { kind: similar, text: Hibernate or TypeORM, products: [Hibernate, TypeORM], skills: [Entity Framework Core],
+          sentences: [Introduced repository interfaces] }
+      - { kind: description, text: Replacing manual reports with something automatic, alsoFine: [SQL Server, T-SQL, "C#", ".NET"],
+          sentences: [Built a REST API that replaced hand-run, Jordan replaced them with an API, Finance staff ran weekly SQL scripts, Built internal reporting tools] }
+      - { kind: similar, text: Java or Kotlin, products: [Java, Kotlin], skills: ["C#", ".NET"] }
+      - { kind: description, text: Making slow pages fast,
+          sentences: [Added caching for the slowest reports] }
+      - { kind: otherWords, text: Another relational database than Azure SQL, skills: [SQL Server], alsoFine: [T-SQL] }
+      - { kind: nothing, text: Degree in accounting }
