@@ -36,7 +36,17 @@ public sealed record ChatMessage(ChatRole Role, IReadOnlyList<ChatContent> Conte
 /// <summary>A tool the model may call. <see cref="InputSchema"/> is a JSON Schema object.</summary>
 public sealed record ChatTool(string Name, string Description, JsonElement InputSchema);
 
-public sealed record ChatRequest(string Instructions, IReadOnlyList<ChatMessage> Messages, IReadOnlyList<ChatTool> Tools);
+public sealed record ChatRequest(string Instructions, IReadOnlyList<ChatMessage> Messages, IReadOnlyList<ChatTool> Tools)
+{
+    /// <summary>The most output tokens for this reply. Null means the model's own <see cref="Ports.IChatModel.MaxOutputTokens"/>.</summary>
+    public int? MaxOutputTokens { get; init; }
+
+    /// <summary>
+    /// Whether the provider is asked to keep a copy of the request, which makes the next one with the same start cheaper. Writing the copy
+    /// costs extra, so a request that rarely has a next one within minutes leaves it out.
+    /// </summary>
+    public bool Cache { get; init; } = true;
+}
 
 public enum ChatStopReason
 {

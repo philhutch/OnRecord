@@ -4,6 +4,7 @@ using Anthropic;
 using Anthropic.Models.Messages;
 using OnRecord.Application.Chat;
 using OnRecord.Application.JobMatch;
+using OnRecord.Application.JobMatch.Related;
 using OnRecord.Application.Ports;
 using OnRecord.Application.Queries;
 using OnRecord.Application.Search;
@@ -22,8 +23,8 @@ using System.Text.Json.Nodes;
 using ChatOptions = OnRecord.Application.Chat.ChatOptions;
 
 // A thin host: it loads one knowledge folder and answers visitors' questions with a language model that can only
-// call the RecordQueries lookups. It also matches a pasted job posting with the record, without that model. Nothing here
-// decides what is true.
+// call the RecordQueries lookups. It also matches a pasted job posting with the record, where the model can only point to related
+// work, if that is turned on. Nothing here decides what is true.
 // "--cleanup" deletes expired conversations and limit rows, then exits: for a scheduled job next to a host that
 // scales to zero and so may never run its own cleanup timer.
 var cleanupOnly = args.Contains("--cleanup", StringComparer.Ordinal);
@@ -121,10 +122,11 @@ switch (modelProvider)
                     MaxOutputTokens = modelOptions.MaxOutputTokens,
                     // Preserve Claude prompt caching and optional effort via RawRepresentationFactory
                     // (without setting ChatOptions.Reasoning, which would also enable adaptive thinking).
-                    RawRepresentationFactory = _ => AnthropicChatModel.CreateRawParams(
+                    RawRepresentationFactory = request => AnthropicChatModel.CreateRawParams(
                         modelOptions.Model,
                         modelOptions.MaxOutputTokens,
-                        effort),
+                        effort,
+                        request),
                 });
         });
         break;
@@ -196,6 +198,23 @@ if (!string.IsNullOrWhiteSpace(searchModelPath))
         logger.LogInformation("Local search is on: {Count} passages read in {Milliseconds} ms.",
             search.PassageCount, (int)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         return search;
+    });
+}
+
+// The chat model's part in matching a job posting (docs/job-match.md). Off until the owner turns it on.
+if (matchOptions.RelatedWork.Enabled)
+{
+    builder.Services.AddSingleton(services =>
+    {
+        var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("OnRecord.ChatApi.RelatedWork");
+        return new RelatedWork(
+            services.GetRequiredService<KnowledgeBase>(),
+            services.GetRequiredService<RecordQueries>(),
+            services.GetRequiredService<IChatModel>(),
+            services.GetRequiredService<IUsageGuard>(),
+            matchOptions.RelatedWork,
+            services.GetRequiredService<OnRecordMetrics>(),
+            ex => logger.LogError(ex, "A call for related work failed. Its lines go without."));
     });
 }
 
@@ -299,7 +318,8 @@ var matchEndpoint = app.MapPost("/match", MatchEndpoint.HandleAsync)
     .WithTags("Job match")
     .WithSummary("Show what is on record for each requirement of a job posting.")
     .WithDescription("Paste the posting's text as it is. Each requirement line comes back with the words in it that name a skill on record, "
-        + "and the projects that show those skills. No model is called. A match says that a word is on record, not that the requirement is met.")
+        + "and the projects that show those skills. A match says that a word is on record, not that the requirement is met. "
+        + "When Chat:Match:RelatedWork is on, the chat model also points to related work, which comes back in the record's own words under related.")
     .Produces<MatchResponseBody>(StatusCodes.Status200OK)
     .Produces<MatchResponseBody>(StatusCodes.Status400BadRequest)
     .Produces<MatchResponseBody>(StatusCodes.Status429TooManyRequests)

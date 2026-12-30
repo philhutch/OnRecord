@@ -92,7 +92,8 @@ public sealed class MatchEndpointTests : IDisposable
                   { "kind": "project", "title": "Live migration of the order platform to Azure SQL", "anchor": "project-order-platform-migration", "skills": ["C#"] },
                   { "kind": "project", "title": "Multi-tenant sign-in and authorization", "anchor": "project-tenant-authorization", "skills": ["C#"] },
                   { "kind": "project", "title": "Reporting API for internal dashboards", "anchor": "project-reporting-api", "skills": ["C#"] }
-                ]
+                ],
+                "related": null
               },
               {
                 "text": "OAuth or OpenID Connect",
@@ -103,9 +104,10 @@ public sealed class MatchEndpointTests : IDisposable
                 ],
                 "sources": [
                   { "kind": "project", "title": "Multi-tenant sign-in and authorization", "anchor": "project-tenant-authorization", "skills": ["OAuth 2.0 / OpenID Connect"] }
-                ]
+                ],
+                "related": null
               },
-              { "text": "Kafka", "niceToHave": true, "matches": [], "sources": [] }
+              { "text": "Kafka", "niceToHave": true, "matches": [], "sources": [], "related": null }
             ]
             """;
         using var document = JsonDocument.Parse(expected);
@@ -114,14 +116,72 @@ public sealed class MatchEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task Works_while_the_chat_model_is_down()
+    public async Task The_chat_model_is_not_asked_unless_related_work_is_on()
     {
-        _server.Model.Fail = true;
+        await PostAsync(_server, "Requirements\n- C#\n- Kafka");
 
-        var response = await PostAsync(_server, "C#");
+        Assert.Empty(_server.Model.Requests);
+    }
+
+    [Fact]
+    public async Task Related_work_comes_back_in_the_records_own_words()
+    {
+        using var server = new ExampleServer(settings: new() { ["Chat:Match:RelatedWork:Enabled"] = "true" });
+        server.Model.Enqueue(new ChatModelReply(
+            [new ToolCallContent("1", "relate_lines", JsonSerializer.SerializeToElement(new
+            {
+                lines = new object[]
+                {
+                    new { line = 1, closest = new[] { "OAuth 2.0 / OpenID Connect" }, closest_sentence = 1, closest_starts = "Implemented OpenID Connect sign-in" },
+                    new { line = 2, role = "contoso" },
+                    new { line = 3 },
+                },
+            }))],
+            ChatStopReason.ToolCalls,
+            new ChatUsage(10, 5)));
+
+        var body = await ReadAsync(await PostAsync(server, "Requirements\n- Experience with Okta\n- 5+ years of backend work\n- Kafka\n- Terraform"));
+
+        // Compared as JSON, because the page reads these names.
+        const string expected = """
+            [
+              [
+                {
+                  "link": "closest",
+                  "skills": ["OAuth 2.0 / OpenID Connect"],
+                  "quote": "Implemented OpenID Connect sign-in per tenant, with group-to-role mapping.",
+                  "sources": [
+                    { "kind": "project", "title": "Multi-tenant sign-in and authorization", "anchor": "project-tenant-authorization", "skills": ["OAuth 2.0 / OpenID Connect"] }
+                  ],
+                  "notes": []
+                }
+              ],
+              [
+                { "link": "related", "skills": [], "quote": null, "sources": [{ "kind": "role", "title": "Contoso Ltd., 2018 to now", "anchor": "role-contoso", "skills": [] }], "notes": [] }
+              ],
+              [],
+              null
+            ]
+            """;
+        using var document = JsonDocument.Parse(expected);
+        var related = JsonSerializer.SerializeToElement(body.GetProperty("requirements").EnumerateArray().Select(r => r.GetProperty("related")));
+        Assert.True(JsonElement.DeepEquals(document.RootElement, related), related.GetRawText());
+    }
+
+    [Theory]
+    [InlineData("false")]
+    [InlineData("true")]
+    public async Task Works_while_the_chat_model_is_down(string relatedWork)
+    {
+        using var server = new ExampleServer(settings: new() { ["Chat:Match:RelatedWork:Enabled"] = relatedWork });
+        server.Model.Fail = true;
+
+        var response = await PostAsync(server, "C#");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Single((await ReadAsync(response)).GetProperty("requirements").EnumerateArray());
+        var line = Assert.Single((await ReadAsync(response)).GetProperty("requirements").EnumerateArray());
+        Assert.Equal(3, line.GetProperty("sources").GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, line.GetProperty("related").ValueKind);
     }
 
     [Fact]
@@ -228,6 +288,8 @@ public sealed class MatchEndpointTests : IDisposable
     [Theory]
     [InlineData("Chat:Match:MaxPostingLength")]
     [InlineData("Chat:Match:MaxRequirements")]
+    [InlineData("Chat:Match:RelatedWork:TimeLimitSeconds")]
+    [InlineData("Chat:Match:RelatedWork:MaxOutputTokens")]
     [InlineData("Chat:Limits:PostingsPerClientPerHour")]
     public void Refuses_to_start_with_a_limit_of_zero(string setting)
     {

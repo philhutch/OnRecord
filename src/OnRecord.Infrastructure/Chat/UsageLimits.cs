@@ -11,7 +11,10 @@ public sealed class UsageLimits
     /// <summary>Most job postings one client may match per hour, counted apart from questions.</summary>
     public int PostingsPerClientPerHour { get; set; } = 20;
 
-    /// <summary>Most model tokens (input plus output) for the whole site per UTC day. 0 means no daily cap.</summary>
+    /// <summary>
+    /// Most model tokens (input plus output) for the whole site per UTC day. 0 means no daily cap. Job postings can't use the last quarter
+    /// of it, so that many of them never leave the chat without any.
+    /// </summary>
     public long DailyTokenBudget { get; set; } = 1_000_000;
 
     /// <summary>
@@ -23,6 +26,12 @@ public sealed class UsageLimits
 
     /// <summary>The hourly limit for one kind of request.</summary>
     public int PerClientPerHour(UsageKind kind) => kind == UsageKind.Posting ? PostingsPerClientPerHour : QuestionsPerClientPerHour;
+
+    /// <summary>
+    /// How much of the daily budget can be in use after a call for one kind of request, 0 for no cap. A posting leaves the last quarter for
+    /// the chat, whoever used the rest.
+    /// </summary>
+    public long DailyTokenBudgetFor(UsageKind kind) => kind == UsageKind.Posting ? DailyTokenBudget - (DailyTokenBudget / 4) : DailyTokenBudget;
 
     /// <summary>
     /// The key a store counts a request under, so that a client's postings and questions each have a count of their own. A question's is

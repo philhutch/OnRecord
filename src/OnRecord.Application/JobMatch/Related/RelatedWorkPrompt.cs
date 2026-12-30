@@ -1,0 +1,156 @@
+using System.Text;
+using System.Text.Json;
+using OnRecord.Application.Chat;
+using OnRecord.Application.Queries;
+using OnRecord.Application.Tools;
+using OnRecord.Domain.Knowledge;
+
+namespace OnRecord.Application.JobMatch.Related;
+
+/// <summary>A line of the posting, and what its own words match.</summary>
+internal sealed record AskedLine(string Text, LineMatch Found);
+
+/// <summary>
+/// What the chat model is asked: which skills, sentences and roles on record are related to the lines of a posting, or close. It gets
+/// everything on record, because what someone has done is often only in a description, and nothing of the posting but the lines.
+/// </summary>
+/// <remarks>
+/// The wording won the trial in docs/job-match.md, and the live evaluation cases hold it to that. No product is named here, and a test keeps
+/// it so: the model has to work out what is close to anything a posting may ask for.
+/// </remarks>
+internal sealed class RelatedWorkPrompt
+{
+    public const string ToolName = "relate_lines";
+
+    private static readonly ChatTool Tool = new(
+        ToolName,
+        "Reports what on the record is related or close to the lines of the posting.",
+        JsonSerializer.SerializeToElement(new
+        {
+            type = "object",
+            properties = new
+            {
+                lines = new
+                {
+                    type = "array",
+                    description = "One entry for each line of the posting, in order. A line that gets nothing has only its number.",
+                    items = new
+                    {
+                        type = "object",
+                        properties = new
+                        {
+                            line = new { type = "integer", description = "The line's number." },
+                            related = new { type = "array", items = new { type = "string" }, description = "Up to two related skills, each by its name in quotes in the list and nothing else. Leave out when there are none." },
+                            related_sentence = new { type = "integer", description = "The number of the one sentence that shows the related work best." },
+                            related_starts = new { type = "string", description = "The first four words of that sentence, copied exactly." },
+                            closest = new { type = "array", items = new { type = "string" }, description = "Up to two skills that are close, each by its name in quotes in the list and nothing else. Leave out when there are none." },
+                            closest_sentence = new { type = "integer", description = "The number of the one sentence that shows the close work best." },
+                            closest_starts = new { type = "string", description = "The first four words of that sentence, copied exactly." },
+                            role = new { type = "string", description = "Only for a line that asks for years: the id of the role that fits it best." },
+                        },
+                        required = new[] { "line" },
+                    },
+                },
+            },
+            required = new[] { "lines" },
+        }));
+
+    private readonly string _instructions;
+    private readonly string _skills;
+    private readonly string _work;
+    private readonly int _maxOutputTokens;
+
+    public RelatedWorkPrompt(KnowledgeBase knowledge, RecordQueries queries, IReadOnlyList<RecordSentence> sentences, int maxOutputTokens)
+    {
+        _instructions = Instructions(knowledge.Profile.Name);
+        _skills = SkillsText(queries);
+        _work = WorkText(sentences);
+        _maxOutputTokens = maxOutputTokens;
+    }
+
+    public ChatRequest For(IReadOnlyList<AskedLine> lines)
+    {
+        var asked = new StringBuilder("# Lines of the posting\n");
+        for (var i = 0; i < lines.Count; i++)
+        {
+            // Without "none" there, plain lines sometimes got nothing.
+            var matched = lines[i].Found.Places.Select(p => p.Skill).Distinct(StringComparer.Ordinal).DefaultIfEmpty("none");
+            asked.Append(i + 1).Append(". ").Append(TranscriptRedactor.Redact(lines[i].Text))
+                .Append(" [on the page already: ").AppendJoin(", ", matched).Append("]\n");
+        }
+
+        return new ChatRequest(
+            _instructions,
+            [new ChatMessage(ChatRole.User, [new TextContent(_skills), new TextContent(_work), new TextContent(asked.ToString())])],
+            [Tool])
+        {
+            MaxOutputTokens = _maxOutputTokens,
+
+            // A copy lasts minutes, and few sites get a posting that often.
+            Cache = false,
+        };
+    }
+
+    internal static string Instructions(string name) =>
+        $"""
+        You connect the lines of a job posting to the record of one person, {name}. You point to skills, sentences and roles on the record, and a program copies them from the record onto a page. A recruiter then sees work that is on the record in other words than the posting uses.
+
+        {RelatedWorkText.Rules} The same goes for a sentence: it is related when it tells of the work a line asks for, and close when it tells of similar work. Sharing a word or a topic isn't enough.
+
+        Go through the lines one by one:
+        1. After each line, square brackets say which skills are on the page for it already. Look at what else the line asks for. When none is, that is the whole line.
+        2. Compare that with every skill and every sentence on the record. Much of the work is only in the sentences.
+        3. Under related, give up to two related skills, and the one sentence that shows the work best. When no skill covers the work, give the sentence on its own. When no sentence shows the work by itself, give the skills on their own.
+        4. Under closest, do the same for work that is close. When a line asks for a product, language, framework or method that isn't on the record, look for the ones that do the same job. A different one is always closest, never related. The one exception is a line that says itself that any other of the same kind will do: a skill of that kind is then what the line asks for, so it is related.
+        5. When a line asks for a number of years, give the id of the role that fits it best. When only part of that job fits, such as leading a team, give the sentence that says so instead.
+        Give a skill by its name in quotes, without its other names. Give a sentence by its number and its first four words, copied exactly.
+
+        Leaving out real experience is a worse mistake than showing something that turns out to be a loose fit. So when you aren't sure whether something is close enough, include it as closest, and when you aren't sure whether it is related or close, call it closest. When two skills fit equally well, give the one that a project shows.
+        A line gets nothing only when the skills that are on the page already cover all of it, or when nothing on the record is related or close.
+
+        Call {ToolName} once, with an entry for every line, in the order of the posting. A line that gets nothing has only its number.
+        """;
+
+    private static string SkillsText(RecordQueries queries)
+    {
+        var text = new StringBuilder("# Skills on record\n");
+        foreach (var skill in queries.ListSkills().SelectMany(c => c.Skills))
+        {
+            text.Append("- \"").Append(skill.Name).Append('"');
+            if (skill.Aliases is not null)
+            {
+                text.Append(", other names: ").AppendJoin(", ", skill.Aliases);
+            }
+
+            text.Append(skill.ProjectCount == 0 ? ". No project shows it" : "")
+                .Append(skill.Note is null ? "" : $". Note: {skill.Note}")
+                .Append('\n');
+        }
+
+        return text.ToString();
+    }
+
+    private static string WorkText(IReadOnlyList<RecordSentence> sentences)
+    {
+        var text = new StringBuilder("# Roles and projects on record\n");
+        foreach (var ofRole in sentences.GroupBy(s => s.Role))
+        {
+            var role = ofRole.Key;
+            text.Append($"\n## Role {role.Id}: {role.Title}, {role.Employer}, {role.Start} to {role.End?.ToString() ?? "now"}\n");
+            foreach (var ofWork in ofRole.GroupBy(s => s.Project))
+            {
+                if (ofWork.Key is { } project)
+                {
+                    text.Append($"### Project: {project.Title}\n");
+                }
+
+                foreach (var sentence in ofWork)
+                {
+                    text.Append($"{sentence.Number}. {sentence.Text}\n");
+                }
+            }
+        }
+
+        return text.ToString();
+    }
+}

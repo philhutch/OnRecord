@@ -71,7 +71,7 @@ public sealed class SqliteUsageGuard : IUsageGuard, IStoreMaintenance
         await UpdateLedgerAsync(
             (ledger, now) =>
             {
-                if (ledger.TryReserve(id, tokens, _limits.DailyTokenBudget, now.AddMinutes(_limits.ReservationTimeoutMinutes)) is { } held)
+                if (ledger.TryReserve(id, tokens, _limits.DailyTokenBudgetFor(request.Kind), now.AddMinutes(_limits.ReservationTimeoutMinutes)) is { } held)
                 {
                     reservation = new UsageReservation(request, held.Tokens, held.Day) { Id = id };
                     return true;

@@ -1,4 +1,4 @@
-using Microsoft.Extensions.AI;
+using OnRecord.Application.Chat;
 
 namespace OnRecord.Infrastructure.Chat;
 
@@ -15,9 +15,11 @@ public sealed class ChatClientChatModelOptions
     public int MaxOutputTokens { get; set; } = 4096;
 
     /// <summary>
-    /// Optional provider-specific factory forwarded to <see cref="Microsoft.Extensions.AI.ChatOptions.RawRepresentationFactory"/>
+    /// Optional provider-specific factory for <see cref="Microsoft.Extensions.AI.ChatOptions.RawRepresentationFactory"/>
     /// (for example, to pass Claude <c>cache_control</c> or <c>output_config.effort</c> without coupling this adapter to one SDK).
+    /// It gets the request, because its <see cref="ChatRequest.Cache"/> and <see cref="ChatRequest.MaxOutputTokens"/> can differ from
+    /// call to call, and what the factory sets wins over <see cref="Microsoft.Extensions.AI.ChatOptions"/>.
     /// </summary>
-    public Func<IChatClient, object?>? RawRepresentationFactory { get; set; }
+    public Func<ChatRequest, object?>? RawRepresentationFactory { get; set; }
 }
 

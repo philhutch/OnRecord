@@ -46,23 +46,12 @@ public sealed class AnthropicChatModel : IChatModel
 
     internal MessageCreateParams ToParams(ChatRequest request)
     {
-        var parameters = new MessageCreateParams
+        return CreateRawParams(_options.Model, _options.MaxOutputTokens, _effort, request) with
         {
-            Model = _options.Model,
-            MaxTokens = _options.MaxOutputTokens,
             System = request.Instructions,
             Messages = request.Messages.Select(ToMessageParam).ToList(),
             Tools = request.Tools.Select(t => (ToolUnion)ToTool(t)).ToList(),
-            // The instructions and tools are the same on every call, so cache them.
-            CacheControl = new CacheControlEphemeral(),
         };
-
-        if (_effort is { } effort)
-        {
-            parameters = parameters with { OutputConfig = new OutputConfig { Effort = effort } };
-        }
-
-        return parameters;
     }
 
     internal static ChatModelReply FromMessage(Message message)
@@ -153,15 +142,24 @@ public sealed class AnthropicChatModel : IChatModel
         };
     }
 
-    public static MessageCreateParams CreateRawParams(string model, int maxOutputTokens, Effort? effort = null)
+    /// <summary>
+    /// The settings of one call, without its messages. <paramref name="request"/> decides on its own output limit and on the prompt cache.
+    /// </summary>
+    public static MessageCreateParams CreateRawParams(string model, int maxOutputTokens, Effort? effort, ChatRequest request)
     {
+        ArgumentNullException.ThrowIfNull(request);
         var parameters = new MessageCreateParams
         {
             Model = model,
-            MaxTokens = maxOutputTokens,
+            MaxTokens = request.MaxOutputTokens ?? maxOutputTokens,
             Messages = [],
-            CacheControl = new CacheControlEphemeral(),
         };
+
+        if (request.Cache)
+        {
+            // The chat's instructions and tools are the same on every call.
+            parameters = parameters with { CacheControl = new CacheControlEphemeral() };
+        }
 
         return effort is { } level
             ? parameters with { OutputConfig = new OutputConfig { Effort = level } }

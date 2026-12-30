@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using OnRecord.Application.Chat;
+using OnRecord.Application.JobMatch.Related;
 using OnRecord.Application.Ports;
 using OnRecord.Application.Queries;
 using OnRecord.Application.Search;
@@ -41,7 +42,17 @@ public sealed record MatchedRequirement(
     string Text,
     bool NiceToHave,
     IReadOnlyList<SkillPlace> Places,
-    IReadOnlyList<ShowingProject> Projects);
+    IReadOnlyList<ShowingProject> Projects)
+{
+    /// <summary>How many of the projects a page has in view before the visitor asks for more.</summary>
+    internal const int ProjectsInView = 3;
+
+    /// <summary>
+    /// Work that the chat model pointed to for the part of the line that didn't match. Empty when it found nothing, and null when it didn't
+    /// get to the line.
+    /// </summary>
+    public IReadOnlyList<RelatedRow>? Related { get; init; }
+}
 
 /// <summary>
 /// The requirements in the posting's order, and the lines that weren't taken for one. <see cref="Answer"/> is what to tell the visitor
@@ -56,7 +67,8 @@ public sealed record JobMatchResult(
 
 /// <summary>
 /// Shows what is on record for each requirement of a pasted job posting: reads the requirement lines, finds the skills they name, puts the
-/// projects closest to each line first, and logs the turn. No model reads the posting. docs/job-match.md has the design.
+/// projects closest to each line first, lets the chat model point to related work, and logs the turn. No model reads the whole posting, and
+/// everything but the related work goes on without one. docs/job-match.md has the design.
 /// </summary>
 public sealed class MatchJobPosting
 {
@@ -69,9 +81,11 @@ public sealed class MatchJobPosting
     private readonly OnRecordMetrics? _metrics;
     private readonly RecordSearch? _search;
     private readonly ConversationGates _gates;
+    private readonly RelatedWork? _related;
 
     /// <param name="search">Orders the projects. Without it, or when it fails, the newest come first.</param>
     /// <param name="gates">The chat's own, so that a question and a posting in one conversation wait for each other.</param>
+    /// <param name="related">Finds related work. Without it, the result has the matching words only.</param>
     public MatchJobPosting(
         RecordQueries queries,
         IUsageGuard usageGuard,
@@ -81,7 +95,8 @@ public sealed class MatchJobPosting
         TimeProvider? time = null,
         OnRecordMetrics? metrics = null,
         RecordSearch? search = null,
-        ConversationGates? gates = null)
+        ConversationGates? gates = null,
+        RelatedWork? related = null)
     {
         _queries = queries ?? throw new ArgumentNullException(nameof(queries));
         _usageGuard = usageGuard ?? throw new ArgumentNullException(nameof(usageGuard));
@@ -94,6 +109,7 @@ public sealed class MatchJobPosting
         _metrics = metrics;
         _search = search;
         _gates = gates ?? new ConversationGates();
+        _related = related;
     }
 
     public async Task<JobMatchResult> MatchAsync(JobPosting posting, CancellationToken cancellationToken = default)
@@ -101,9 +117,13 @@ public sealed class MatchJobPosting
         ArgumentNullException.ThrowIfNull(posting);
         var started = Stopwatch.GetTimestamp();
         using var activity = OnRecordTelemetry.StartJobMatch();
+
+        // The time runs from here, so that it covers all that the visitor waits for.
+        using var limit = new CancellationTokenSource(_related is null ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(_options.RelatedWork.TimeLimitSeconds), _time);
+        using var timeUp = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
         try
         {
-            var result = await MatchCheckedAsync(posting, cancellationToken).ConfigureAwait(false);
+            var result = await MatchCheckedAsync(posting, activity, timeUp.Token, cancellationToken).ConfigureAwait(false);
             OnRecordTelemetry.RecordJobMatch(activity, _metrics, result, Stopwatch.GetElapsedTime(started));
             return result;
         }
@@ -115,9 +135,15 @@ public sealed class MatchJobPosting
                 activity, _metrics, WithoutResult(JobMatchOutcome.Unavailable, null, ""), Stopwatch.GetElapsedTime(started));
             throw;
         }
+        finally
+        {
+            // Nothing is left to wait for a call that still runs.
+            await timeUp.CancelAsync().ConfigureAwait(false);
+        }
     }
 
-    private async Task<JobMatchResult> MatchCheckedAsync(JobPosting posting, CancellationToken cancellationToken)
+    /// <param name="timeUp">Ends the related work, and nothing else.</param>
+    private async Task<JobMatchResult> MatchCheckedAsync(JobPosting posting, Activity? activity, CancellationToken timeUp, CancellationToken cancellationToken)
     {
         // A rejected posting isn't logged and counts towards no limit, so the visitor can put it right and try again.
         JobMatchResult Rejected(string answer) => WithoutResult(JobMatchOutcome.Rejected, posting.ConversationId, answer);
@@ -172,39 +198,69 @@ public sealed class MatchJobPosting
                 id,
                 "I couldn't find any requirements in that. Try pasting just the list of what they're looking for.",
                 read.Skipped)
-            : new JobMatchResult(JobMatchOutcome.Matched, id, null, Match(read.Requirements, cancellationToken), read.Skipped);
+            : new JobMatchResult(
+                JobMatchOutcome.Matched,
+                id,
+                null,
+                await MatchAsync(read.Requirements, usage, activity, timeUp, cancellationToken).ConfigureAwait(false),
+                read.Skipped);
 
         var source = conversation is null ? _chatOptions.ApprovedSource(posting.Source) : null;
         await _log.AppendAsync(id, MatchTurn.Create(_time.GetUtcNow(), text, result), source, cancellationToken).ConfigureAwait(false);
         return result;
     }
 
-    private List<MatchedRequirement> Match(IReadOnlyList<RequirementLine> requirements, CancellationToken cancellationToken)
+    private async Task<List<MatchedRequirement>> MatchAsync(
+        IReadOnlyList<RequirementLine> requirements, UsageRequest usage, Activity? activity, CancellationToken timeUp, CancellationToken cancellationToken)
     {
-        var search = _search;
-        var matched = new List<MatchedRequirement>(requirements.Count);
-        foreach (var requirement in requirements)
+        var lines = requirements.Select(r => new AskedLine(r.Text, _queries.MatchLine(r.Text))).ToList();
+
+        // The chat model doesn't need the order of the projects, so the local search finds it meanwhile.
+        var asking = _related?.AskAsync(lines, usage, timeUp);
+        var closeness = ClosenessFor(lines, cancellationToken);
+        var answers = asking is null ? null : await asking.ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var matched = requirements.Select((requirement, i) =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var found = _queries.MatchLine(requirement.Text);
-
-            // Only an order among several projects takes a search. After a failure, the rest of the posting goes without.
-            if (search is not null && found.Projects.Count > 1)
+            var found = closeness[i] is null ? lines[i].Found : _queries.MatchLine(requirement.Text, closeness[i]);
+            return new MatchedRequirement(requirement.Text, requirement.NiceToHave, found.Places, found.Projects)
             {
-                if (search.TryScoreProjects(requirement.Text, out var closeness))
-                {
-                    found = _queries.MatchLine(requirement.Text, closeness);
-                }
-                else
-                {
-                    search = null;
-                }
-            }
-
-            matched.Add(new MatchedRequirement(requirement.Text, requirement.NiceToHave, found.Places, found.Projects));
+                Related = answers?.Lines[i] is { } picks ? _related!.RowsFor(picks, found.Projects, closeness[i]) : null,
+            };
+        }).ToList();
+        if (answers is not null)
+        {
+            OnRecordTelemetry.RecordRelatedWork(activity, matched, answers.Calls);
         }
 
         return matched;
+    }
+
+    /// <summary>How close each project is to each line, or null for a line that needs no order among projects, or gets none.</summary>
+    private IReadOnlyDictionary<string, double>?[] ClosenessFor(List<AskedLine> lines, CancellationToken cancellationToken)
+    {
+        var closeness = new IReadOnlyDictionary<string, double>?[lines.Count];
+        for (var i = 0; i < lines.Count && _search is not null; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // A related skill can have several projects on any line, and which skill that is isn't known yet.
+            if (_related is null && lines[i].Found.Projects.Count <= 1)
+            {
+                continue;
+            }
+
+            // After a failure, the rest of the posting goes without.
+            if (!_search.TryScoreProjects(lines[i].Text, out var scores))
+            {
+                break;
+            }
+
+            closeness[i] = scores;
+        }
+
+        return closeness;
     }
 
     private static bool IsOnlyALink(string text) =>
