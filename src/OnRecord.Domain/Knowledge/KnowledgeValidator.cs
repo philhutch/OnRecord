@@ -125,7 +125,11 @@ public static class KnowledgeValidator
 
     private static void ValidateSkills(IReadOnlyList<Skill> skills, HashSet<string> projectIds, List<ValidationIssue> issues)
     {
-        ReportDuplicates(issues, "skills", skills.SelectMany(s => s.Names).Select(n => n.Trim()), StringComparer.OrdinalIgnoreCase);
+        ReportDuplicates(
+            issues,
+            "skills",
+            skills.SelectMany(s => s.Names).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()),
+            StringComparer.OrdinalIgnoreCase);
 
         foreach (var skill in skills)
         {

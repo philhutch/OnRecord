@@ -17,6 +17,7 @@ public sealed class FileKnowledgeStore : IKnowledgeStore
 {
     private static readonly IDeserializer Yaml = new DeserializerBuilder()
         .WithNamingConvention(CamelCaseNamingConvention.Instance)
+        .WithDuplicateKeyChecking()
         .Build();
 
     private readonly string _root;
@@ -90,7 +91,7 @@ public sealed class FileKnowledgeStore : IKnowledgeStore
             var fileName = Path.Combine("projects", Path.GetFileName(path));
             var text = await File.ReadAllTextAsync(path, cancellationToken);
             var (frontMatter, body) = SplitFrontMatter(text, fileName);
-            var meta = Deserialize<ProjectFrontMatter>(frontMatter, fileName) ?? new ProjectFrontMatter();
+            var meta = Deserialize<ProjectFrontMatter>(frontMatter, fileName, lineOffset: 1) ?? new ProjectFrontMatter();
 
             projects.Add(new Project(
                 meta.Id ?? Path.GetFileNameWithoutExtension(path),
@@ -116,15 +117,20 @@ public sealed class FileKnowledgeStore : IKnowledgeStore
         }
 
         var close = normalized.IndexOf("\n---\n", fence.Length - 1, StringComparison.Ordinal);
-        if (close < 0)
+        if (close >= 0)
         {
-            throw new KnowledgeLoadException($"{fileName}: the front matter has no closing '---' line.");
+            return (normalized[fence.Length..(close + 1)], normalized[(close + 5)..]);
         }
 
-        return (normalized[fence.Length..(close + 1)], normalized[(close + 5)..]);
+        if (normalized.EndsWith("\n---", StringComparison.Ordinal))
+        {
+            return (normalized[fence.Length..(normalized.Length - 3)], string.Empty);
+        }
+
+        throw new KnowledgeLoadException($"{fileName}: the front matter has no closing '---' line.");
     }
 
-    private static T? Deserialize<T>(string yaml, string fileName)
+    private static T? Deserialize<T>(string yaml, string fileName, long lineOffset = 0)
     {
         try
         {
@@ -132,7 +138,7 @@ public sealed class FileKnowledgeStore : IKnowledgeStore
         }
         catch (YamlException ex)
         {
-            throw new KnowledgeLoadException($"{fileName} (line {ex.Start.Line}): {ex.InnerException?.Message ?? ex.Message}", ex);
+            throw new KnowledgeLoadException($"{fileName} (line {ex.Start.Line + lineOffset}): {ex.InnerException?.Message ?? ex.Message}", ex);
         }
     }
 

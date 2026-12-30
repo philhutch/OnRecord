@@ -35,6 +35,17 @@ else
   git diff --cached --name-only --diff-filter=ACMR > "$work/files"
 fi
 
+expand_paths() {
+  cat "$1"
+  tr '/._-' '    ' < "$1"
+  sed -e 's/\([a-z0-9]\)\([A-Z]\)/\1 \2/g' -e 's/\([A-Z]\)\([A-Z][a-z]\)/\1 \2/g' < "$1" | tr '/._-' '    '
+}
+
+check_paths=0
+if [ -s "$terms" ] && expand_paths "$work/files" | grep -q -i -w -F -f "$terms"; then
+  check_paths=1
+fi
+
 found=0
 while IFS= read -r path; do
   case "$path" in
@@ -45,6 +56,14 @@ while IFS= read -r path; do
     cp "$path" "$work/content"
   else
     git show ":$path" > "$work/content" 2>/dev/null || continue
+  fi
+
+  if [ "$check_paths" -ne 0 ]; then
+    printf '%s\n' "$path" > "$work/path"
+    if expand_paths "$work/path" | grep -q -i -w -F -f "$terms"; then
+      echo "privacy-check: $path: file path contains a deny-listed term"
+      found=1
+    fi
   fi
 
   for line in $(grep -n -I -E "$secrets" "$work/content" | cut -d: -f1); do
