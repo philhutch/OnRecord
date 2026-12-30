@@ -81,11 +81,11 @@
   }
 
   function start() {
+    setUpThemeToggles();
     if (started) {
       return;
     }
     started = true;
-    setUpThemeToggles();
     setUpSiteMenu();
     var app = document.querySelector("[data-chat]");
     if (app) {
