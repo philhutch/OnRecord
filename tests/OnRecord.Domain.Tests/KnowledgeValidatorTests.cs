@@ -136,6 +136,28 @@ public class KnowledgeValidatorTests
     }
 
     [Fact]
+    public void Reports_multiple_blank_aliases_only_as_blank_entries()
+    {
+        var knowledge = Sample.Knowledge();
+        knowledge = knowledge with
+        {
+            Skills =
+            [
+                knowledge.Skills[0] with { Aliases = ["csharp", "", " "] },
+                new Skill("SQL", "Data", [null!, " "], [], null),
+            ],
+        };
+
+        var issues = KnowledgeValidator.Validate(knowledge);
+
+        Assert.Equal(2, issues.Count);
+        Assert.Equal("skills[C#].aliases", issues[0].Location);
+        Assert.Equal("Blank entries are not allowed.", issues[0].Message);
+        Assert.Equal("skills[SQL].aliases", issues[1].Location);
+        Assert.Equal("Blank entries are not allowed.", issues[1].Message);
+    }
+
+    [Fact]
     public void Reports_blank_and_duplicate_faq_triggers()
     {
         var knowledge = Sample.Knowledge() with

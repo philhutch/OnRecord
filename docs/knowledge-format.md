@@ -11,7 +11,7 @@ policy.yaml         how answers are worded and which topics are declined
 projects/*.md       one file per piece of work: front matter, then the story
 ```
 
-All files are UTF-8. Dates are `YYYY-MM` (year and month), except `profile.lastUpdated`, which is `YYYY-MM-DD`. Unknown fields are rejected, so a typo fails loudly instead of being ignored.
+All files are UTF-8. Dates are `YYYY-MM` (year and month), except `profile.lastUpdated`, which is `YYYY-MM-DD`. Unknown and repeated fields are rejected, so typos and duplicate keys fail loudly instead of being ignored or silently overwritten.
 
 ## profile.yaml
 

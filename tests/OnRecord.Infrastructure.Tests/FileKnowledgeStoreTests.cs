@@ -80,6 +80,21 @@ public sealed class FileKnowledgeStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Rejects_duplicate_yaml_keys_with_file_and_line()
+    {
+        CopyExample();
+        var path = Path.Combine(_scratch, "profile.yaml");
+        var existing = await File.ReadAllTextAsync(path);
+        var normalized = existing.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n');
+        var duplicateLine = normalized.Count(c => c == '\n') + 2;
+        await File.WriteAllTextAsync(path, normalized + "\nname: Duplicate Person\n");
+
+        var error = await Assert.ThrowsAsync<KnowledgeLoadException>(() => new FileKnowledgeStore(_scratch).LoadAsync());
+
+        Assert.StartsWith($"profile.yaml (line {duplicateLine}):", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Rejects_a_project_file_without_front_matter()
     {
         CopyExample();
@@ -88,6 +103,74 @@ public sealed class FileKnowledgeStoreTests : IDisposable
         var error = await Assert.ThrowsAsync<KnowledgeLoadException>(() => new FileKnowledgeStore(_scratch).LoadAsync());
 
         Assert.Contains("broken.md", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public async Task Parses_project_front_matter_ending_at_eof_and_reports_missing_story(string newline)
+    {
+        CopyExample();
+        var path = Path.Combine(_scratch, "projects", "reporting-api.md");
+        var normalized = (await File.ReadAllTextAsync(path)).Replace("\r\n", "\n", StringComparison.Ordinal);
+        var close = normalized.IndexOf("\n---\n", 3, StringComparison.Ordinal);
+        var frontMatterOnly = normalized[..(close + 4)].Replace("\n", newline, StringComparison.Ordinal);
+        await File.WriteAllTextAsync(path, frontMatterOnly);
+
+        var error = await Assert.ThrowsAsync<KnowledgeLoadException>(() => new FileKnowledgeStore(_scratch).LoadAsync());
+
+        var issue = Assert.Single(error.Issues);
+        Assert.Equal("projects[reporting-api].story", issue.Location);
+    }
+
+    [Fact]
+    public async Task Rejects_a_project_file_with_non_closing_fence_at_eof()
+    {
+        CopyExample();
+        var path = Path.Combine(_scratch, "projects", "reporting-api.md");
+        await File.WriteAllTextAsync(path, "---\nid: reporting-api\n---extra");
+
+        var error = await Assert.ThrowsAsync<KnowledgeLoadException>(() => new FileKnowledgeStore(_scratch).LoadAsync());
+
+        Assert.Contains("no closing '---' line", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Reports_project_front_matter_yaml_errors_with_actual_file_line_numbers()
+    {
+        CopyExample();
+        var projectWithUnknownField = string.Join("\n", [
+            "---",
+            "id: reporting-api",
+            "title: Self-service reporting API",
+            "unknownField: oops",
+            "---",
+            "Story body.",
+        ]);
+        await File.WriteAllTextAsync(Path.Combine(_scratch, "projects", "reporting-api.md"), projectWithUnknownField);
+
+        var error = await Assert.ThrowsAsync<KnowledgeLoadException>(() => new FileKnowledgeStore(_scratch).LoadAsync());
+
+        Assert.Contains("reporting-api.md (line 4):", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Reports_project_front_matter_duplicate_keys_with_actual_file_line_numbers()
+    {
+        CopyExample();
+        var projectWithDuplicateKey = string.Join("\n", [
+            "---",
+            "id: reporting-api",
+            "title: Self-service reporting API",
+            "title: Duplicate title",
+            "---",
+            "Story body.",
+        ]);
+        await File.WriteAllTextAsync(Path.Combine(_scratch, "projects", "reporting-api.md"), projectWithDuplicateKey);
+
+        var error = await Assert.ThrowsAsync<KnowledgeLoadException>(() => new FileKnowledgeStore(_scratch).LoadAsync());
+
+        Assert.Contains("reporting-api.md (line 4):", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
