@@ -1,9 +1,0 @@
-/*
-  Mockup rules for the related work, step 4 in job-match.md. Everything else is in the real onrecord.css, and these move there when that
-  step is built.
-*/
-.onrecord-related strong { font-weight: 650; }
-/* Similar, not the same: the label says so. The dashed edge only repeats it. */
-.onrecord-related[data-link="closest"] .onrecord-source { border-style: dashed; }
-/* One sentence from the record, word for word: why the row is there. */
-.onrecord-match .onrecord-match-quote { padding-bottom: 10px; font-size: 0.9375rem; }

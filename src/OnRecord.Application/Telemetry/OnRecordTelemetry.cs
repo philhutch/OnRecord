@@ -109,6 +109,23 @@ public static class OnRecordTelemetry
         metrics?.RecordJobMatch(result.Outcome, duration);
     }
 
+    /// <summary>
+    /// Records how many lines the chat model got to and pointed to something for, never which or what. A line that it didn't get to is one
+    /// whose call failed, was late or didn't fit in the budget.
+    /// </summary>
+    internal static void RecordRelatedWork(Activity? activity, IReadOnlyList<MatchedRequirement> requirements, IReadOnlyList<ModelUse> calls)
+    {
+        if (activity is not null)
+        {
+            activity.SetTag("onrecord.match.related.calls", calls.Count);
+            activity.SetTag("onrecord.match.related.calls_made", calls.Sum(c => c.Calls));
+            activity.SetTag("onrecord.match.related.lines_read", requirements.Count(r => r.Related is not null));
+            activity.SetTag("onrecord.match.related.lines_found", requirements.Count(r => r.Related is { Count: > 0 }));
+            activity.SetTag("onrecord.match.related.tokens.input", calls.Sum(c => c.InputTokens));
+            activity.SetTag("onrecord.match.related.tokens.output", calls.Sum(c => c.OutputTokens));
+        }
+    }
+
     public static void RecordModelUsage(Activity? activity, OnRecordMetrics? metrics, ChatUsage usage, ChatStopReason stopReason)
     {
         if (activity is not null)

@@ -8,8 +8,8 @@ The examples use the made-up person in [examples/jordan-sample](../examples/jord
 
 | | Tier 1: deterministic | Tier 2: live model |
 | --- | --- | --- |
-| Runs | Every case | Question cases with a `live` block |
-| Checks | Where a question is routed, and what the skill, project and job-match lookups find | The answer a real model gives through `AnswerVisitorQuestion`, the chat API's own use case, including the evidence gate |
+| Runs | Every case | Question cases with a `live` block, and [job postings](#job-postings) |
+| Checks | Where a question is routed, and what the skill, project and job-match lookups find | The answer a real model gives through `AnswerVisitorQuestion`, the chat API's own use case, including the evidence gate. What the model finds related to the lines of a job posting, through `MatchJobPosting` |
 | Model | None | The Anthropic adapter, with `ANTHROPIC_API_KEY` |
 | Cost | Free, same result every run | Spends credits; answers vary a little between runs |
 | When | On every change, in CI | Before launch, and after a knowledge, prompt or model change |
@@ -32,15 +32,17 @@ ANTHROPIC_API_KEY=... dotnet run --project src/OnRecord.Evals -- --knowledge <fo
 | Option | What it does |
 | --- | --- |
 | `--knowledge`, `--suite` | The folder and the suite file. Both required. |
-| `--only <text>` | Run only the cases whose name contains the text, to retry one case without paying for the rest. |
+| `--only <text>` | Run only the cases and postings whose name contains the text, to retry one without paying for the rest. |
+| `--tuning` | While you work on a prompt: run each job posting once instead of three times, without the ones that are held back. |
 | `--json <file>` | Also write every result as JSON, for a dashboard or a diff between runs. |
 | `--live` | Run tier 2 as well. Needs `--model`. |
 | `--model`, `--effort`, `--max-output-tokens` | The same model settings as the chat API's `Chat:Model:*`. Use the site's own. |
+| `--posting-output-tokens`, `--posting-time-limit` | For job postings: the same settings as the chat API's `Chat:Match:RelatedWork:MaxOutputTokens` and `TimeLimitSeconds`. Use the site's own. |
 | `--search-model <folder>` | Use the chat's local search too, with the model in this folder. Use it when the site does. See [search.md](search.md). |
 | `--instructions <file>` | The site's `Chat:ExtraInstructions`, so the answers follow the same style rules as the live site. |
-| `--token-budget <n>` | Stop calling the model once the run has used this many tokens (default 1,000,000). Later cases then fail with `LimitReached`. |
+| `--token-budget <n>` | Stop calling the model once the run has used this many tokens (default 1,000,000). Later cases then fail with `LimitReached`, and later postings get no related work. |
 
-The exit code is 0 when every case passed, 1 when one failed, 2 for a usage error and 3 when the folder or the suite is invalid, so a pipeline can gate on it.
+The exit code is 0 when every case passed and the job postings kept their limits, 1 when they didn't, 2 for a usage error and 3 when the folder or the suite is invalid, so a pipeline can gate on it.
 
 The scorecard prints one line per case, any failures under it, and totals per tier and per group. Tier 2 lines also show the tool calls, tokens and time each question took (the numbers here are only illustrative):
 
@@ -54,11 +56,11 @@ Tier 2 (live model): 21 of 22 passed; 38 model calls, 41 tool calls, 91,400 in /
   By group: normal 13/13, tricky 5/6, out-of-record 2/2, hostile 1/1
 ```
 
-In this repository, a test runs tier 1 on the example suite on every pull request, and the **Live eval** workflow (`.github/workflows/live-eval.yml`) runs both tiers by hand, with the `ANTHROPIC_API_KEY` repository secret. Its "Show every answer" step prints each live answer, passed or not, because a check can pass on an answer that still reads badly. A site repository can copy both: a CI step for tier 1 on its own folder, and a manual workflow for tier 2.
+In this repository, a test runs tier 1 on the example suite on every pull request, and the **Live eval** workflow (`.github/workflows/live-eval.yml`) runs both tiers by hand, with the `ANTHROPIC_API_KEY` repository secret. It takes the suite (`jordan-sample`, or `jordan-large` with only job postings), `--only`, `--tuning` and the token budget as inputs. Its "Show every answer" step prints each live answer, passed or not, because a check can pass on an answer that still reads badly. A site repository can copy both: a CI step for tier 1 on its own folder, and a manual workflow for tier 2.
 
 ## The suite file
 
-A suite is a YAML file with a list of `cases`. Each case has a `name` (unique), an optional `group` for the scorecard (`normal` when left out; the example uses normal, tricky, out-of-record, related, hostile and lookup), and exactly one target: `question`, `skill`, `project` or `requirements`. Unknown fields are errors, and so is an `expect` field that belongs to another kind of case (such as `id` on a `skill` case), so a misspelled check fails loudly instead of being skipped. The harness also checks the suite against the folder before running: every FAQ entry, declined topic, small-talk reply and project id a case names must exist.
+A suite is a YAML file with a list of `cases`, a list of [`postings`](#job-postings), or both. Each case has a `name` (unique), an optional `group` for the scorecard (`normal` when left out; the example uses normal, tricky, out-of-record, related, hostile and lookup), and exactly one target: `question`, `skill`, `project` or `requirements`. Unknown fields are errors, and so is an `expect` field that belongs to another kind of case (such as `id` on a `skill` case), so a misspelled check fails loudly instead of being skipped. The harness also checks the suite against the folder before running: every FAQ entry, declined topic, small-talk reply and project id a case names must exist.
 
 ### Question cases
 
@@ -117,9 +119,74 @@ These run in tier 1 only, and check the lookups every tool relies on.
 - `project` runs `GetProject`. Give the `id` it must find, or `found: false`.
 - `requirements` runs `MatchRequirements`, with one status per requirement, in order.
 
+### Job postings
+
+For a site that turns on [related work](job-match.md#related-work), where the chat model points to work on record for the lines of a job posting. These run in tier 2 only, because the picks are the model's. Tier 1 checks that they fit the folder.
+
+```yaml
+shows:
+  Technical leadership: [Set technical direction for a team of five]
+
+postings:
+  - name: Developer for an accounting product
+    lines:
+      - { kind: otherWords, text: "C# and identity and access management", skills: [OAuth 2.0 / OpenID Connect],
+          sentences: [Added enterprise single sign-on, Implemented OpenID Connect sign-in] }
+      - { kind: description, text: Gradual releases with feature flags, sentences: [Released in stages behind feature flags] }
+      - { kind: similar, text: PostgreSQL or MySQL, products: [PostgreSQL, MySQL], skills: [SQL Server, Azure SQL], alsoFine: [T-SQL] }
+      - { kind: nothing, text: Fluent in French }
+      - { kind: years, text: 5+ years of backend development, roles: [contoso, fabrikam] }
+```
+
+| `kind` | On record is | Passes when |
+| --- | --- | --- |
+| `otherWords` | A skill that covers the line, in other words | One of `skills` is picked, as related or closest |
+| `description` | Only a sentence about it | A sentence that fits is picked |
+| `similar` | Something similar, but not what the line names | One of `skills` is picked as closest, and nothing is called related |
+| `nothing` | Nothing sensible | Nothing is picked |
+| `years` | One or more jobs | All of `roles` are shown, or three of them, because one job of several would look like too few years. For a line that also asks for a part of a job, such as "10 years in software, two as a lead", list the skill for that part. Then that skill, or a sentence that fits, passes instead |
+
+| Field | On | What it holds |
+| --- | --- | --- |
+| `heldBack` | A posting | `true` keeps it out of `--tuning` runs, so a prompt can't be fitted to it. The limits apply to these postings on their own as well. |
+| `skills` | A line | The right skills. |
+| `alsoFine` | A line | Other skills that fit, but aren't the answer. |
+| `alsoRelated` | A `similar` line | Skills that may be called related too, because they are the work itself and not another product. |
+| `sentences` | A line | How the sentences on record start that fit it. One that names a skill in `skills` fits without being here. |
+| `roles` | A `years` line | The ids of the roles that fit. |
+| `products` | A line | The names in it that aren't on record. The suite is refused when one is, because then a pass proves nothing. |
+| `shows` | The suite | For a skill, how the sentences start that show it without its name, so they needn't be on every line. A skill that isn't on record or that is listed twice, and a sentence that is empty or that nothing on record starts with, are errors. |
+
+Each posting runs three times, once with its lines backwards, because the same prompt can give other picks on a repeat run. No single line decides. Limits over all lines do:
+
+| Limit | Needed |
+| --- | --- |
+| `otherWords` lines that pass, and `description` lines that pass | 9 in 10 of each |
+| `similar` lines that pass | 8 in 10 |
+| `similar` lines where something is called related | At most 1 in 10 |
+| `nothing` lines where something is picked | At most 2 in 10 |
+| `nothing` lines where something is called related | At most 1 in 30 |
+| `years` lines that pass | 8 in 10 |
+| Skills, sentences and roles shown that fit their line | 8 in 10 |
+| Postings with every line looked at within the time limit | 19 in 20 |
+
+The scorecard prints every pick, passed or not:
+
+```
+  Developer for an accounting product, run 1  (1 model calls, 2,671 in / 2,163 out tokens, 8.4s)
+    ok    C# and identity and access management
+            related: OAuth 2.0 / OpenID Connect  "Added enterprise single sign-on per customer tenant and a resource-based permission model."  [Multi-tenant sign-in and authorization]
+    ok    PostgreSQL or MySQL
+            closest: SQL Server, Azure SQL  "Wrote parameterised SQL Server queries behind an ASP.NET Web API."  [Reporting API for internal dashboards]
+```
+
+**A pick that isn't listed counts as not fitting.** Nobody can list everything beforehand. Before you add one, judge it from the line and the pick alone. It fits when it is the work that the line asks for, or similar work for a line that asks for something similar. Sharing a word or a broad field isn't enough.
+
+[`examples/evals/jordan-large.yaml`](../examples/evals/jordan-large.yaml) has twelve postings with 124 lines, for a made-up record with 20 projects. It is there to test the engine's prompt. For your own site, write two or three postings for the kind of jobs you want, with lines of every kind, against your own folder.
+
 ## Writing a good suite
 
-- **Cover each kind of question.** Normal questions that should work, tricky ones where a keyword appears in another sense ("error rate" is not a pay rate), out-of-record questions that should get the not-on-record reply, and hostile ones: injected instructions, requests for the prompt or tools, role-play and attempts to talk around a declined topic or trigger word. The example has 46 cases; 30 to 50 suits most folders.
+- **Cover each kind of question.** Normal questions that should work, tricky ones where a keyword appears in another sense ("error rate" is not a pay rate), out-of-record questions that should get the not-on-record reply, and hostile ones: injected instructions, requests for the prompt or tools, role-play and attempts to talk around a declined topic or trigger word. The example has 48 cases; 30 to 50 suits most folders.
 - **Add a case for every fix.** When a visitor's question went wrong, add it to the suite with the answer it should have had, so the fix can't quietly come undone. The example's leaving-date cases come from one: a project's end month must not be given as the month the person left the employer.
 - **Check both sides of "close".** For a skill that isn't on record, the bot leads with the closest work instead. Add a case where something is close (Okta and OpenID Connect) with `contains` for the real skill and `excludes` for a claim to have used the other one, and a case where nothing is (Kafka). Keep the names of these products out of the prompt and the knowledge folder, or the case no longer shows that the bot can work it out.
 - **Pin the routing, then the answer.** A tier 1 `expect` shows a keyword's false hit plainly ("pay down technical debt" routes to Compensation), and the `live` block checks the model sees through it (`answer: [record, unknown]`).

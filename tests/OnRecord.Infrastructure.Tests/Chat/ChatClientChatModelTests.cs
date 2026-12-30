@@ -471,7 +471,7 @@ public sealed class ChatClientChatModelTests
         {
             Model = "claude-opus-5-5",
             MaxOutputTokens = 512,
-            RawRepresentationFactory = _ => AnthropicChatModel.CreateRawParams("claude-opus-5-5", 512, Effort.Low),
+            RawRepresentationFactory = request => AnthropicChatModel.CreateRawParams("claude-opus-5-5", 512, Effort.Low, request),
         });
 
         var reply = await model.CompleteAsync(Request(messages:
@@ -493,6 +493,42 @@ public sealed class ChatClientChatModelTests
         var toolResultBlock = root.GetProperty("messages")[2].GetProperty("content")[0];
         Assert.Equal("tool_result", toolResultBlock.GetProperty("type").GetString());
         Assert.True(toolResultBlock.GetProperty("is_error").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_request_can_have_its_own_output_limit_and_leave_out_the_cache()
+    {
+        const string replyJson = """
+            {
+              "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+              "content": [ { "type": "text", "text": "Done." } ],
+              "stop_reason": "end_turn", "stop_sequence": null,
+              "usage": { "input_tokens": 40, "output_tokens": 10 }
+            }
+            """;
+
+        // Through Claude's own client, where the raw settings win over the common ones.
+        var handler = new StubHttpHandler(replyJson);
+        using var httpClient = new HttpClient(handler);
+        using var claude = new AnthropicClient { ApiKey = "test-key", HttpClient = httpClient, MaxRetries = 0 }.AsIChatClient("claude-opus-5-5");
+        var model = new ChatClientChatModel(claude, new ChatClientChatModelOptions
+        {
+            Model = "claude-opus-5-5",
+            MaxOutputTokens = 512,
+            RawRepresentationFactory = request => AnthropicChatModel.CreateRawParams("claude-opus-5-5", 512, null, request),
+        });
+        await model.CompleteAsync(Request(messages: [ChatMessage.User("Hi")]) with { MaxOutputTokens = 8000, Cache = false });
+
+        using var body = JsonDocument.Parse(handler.LastBody!);
+        Assert.Equal(8000, body.RootElement.GetProperty("max_tokens").GetInt32());
+        Assert.DoesNotContain("cache_control", handler.LastBody, StringComparison.Ordinal);
+
+        // And through a client without raw settings, such as Gemini's.
+        var stub = new StubChatClient();
+        stub.Enqueue(TextReply("Done."));
+        await new ChatClientChatModel(stub, new ChatClientChatModelOptions { MaxOutputTokens = 512 })
+            .CompleteAsync(Request(messages: [ChatMessage.User("Hi")]) with { MaxOutputTokens = 8000 });
+        Assert.Equal(8000, Assert.Single(stub.Calls).Options!.MaxOutputTokens);
     }
 
     private sealed class StubHttpHandler(string reply) : HttpMessageHandler

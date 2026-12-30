@@ -61,7 +61,7 @@ A new colour needs a light value and a dark one. Dark values are written twice i
 
 Use these before making something new.
 
-![The top bar, ask box, chips, messages, source link, buttons, quiet block, a line of a job posting with its matching words marked, and status text, in both themes](design/style/shared-pieces.png)
+![The top bar, ask box, chips, messages, source link, buttons, quiet block, a line of a job posting with its matching words marked, two with work that AI picked, and status text, in both themes](design/style/shared-pieces.png)
 
 | Piece | Class or file | When |
 | --- | --- | --- |
@@ -76,6 +76,7 @@ Use these before making something new.
 | Source link | `.onrecord-source` | Where an answer came from. Small and muted, because it supports the answer. |
 | Result rows | `.onrecord-match-rows` | A list to scan line by line, such as the requirements of a job posting. Thin dividers instead of a box around each line, its action at the end, and what supports it underneath, small and muted. |
 | Marked words | `mark` in `.onrecord-match` | The words of a line that are on record. Tinted and bold, so they don't depend on colour, with hidden text that names them for screen readers. A mark says that a word was found, so use it for nothing else. |
+| Work that AI picked | `.onrecord-related` | Under a line of a result: what AI picked from the record for it. A label in words comes first, always, because AI can be wrong. Work that is only close also has a dashed edge on its links. The sentence is the record's own, in quotation marks and in the text colour, because it is the evidence. |
 
 - A button does something on the page (`<button type="button">`). A link goes somewhere (`<a>`).
 - Icons are simple line drawings, 20 px, inline SVG in `currentColor`. An icon with no visible label has a hidden one.

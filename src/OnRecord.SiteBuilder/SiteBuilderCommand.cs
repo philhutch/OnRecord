@@ -28,6 +28,8 @@ internal static class SiteBuilderCommand
           --log-days <days>            Days the API keeps what visitors type, for the notice. Default: 90.
           --max-question-length <n>    The API's Chat:MaxQuestionLength. Default: 1000.
           --max-posting-length <n>     The API's Chat:Match:MaxPostingLength. Default: 8000.
+          --related-work               Say under the paste box that AI looks for related work too. For when the API's
+                                       Chat:Match:RelatedWork:Enabled is on.
           --export-templates <folder>  Write the default templates to a folder, as a starting point for your own.
           --help                       Show this help.
 
@@ -73,6 +75,10 @@ internal static class SiteBuilderCommand
                         "--max-question-length" => settings with { MaxQuestionLength = number },
                         _ => settings with { MaxPostingLength = number },
                     };
+                    settingsGiven = true;
+                    break;
+                case "--related-work":
+                    settings = settings with { RelatedWork = true };
                     settingsGiven = true;
                     break;
                 case "--export-templates" when i + 1 < args.Length:

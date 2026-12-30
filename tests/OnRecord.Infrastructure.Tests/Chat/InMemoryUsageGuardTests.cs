@@ -145,11 +145,37 @@ public class InMemoryUsageGuardTests
     }
 
     [Fact]
+    public async Task Postings_leave_a_quarter_of_the_budget_for_the_chat()
+    {
+        var guard = new InMemoryUsageGuard(new UsageLimits { DailyTokenBudget = 1000 }, _time);
+
+        // Six calls at once, and only two fit in the 750 that a posting can use.
+        var calls = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Task.Run(() => guard.ReserveAsync(PostingFrom("a"), 300))));
+
+        Assert.Equal(2, calls.Count(c => c is not null));
+        Assert.NotNull(await guard.ReserveAsync(From("b"), 400));
+        Assert.Null(await guard.ReserveAsync(From("b"), 1));
+    }
+
+    [Theory]
+    [InlineData(1000, 750)]
+    [InlineData(3, 3)]
+    [InlineData(1, 1)]
+    [InlineData(0, 0)]
+    public void The_chats_quarter_never_turns_a_budget_into_no_cap(long budget, long forPostings)
+    {
+        var limits = new UsageLimits { DailyTokenBudget = budget };
+
+        Assert.Equal((forPostings, budget), (limits.DailyTokenBudgetFor(UsageKind.Posting), limits.DailyTokenBudgetFor(UsageKind.Question)));
+    }
+
+    [Fact]
     public async Task A_zero_budget_means_no_daily_cap()
     {
         var guard = new InMemoryUsageGuard(new UsageLimits { DailyTokenBudget = 0 }, _time);
 
         Assert.NotNull(await guard.ReserveAsync(From("a"), 10_000_000));
+        Assert.NotNull(await guard.ReserveAsync(PostingFrom("a"), 10_000_000));
         Assert.True((await guard.CheckAsync(From("a"))).Allowed);
     }
 }

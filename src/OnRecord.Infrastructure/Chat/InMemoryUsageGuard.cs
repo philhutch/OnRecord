@@ -72,7 +72,8 @@ public sealed class InMemoryUsageGuard : IUsageGuard
         lock (_gate)
         {
             RollDay(_time.GetUtcNow());
-            if (_limits.DailyTokenBudget > 0 && Committed + tokens > _limits.DailyTokenBudget)
+            var budget = _limits.DailyTokenBudgetFor(request.Kind);
+            if (budget > 0 && Committed + tokens > budget)
             {
                 return Task.FromResult<UsageReservation?>(null);
             }

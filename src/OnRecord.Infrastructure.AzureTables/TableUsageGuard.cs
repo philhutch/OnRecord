@@ -83,7 +83,7 @@ public sealed class TableUsageGuard : IUsageGuard, IStoreMaintenance
                 var now = _time.GetUtcNow();
                 var ledger = BudgetLedger.Parse(json);
                 ledger.Roll(now);
-                if (ledger.TryReserve(id, tokens, _limits.DailyTokenBudget, now.AddMinutes(_limits.ReservationTimeoutMinutes)) is not { } held)
+                if (ledger.TryReserve(id, tokens, _limits.DailyTokenBudgetFor(request.Kind), now.AddMinutes(_limits.ReservationTimeoutMinutes)) is not { } held)
                 {
                     return null;
                 }

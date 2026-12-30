@@ -1,0 +1,245 @@
+# Job postings for the eval harness, against a made-up record that is larger than the example person's. Everything here is
+# fictional. The lines and most of their answers come from the trial in docs/job-match.md, where they were written before
+# the first run. See docs/evaluation.md, "Job postings", for the format and the limits.
+#
+#   ANTHROPIC_API_KEY=... dotnet run --project src/OnRecord.Evals -- --knowledge examples/evals/jordan-large \
+#     --suite examples/evals/jordan-large.yaml --live --model claude-haiku-5-5
+#
+# A pick that isn't listed counts as not fitting. Before adding one, judge it from the line and the pick alone: it fits when
+# it is the work the line asks for, or similar work for a line that asks for something similar. Sharing a word, a project or
+# a broad field isn't enough.
+
+# How the sentences start that show a skill without naming it. They fit every line that has the skill as an answer.
+shows:
+  Domain-driven design: [Worked out the rules for part refunds]
+  Clean Architecture: [Kept those rules in a core project]
+  Microservices: [Split the checkout into six services]
+  Event-driven architecture: [Put every message on Azure Service Bus, Ran as Azure Functions that Azure Event Grid starts]
+  Webhooks: [Signed every message, Tells partners the moment something happens to a shipment]
+  OAuth 2.0 / OpenID Connect: [Staff sign in with their own company accounts, Groups in the retailer's directory decide]
+  Microsoft Entra ID: [Staff sign in with their own company accounts, Groups in the retailer's directory decide]
+  REST APIs: [Published the search as an API]
+  OpenAPI: [Published the search as an API]
+  CI/CD: [Built the Azure DevOps pipelines]
+  Azure App Configuration: [Sent each change to one percent of shoppers]
+  SignalR: ["Drew 6,000 trucks on a map"]
+  Database performance tuning: [Rewrote the eleven slowest queries, Stopped any query that ran for more than two minutes]
+  Technical leadership: [Technical lead for the checkout and billing teams, Joined as a senior developer, Sets the technical direction of two teams]
+  Mentoring: [Sits down with each developer, Sets the technical direction of two teams]
+  Code review: [Reads most pull requests]
+  Scrum: [Runs two-week sprints]
+  Technical documentation: [Started one-page decision records, Wrote a guide with examples]
+  Technical interviewing: [Interviewed about sixty candidates]
+
+postings:
+  - name: Full-stack developer for an online fashion shop
+    lines:
+      - { kind: otherWords, text: Component-based user interfaces for the web, skills: [React], alsoFine: [TypeScript, HTML and CSS, Razor Pages, Blazor] }
+      - { kind: description, text: Making web pages usable for people with disabilities, alsoFine: [HTML and CSS],
+          sentences: [Fixed 140 findings, Sat beside five blind shoppers, Rebuilt the pages that shoppers see most] }
+      - { kind: otherWords, text: "C# and object-relational mapping", skills: [Entity Framework Core, Dapper] }
+      - { kind: similar, text: Angular or Vue.js, products: [Angular, Vue.js], skills: [React], alsoFine: [TypeScript, Blazor] }
+      - { kind: description, text: Offering a product in several languages,
+          sentences: [Offered the pages in six languages, Produced invoices and customs forms, Fixed names that came out as empty squares] }
+      - { kind: nothing, text: Background in fashion or textiles }
+      - { kind: otherWords, text: Automated tests that click through a site like a user would, skills: [Playwright], alsoFine: [Integration testing] }
+      - { kind: similar, text: PostgreSQL or MySQL, products: [PostgreSQL, MySQL], skills: [SQL Server, Azure SQL], alsoFine: [T-SQL, Database performance tuning],
+          sentences: [Rewrote the eleven slowest queries and their] }
+      - { kind: description, text: Testing two versions of a page with real users, alsoFine: [Azure App Configuration],
+          sentences: [Compared two versions of the address page] }
+      - { kind: nothing, text: "3D animation in Blender" }
+      - { kind: years, text: "5+ years of professional software development", alsoFine: ["C#", ".NET", ASP.NET Core, SQL Server, TypeScript], roles: [contoso, northwind, fabrikam],
+          sentences: [Technical lead for the checkout and billing teams, Joined as a senior developer, "Built warehouse, carrier and customer systems", "Wrote reporting, import and audit tools"] }
+
+  - name: Cloud engineer for a hosting company
+    lines:
+      - { kind: otherWords, text: Provisioning cloud infrastructure from code, skills: [Bicep], alsoFine: [Azure, PowerShell] }
+      - { kind: similar, text: Terraform or Pulumi, products: [Terraform, Pulumi], skills: [Bicep] }
+      - { kind: description, text: Keeping cloud costs under control, alsoFine: [Azure, Azure Functions],
+          sentences: [Gave each team a monthly budget, Cut the hosting bill, "Ran as Azure Functions, so that a quiet night"] }
+      - { kind: similar, text: Jenkins or GitLab CI, products: [Jenkins, GitLab CI], skills: [Azure DevOps, CI/CD], alsoRelated: [CI/CD] }
+      - { kind: nothing, text: Cisco switches and network cabling }
+      - { kind: otherWords, text: Keeping passwords and certificates out of source code, skills: [Azure Key Vault], alsoFine: [Application security] }
+      - { kind: description, text: "Disaster recovery, including regular restore tests",
+          sentences: [Brings the database back from a backup] }
+      - { kind: similar, text: HashiCorp Nomad, products: [HashiCorp Nomad], skills: [Kubernetes, Azure Container Apps, Docker] }
+      - { kind: nothing, text: Active government security clearance }
+      - { kind: nothing, text: Electrician's licence }
+
+  - name: Backend developer for a payment company
+    lines:
+      - { kind: otherWords, text: Modelling complex business rules together with domain experts, skills: [Domain-driven design], alsoFine: [Clean Architecture],
+          sentences: [Kept those rules in a core project, Asked two retired developers why some of] }
+      - { kind: similar, text: Java with Spring Boot, products: [Java, Spring Boot], skills: ["C#", ".NET", ASP.NET Core], alsoFine: [REST APIs, Microservices],
+          sentences: [Published the search as an API with, Split the checkout into six services that] }
+      - { kind: description, text: Handling several currencies and exchange rates,
+          sentences: [Took payments in eleven currencies] }
+      - { kind: otherWords, text: "Azure, including queues and publish/subscribe messaging", skills: [Azure Service Bus, Azure Event Grid, Event-driven architecture], alsoFine: [Webhooks],
+          sentences: [Tells partners the moment something happens to] }
+      - { kind: similar, text: ".NET with MongoDB", products: [MongoDB], skills: [Azure Cosmos DB] }
+      - { kind: nothing, text: Degree in economics }
+      - { kind: description, text: Detecting and preventing payment fraud,
+          sentences: [Stops stolen cards before an order ships, Scored each order on 23 signs, Held doubtful orders for a desk, Cut money lost to stolen cards] }
+      - { kind: otherWords, text: Keeping business logic independent of frameworks and databases, skills: [Clean Architecture], alsoFine: [Domain-driven design] }
+      - { kind: similar, text: RabbitMQ or ActiveMQ, products: [RabbitMQ, ActiveMQ], skills: [Azure Service Bus], alsoFine: [Azure Event Grid, Event-driven architecture] }
+      - { kind: nothing, text: SQL Server and a securities trading licence }
+
+  - name: Development team lead for a software vendor
+    lines:
+      - { kind: otherWords, text: Helping junior developers grow, skills: [Mentoring, Technical leadership], alsoFine: [Code review] }
+      - { kind: description, text: Presenting to executives and customers, alsoFine: [Technical leadership],
+          sentences: [Explained a two-hour outage to the board, Compared three hosting companies] }
+      - { kind: similar, text: Kanban, products: [Kanban], skills: [Scrum] }
+      - { kind: nothing, text: Quota-carrying sales experience }
+      - { kind: otherWords, text: Taking part in hiring decisions, skills: [Technical interviewing], alsoFine: [Technical leadership] }
+      - { kind: description, text: Planning releases with product managers, alsoFine: [Technical leadership, Scrum],
+          sentences: [Wrote the release calendar with the product managers] }
+      - { kind: similar, text: Subversion or Mercurial, products: [Subversion, Mercurial], skills: [Git] }
+      - { kind: nothing, text: Fluent in French }
+      - { kind: description, text: Choosing suppliers and comparing their offers,
+          sentences: [Compared three hosting companies] }
+      - { kind: nothing, text: Willingness to travel half of the time }
+      - { kind: years, text: "10 years in software, with at least two as a technical lead", skills: [Technical leadership], alsoFine: ["C#", ".NET"], roles: [contoso, northwind, fabrikam],
+          sentences: [Technical lead for the checkout and billing teams, Joined as a senior developer, "Built warehouse, carrier and customer systems", "Wrote reporting, import and audit tools", Sets the technical direction of two teams] }
+
+  - name: Integration developer for a car parts maker
+    lines:
+      - { kind: otherWords, text: Telling other systems about events as they happen, skills: [Webhooks, Event-driven architecture, Azure Event Grid, Azure Service Bus] }
+      - { kind: similar, text: Apache Kafka, products: [Apache Kafka], skills: [Azure Service Bus, Azure Event Grid, Event-driven architecture], alsoRelated: [Event-driven architecture],
+          sentences: [Messages that fail wait in a list, Tells partners the moment something happens to] }
+      - { kind: description, text: Exchanging EDI documents with trading partners, alsoFine: [Azure Service Bus, Webhooks],
+          sentences: [Exchanged EDI documents, Connects the freight system with fourteen carriers, Put every message on Azure Service Bus] }
+      - { kind: otherWords, text: Describing an HTTP interface so that other teams can generate clients, skills: [OpenAPI, REST APIs], alsoFine: [gRPC, Technical documentation] }
+      - { kind: nothing, text: Programming of factory robots }
+      - { kind: description, text: Handling time zones and daylight saving time,
+          sentences: [Showed every time in the customer's own time zone] }
+      - { kind: similar, text: GraphQL, products: [GraphQL], skills: [REST APIs, OpenAPI, gRPC] }
+      - { kind: otherWords, text: Serverless computing, skills: [Azure Functions, Azure Container Apps] }
+      - { kind: description, text: "C# and importing very large files",
+          sentences: [Read files of several gigabytes, The old import crashed on the largest lists] }
+      - { kind: nothing, text: Salesforce administration }
+
+  - name: Data developer for a research institute
+    lines:
+      - { kind: otherWords, text: Relational databases, skills: [SQL Server, Azure SQL, T-SQL], alsoFine: [Database performance tuning, Entity Framework Core, Dapper],
+          sentences: [Brings the database back from a backup, Rewrote the eleven slowest queries and their] }
+      - { kind: similar, text: Tableau, products: [Tableau], skills: [Power BI],
+          sentences: ["Wrote reporting, import and audit tools for", Heavy reports run on a copy of] }
+      - { kind: description, text: Dealing with bad data from outside sources,
+          sentences: [Sent each supplier a list of the rows, Coped with 45 different layouts] }
+      - { kind: nothing, text: Clinical trial data }
+      - { kind: similar, text: Elasticsearch, products: [Elasticsearch], skills: [Azure AI Search] }
+      - { kind: otherWords, text: Making slow queries fast, skills: [Database performance tuning], alsoFine: [T-SQL, SQL Server, Azure SQL, Redis],
+          sentences: [Kept the results that people ask for] }
+      - { kind: description, text: Keeping records for as long as the law requires, alsoFine: [Azure Blob Storage],
+          sentences: [Moved orders older than seven years, Kept the original files] }
+      - { kind: similar, text: Oracle PL/SQL, products: [Oracle, PL/SQL], skills: [T-SQL, SQL Server], alsoFine: [Azure SQL, Database performance tuning],
+          sentences: [Rewrote the eleven slowest queries and their, Split an Azure SQL table of 900] }
+      - { kind: nothing, text: Degree in statistics or mathematics }
+      - { kind: nothing, text: Background in geology }
+
+  - name: Security-minded backend developer for an alarm company
+    lines:
+      - { kind: otherWords, text: Single sign-on with company accounts, skills: [OAuth 2.0 / OpenID Connect, Microsoft Entra ID], alsoFine: [Application security] }
+      - { kind: similar, text: Okta or Auth0, products: [Okta, Auth0], skills: [OAuth 2.0 / OpenID Connect, Microsoft Entra ID] }
+      - { kind: description, text: Working with external auditors,
+          sentences: [Worked with outside auditors for a year, Gave them a small tool to check the log, The next three yearly audits] }
+      - { kind: otherWords, text: Finding and fixing common web vulnerabilities, skills: [Application security], alsoFine: [Azure Front Door],
+          sentences: [Two outside security tests, Put Azure Front Door in front of the shops] }
+      - { kind: nothing, text: Installing alarm systems and door locks }
+      - { kind: similar, text: HashiCorp Vault, products: [HashiCorp Vault], skills: [Azure Key Vault] }
+      - { kind: otherWords, text: ".NET, with unit tests as part of everyday work", skills: [xUnit], alsoFine: [Integration testing] }
+      - { kind: description, text: Deleting personal data when a customer asks,
+          sentences: [Shoppers can see what is stored about them] }
+      - { kind: similar, text: NUnit or MSTest, products: [NUnit, MSTest], skills: [xUnit], alsoFine: [Integration testing] }
+      - { kind: nothing, text: Law degree }
+      - { kind: years, text: At least eight years of backend development, alsoFine: ["C#", ".NET", ASP.NET Core, SQL Server, REST APIs, Microservices], roles: [contoso, northwind, fabrikam],
+          sentences: [Technical lead for the checkout and billing teams, Joined as a senior developer, "Built warehouse, carrier and customer systems", "Wrote reporting, import and audit tools", Split the checkout into six services that] }
+
+  - name: Developer for a delivery company
+    lines:
+      - { kind: otherWords, text: Pushing live updates to the browser, skills: [SignalR] }
+      - { kind: similar, text: "C# and Socket.IO", products: [Socket.IO], skills: [SignalR] }
+      - { kind: description, text: Apps that keep working without a connection,
+          sentences: [Warehouse staff keep scanning when the Wi-Fi drops, Stored scans on the device] }
+      - { kind: nothing, text: Forklift licence }
+      - { kind: otherWords, text: Packaging applications in containers, skills: [Docker, Azure Container Apps], alsoFine: [Kubernetes] }
+      - { kind: description, text: Barcode scanners or other handheld devices,
+          sentences: [Stored scans on the device, Updated 400 rugged Android scanners, Warehouse staff keep scanning when the Wi-Fi drops, Tried it in a cold room, Gave every scan its own number] }
+      - { kind: similar, text: Amazon S3, products: [Amazon S3], skills: [Azure Blob Storage] }
+      - { kind: description, text: Showing positions on a map,
+          sentences: ["Drew 6,000 trucks on a map", Customers watch their freight move on a map] }
+      - { kind: nothing, text: Own car and a clean driving record }
+      - { kind: nothing, text: "3D modelling in AutoCAD" }
+
+  # Held back: don't read these while working on the prompt. --tuning leaves them out.
+  - name: Reliability engineer for a phone company
+    heldBack: true
+    lines:
+      - { kind: otherWords, text: Following one request through several services, skills: [OpenTelemetry, Application Insights], alsoFine: [Microservices] }
+      - { kind: similar, text: Datadog or New Relic, products: [Datadog, New Relic], skills: [Application Insights, OpenTelemetry] }
+      - { kind: description, text: Being on call for live systems, alsoFine: [Application Insights],
+          sentences: [Took a week of night and weekend calls] }
+      - { kind: otherWords, text: Load testing before busy periods, skills: [k6] }
+      - { kind: nothing, text: Climbing certificate for radio towers }
+      - { kind: description, text: Shutting down old servers safely,
+          sentences: [Switched off the last server] }
+      - { kind: similar, text: JMeter or Gatling, products: [JMeter, Gatling], skills: [k6] }
+      - { kind: otherWords, text: Azure and in-memory caching, skills: [Redis] }
+      - { kind: description, text: Limiting how often a client may call an API, alsoFine: [REST APIs],
+          sentences: [Slowed down programs that asked too often] }
+      - { kind: nothing, text: Radio frequency engineering }
+
+  - name: Senior .NET developer for a property manager
+    heldBack: true
+    lines:
+      - { kind: otherWords, text: Automating server work with scripts, skills: [PowerShell], alsoFine: [Python, Bicep],
+          sentences: ["Described every environment in Bicep files, so"] }
+      - { kind: similar, text: NHibernate, products: [NHibernate], skills: [Entity Framework Core, Dapper] }
+      - { kind: description, text: Modernizing applications written in Visual Basic, alsoFine: ["C#", ".NET"],
+          sentences: ["Moved 400,000 lines of Visual Basic", Brought a ten-year-old application up to date] }
+      - { kind: nothing, text: Real estate licence }
+      - { kind: similar, text: Bash, products: [Bash], skills: [PowerShell], alsoFine: [Python] }
+      - { kind: otherWords, text: Building and releasing software automatically, skills: [CI/CD, Azure DevOps],
+          sentences: [Added Playwright tests for the whole path] }
+      - { kind: description, text: Running an old and a new system side by side before switching over,
+          sentences: [Ran the old and the new version next to each other, Wrote to the old and the new table at once] }
+      - { kind: similar, text: Selenium or Cypress, products: [Selenium, Cypress], skills: [Playwright], alsoFine: [Integration testing] }
+      - { kind: nothing, text: Game development in Unreal Engine }
+      - { kind: nothing, text: Git and fluent Japanese }
+      - { kind: years, text: Fifteen years with Microsoft technologies, alsoFine: ["C#", ".NET", ASP.NET Core, SQL Server, T-SQL, Azure, Azure SQL, Azure DevOps, PowerShell, Power BI, Microsoft Entra ID], roles: [contoso, northwind, fabrikam],
+          sentences: ["Moved 400,000 lines of Visual Basic to", Moved twelve applications from a server room, Staff sign in with their own company] }
+
+  - name: Product developer for a travel start-up
+    heldBack: true
+    lines:
+      - { kind: otherWords, text: Working in short iterations with regular planning, skills: [Scrum] }
+      - { kind: similar, text: LaunchDarkly, products: [LaunchDarkly], skills: [Azure App Configuration] }
+      - { kind: description, text: Learning what users need by watching them work,
+          sentences: [Sat beside five blind shoppers, Spent two days beside the sales staff] }
+      - { kind: otherWords, text: Checking other people's changes before they are merged, skills: [Code review] }
+      - { kind: similar, text: Google Cloud Platform, products: [Google Cloud Platform], skills: [Azure, Azure Functions, Azure App Service, Azure Container Apps, Azure Blob Storage] }
+      - { kind: nothing, text: Paid advertising campaigns on social media }
+      - { kind: otherWords, text: Dashboards and reports for business users, skills: [Power BI],
+          sentences: [Gives finance its month-end figures] }
+      - { kind: description, text: Generating PDF documents,
+          sentences: [Produced invoices and customs forms as PDF files] }
+      - { kind: similar, text: Memcached, products: [Memcached], skills: [Redis] }
+      - { kind: nothing, text: Grant writing for charities }
+
+  - name: Backend developer for a meal delivery service
+    heldBack: true
+    lines:
+      - { kind: otherWords, text: Storing files and images in the cloud, skills: [Azure Blob Storage], alsoFine: [Azure] }
+      - { kind: similar, text: Cloudflare or Akamai, products: [Cloudflare, Akamai], skills: [Azure Front Door] }
+      - { kind: description, text: Keeping bulk e-mail out of spam folders,
+          sentences: [Stopped writing to addresses that had bounced, More than 99 percent of the notices] }
+      - { kind: nothing, text: Food safety certificate }
+      - { kind: otherWords, text: Stopping attacks at the edge of the network, skills: [Azure Front Door, Application security] }
+      - { kind: description, text: Giving courses or workshops to colleagues, alsoFine: [Mentoring],
+          sentences: [Gave a six-week course on writing tests, Moved the code from a network drive to Git] }
+      - { kind: similar, text: AWS Lambda, products: [AWS Lambda], skills: [Azure Functions], alsoFine: [Azure Container Apps] }
+      - { kind: nothing, text: Video editing }
+      - { kind: description, text: "C# and connecting to ERP systems",
+          sentences: [Took the customer's details from the company's ERP system] }
+      - { kind: nothing, text: Experience as a nurse or paramedic }

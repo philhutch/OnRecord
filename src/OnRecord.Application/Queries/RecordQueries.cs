@@ -298,11 +298,16 @@ public sealed class RecordQueries
     {
         ArgumentNullException.ThrowIfNull(line);
         var places = PlacesIn(line).OrderBy(p => p.Start).ThenByDescending(p => p.Length).ToList();
-        var projects = RankProjects(places.Select(p => p.Skill).Distinct().ToList(), closeness);
         return new LineMatch(
             places.Select(p => new SkillPlace(p.Start, p.Length, p.Skill.Name, StatusOf(p.Skill), p.Skill.Note)).ToList(),
-            EverySkillFirst(projects).Select(p => new ShowingProject(p.Project.Id, p.Project.Title, p.Skills.Select(s => s.Name).ToList())).ToList());
+            ProjectsShowing(places.Select(p => p.Skill).Distinct().ToList(), closeness));
     }
+
+    /// <summary>Every project that shows one of these skills, in the order of <see cref="MatchLine"/>.</summary>
+    internal IReadOnlyList<ShowingProject> ProjectsShowing(IReadOnlyCollection<Skill> skills, IReadOnlyDictionary<string, double>? closeness = null) =>
+        EverySkillFirst(RankProjects(skills, closeness))
+            .Select(p => new ShowingProject(p.Project.Id, p.Project.Title, p.Skills.Select(s => s.Name).ToList()))
+            .ToList();
 
     /// <summary>
     /// Moves projects up so that every skill has one near the top: again and again the one that shows the most skills not shown yet,

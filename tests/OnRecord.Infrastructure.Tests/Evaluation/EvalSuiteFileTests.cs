@@ -61,6 +61,121 @@ public class EvalSuiteFileTests
     }
 
     [Fact]
+    public async Task Reads_postings_and_adds_what_shows_a_skill_to_its_lines()
+    {
+        var suite = EvalSuiteFile.Parse("""
+            shows:
+              OAuth 2.0 / OpenID Connect: [Added enterprise single sign-on, Customers wanted to sign in]
+            postings:
+              - name: Backend developer
+                heldBack: true
+                lines:
+                  - { kind: other-words, text: Company sign-in, skills: [OAuth 2.0 / OpenID Connect], alsoFine: [C#], sentences: [Implemented OpenID Connect, Customers wanted to sign in] }
+                  - { kind: similar, text: Nomad, products: [Nomad], skills: [Kubernetes], alsoRelated: [.NET] }
+                  - { kind: years, text: 5+ years of work, roles: [contoso] }
+            """, await Jordan());
+
+        var posting = Assert.Single(suite.Postings);
+        Assert.Equal(("Backend developer", true, 3), (posting.Name, posting.HeldBack, posting.Lines.Count));
+        Assert.Equal((EvalLineKind.OtherWords, "Company sign-in"), (posting.Lines[0].Kind, posting.Lines[0].Text));
+        Assert.Equal(["OAuth 2.0 / OpenID Connect"], posting.Lines[0].Skills);
+        Assert.Equal(["C#"], posting.Lines[0].AlsoFine);
+        Assert.Equal(["Implemented OpenID Connect", "Customers wanted to sign in", "Added enterprise single sign-on"], posting.Lines[0].Sentences);
+        Assert.Equal(["Nomad"], posting.Lines[1].Products);
+        Assert.Equal([".NET"], posting.Lines[1].AlsoRelated);
+        Assert.Equal(["contoso"], posting.Lines[2].Roles);
+        Assert.Empty(suite.Cases);
+    }
+
+    [Fact]
+    public async Task An_empty_sentence_is_an_error_because_every_sentence_starts_with_it()
+    {
+        var knowledge = await Jordan();
+
+        var ex = Assert.Throws<EvalSuiteException>(() => EvalSuiteFile.Parse("""
+            shows:
+              OAuth 2.0 / OpenID Connect: [Added enterprise single sign-on, " "]
+              Baking: [Baked]
+              Kubernetes:
+            postings:
+              - name: a
+                lines:
+                  - { kind: description, text: Gradual releases, sentences: [""] }
+                  - { kind: otherWords, text: Company sign-in, skills: [OAuth 2.0 / OpenID Connect] }
+                  - { kind: nothing, text: Fluent in French, sentences: [""] }
+                  - kind: similar
+                    text: Nomad
+                    products: [""]
+                    skills:
+                      -
+            """, knowledge));
+
+        Assert.Equal(
+        [
+            "shows 'OAuth 2.0 / OpenID Connect': a sentence can't be empty.",
+            "shows 'Baking': no skill named 'Baking'.",
+            "shows 'Baking': no sentence on record starts with 'Baked'.",
+            "postings[0] 'a', 'Gradual releases': a sentence can't be empty.",
+            "postings[0] 'a', 'Fluent in French': a sentence can't be empty.",
+            "postings[0] 'a', 'Fluent in French': a line of this kind needs no answers.",
+            "postings[0] 'a', 'Nomad': no skill named ''.",
+            "postings[0] 'a', 'Nomad': doesn't name ''.",
+        ], ex.Issues);
+    }
+
+    [Fact]
+    public async Task A_skill_that_is_listed_twice_is_an_error()
+    {
+        var knowledge = await Jordan();
+
+        var same = Assert.Throws<EvalSuiteException>(() => EvalSuiteFile.Parse("""
+            shows:
+              Kubernetes: [No such sentence]
+              Kubernetes: []
+            """, knowledge));
+        var trimmed = Assert.Throws<EvalSuiteException>(() => EvalSuiteFile.Parse("""
+            shows:
+              Kubernetes: []
+              "Kubernetes ": [No such sentence]
+            """, knowledge));
+
+        Assert.Contains("duplicate key Kubernetes", Assert.Single(same.Issues), StringComparison.Ordinal);
+        Assert.Contains("shows 'Kubernetes': the skill is listed twice.", trimmed.Issues);
+    }
+
+    [Theory]
+    [InlineData("shows:\n  ~: [a]")]
+    [InlineData("postings:\n  -")]
+    [InlineData("postings:\n  - name: a\n    lines:\n      -")]
+    [InlineData("cases:\n  -")]
+    public async Task An_item_without_anything_in_it_is_an_error_and_not_a_crash(string yaml)
+    {
+        var knowledge = await Jordan();
+
+        Assert.Throws<EvalSuiteException>(() => EvalSuiteFile.Parse(yaml, knowledge));
+    }
+
+    [Fact]
+    public async Task A_posting_with_an_unknown_kind_or_skill_is_an_error()
+    {
+        var knowledge = await Jordan();
+
+        var ex = Assert.Throws<EvalSuiteException>(() => EvalSuiteFile.Parse("""
+            postings:
+              - name: a
+                lines:
+                  - { kind: close, text: Company sign-in }
+                  - { kind: otherWords, text: Company sign-in, skills: [Baking] }
+            """, knowledge));
+
+        Assert.Equal(
+        [
+            "postings[0] 'a', 'Company sign-in': kind must be otherWords, description, similar, nothing or years.",
+            "postings[0] 'a', 'Company sign-in': no skill named 'Baking'.",
+        ], ex.Issues);
+    }
+
+    [Fact]
     public async Task Lists_every_problem_at_once()
     {
         var knowledge = await Jordan();

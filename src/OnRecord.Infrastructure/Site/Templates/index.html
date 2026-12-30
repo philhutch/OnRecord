@@ -16,7 +16,7 @@
   OnRecord's default landing page. Placeholders are listed in docs/static-site.md, and the data- hooks the chat script
   uses in docs/chat-front-end.md. Rearrange, restyle and rewrite the copy freely; keep the data- attributes.
 -->
-<div class="onrecord-app" data-chat data-state="landing" data-api-base="{{apiBase}}" data-chat-days="{{chatDays}}" data-name="{{name}}" data-resume-url="{{root}}resume/">
+<div class="onrecord-app" data-chat data-state="landing" data-api-base="{{apiBase}}" data-chat-days="{{chatDays}}" data-related-work="{{relatedWork}}" data-name="{{name}}" data-resume-url="{{root}}resume/">
 {{header}}
 
   <main class="onrecord-main">
@@ -75,7 +75,9 @@
       </ul>
 
       <p class="onrecord-notice" data-when="chat">An AI assistant that answers only from {{name}}'s public record and can be wrong. What you type is kept {{logKept}}, with emails and phone numbers masked. Your chat stays in this browser {{chatKept}}.</p>
-      <p class="onrecord-notice" data-when="job" hidden>Compared with {{name}}'s public record by matching words, so it can miss things. The posting is kept {{logKept}}, with emails and phone numbers masked. It stays in this browser, with the result, {{chatKept}}.</p>
+      <!-- What the job match does. One of these two stays, depending on whether AI looks for related work (the site builder's related-work option). -->
+      <p class="onrecord-notice" data-when="job" data-related-work="on" hidden>Compared with {{name}}'s public record by matching words, and by an AI that can only point to things on the record. It can miss things or show a loose link. The posting is kept {{logKept}}, with emails and phone numbers masked. It stays in this browser, with the result, {{chatKept}}.</p>
+      <p class="onrecord-notice" data-when="job" data-related-work="off" hidden>Compared with {{name}}'s public record by matching words, so it can miss things. The posting is kept {{logKept}}, with emails and phone numbers masked. It stays in this browser, with the result, {{chatKept}}.</p>
     </div>
   </main>
 
@@ -95,11 +97,19 @@
     <div class="onrecord-match">
       <div data-match-intro>
         <h2>What's on record for this posting</h2>
-        <p class="onrecord-match-help">Highlighted words are on {{name}}'s record. The rest of a line isn't checked, and neither are years of experience.</p>
+        <!-- One of these two stays: the first when AI looked at the lines for related work. -->
+        <p class="onrecord-match-help" data-match-with-ai>Highlighted words are on {{name}}'s record. For the rest of each line, AI points to related work, quoted word for word. "Closest on record" means similar, not the same, so ask to see how close it is.</p>
+        <p class="onrecord-match-help" data-match-without-ai>Highlighted words are on {{name}}'s record. The rest of a line isn't checked, and neither are years of experience.</p>
       </div>
-      <!-- Lines with a skill that a project shows, lines with only skills that no project shows, and the others. -->
+      <!-- Lines with a skill that a project shows, lines where only AI found something, lines with only skills that no project shows, and
+           the others. -->
       <section data-match-group="found">
         <h3>Found on record</h3>
+        <ul class="onrecord-match-rows" data-match-rows></ul>
+      </section>
+      <section data-match-group="related">
+        <h3>Related on record</h3>
+        <p class="onrecord-match-help">No matching words here, so AI picked these.</p>
         <ul class="onrecord-match-rows" data-match-rows></ul>
       </section>
       <section data-match-group="listed">
@@ -130,7 +140,11 @@
     <li>
       <div class="onrecord-match-line">
         <p data-match-line><span data-match-text></span> <span class="onrecord-match-extra" data-match-optional>(nice to have)</span></p>
-        <button type="button" class="onrecord-text-button" data-ask='The posting asks for "{line}". Does {{name}} have that?' aria-label="Ask about this: {line}">Ask about this</button>
+        <!-- data-ask-related and data-ask-closest are the questions when AI picked something: {work} is the skills, or else the project or
+             employer. "Close" is only for work that is similar: asked that way about related work, the chat says that it is something else. -->
+        <button type="button" class="onrecord-text-button" data-ask='The posting asks for "{line}". Does {{name}} have that?'
+          data-ask-related='The posting asks for "{line}". What has {{name}} done along those lines, such as {work}?'
+          data-ask-closest='The posting asks for "{line}". What has {{name}} done that&#39;s close, such as {work}?' aria-label="Ask about this: {line}">Ask about this</button>
       </div>
       <p class="onrecord-visually-hidden" data-match-words>Matched: {words}.</p>
       <div class="onrecord-match-shown" data-match-shown>
@@ -141,6 +155,21 @@
         </ul>
       </div>
       <p class="onrecord-match-note" data-match-note>{skill}: <span data-match-unshown>listed, with no project to show it.</span> {note}</p>
+      <!-- Work that AI picked, once for each. Everything in it is the record's own. The labels have to say that AI picked it, and which is
+           only close: the script leaves out the one that doesn't fit, and adds data-link="related" or "closest" for the styles. -->
+      <div class="onrecord-related" data-match-related>
+        <div class="onrecord-match-shown">
+          <span class="onrecord-match-extra"><span data-match-is-related>Related, picked by AI:</span><span data-match-is-closest>Closest on record, picked by AI:</span></span>
+          <strong data-match-skills>{skills}</strong>
+          <ul>
+            <li data-match-project><a class="onrecord-source">{title}</a> <span class="onrecord-match-extra" data-match-some>({skills})</span></li>
+            <li data-match-more><button type="button" class="onrecord-text-button" aria-label="{count} more for: {line}">{count} more</button></li>
+          </ul>
+        </div>
+        <p class="onrecord-match-quote" data-match-quote><span class="onrecord-match-extra" data-match-first>From the first:</span> “{quote}”</p>
+        <p class="onrecord-match-note" data-match-note>{skill}: <span data-match-unshown>listed, with no project to show it.</span> {note}</p>
+      </div>
+      <p class="onrecord-match-note" data-match-unread>AI didn't get to this line.</p>
     </li>
   </template>
 </div>

@@ -1,0 +1,218 @@
+# Made up. The evidence lists match the skills in each project's front matter.
+skills:
+  - name: C#
+    category: Languages
+    aliases: [csharp]
+    evidence: [checkout-rollouts, payments-ledger, fraud-screening, product-search, shared-platform, scanner-sync, carrier-messages, freight-map, partner-updates, customs-papers, shipping-mail, price-lists, approval-log, leasing-upgrade, lease-quotes]
+  - name: T-SQL
+    category: Languages
+    aliases: [transact-sql]
+    evidence: [payments-ledger, orders-table, finance-reports]
+  - name: TypeScript
+    category: Languages
+    evidence: [storefront-redesign, freight-map]
+  - name: PowerShell
+    category: Languages
+    evidence: [orders-table, cloud-move]
+  - name: Python
+    category: Languages
+    note: Small data scripts only; no project on record.
+  - name: HTML and CSS
+    category: Languages
+    aliases: [html, css]
+    evidence: [storefront-redesign, lease-quotes]
+  - name: ".NET"
+    category: Frameworks
+    aliases: [dotnet, ".net core"]
+    evidence: [payments-ledger, scanner-sync, price-lists, leasing-upgrade]
+  - name: ASP.NET Core
+    category: Frameworks
+    aliases: [asp.net]
+    evidence: [checkout-rollouts, shared-platform]
+  - name: Entity Framework Core
+    category: Frameworks
+    aliases: [ef core, entity framework]
+    evidence: [shared-platform]
+  - name: Dapper
+    category: Frameworks
+    evidence: [finance-reports]
+  - name: React
+    category: Frameworks
+    aliases: [react.js]
+    evidence: [storefront-redesign, freight-map]
+    note: Shared components and pages; not React Native.
+  - name: SignalR
+    category: Frameworks
+    evidence: [freight-map]
+  - name: gRPC
+    category: Frameworks
+    evidence: [checkout-rollouts]
+  - name: Razor Pages
+    category: Frameworks
+    evidence: [lease-quotes]
+  - name: SQL Server
+    category: Data
+    aliases: [mssql]
+    evidence: [scanner-sync, finance-reports, price-lists, approval-log]
+  - name: Azure SQL
+    category: Data
+    aliases: [azure sql database]
+    evidence: [payments-ledger, shared-platform, orders-table, cloud-move]
+  - name: Azure Cosmos DB
+    category: Data
+    aliases: [cosmos db]
+    evidence: [fraud-screening]
+  - name: Redis
+    category: Data
+    aliases: [azure cache for redis]
+    evidence: [product-search, shipping-mail]
+  - name: Azure AI Search
+    category: Data
+    aliases: [azure cognitive search]
+    evidence: [product-search]
+  - name: Database performance tuning
+    category: Data
+    aliases: [index tuning]
+    evidence: [orders-table, finance-reports]
+  - name: Power BI
+    category: Data
+    evidence: [finance-reports]
+  - name: Azure Service Bus
+    category: Messaging
+    aliases: [service bus]
+    evidence: [carrier-messages]
+  - name: Azure Event Grid
+    category: Messaging
+    aliases: [event grid]
+    evidence: [fraud-screening]
+  - name: Webhooks
+    category: Messaging
+    evidence: [partner-updates]
+  - name: Event-driven architecture
+    category: Messaging
+    evidence: [fraud-screening, carrier-messages]
+  - name: Azure
+    category: Cloud
+    aliases: [microsoft azure]
+    evidence: [checkout-rollouts, fraud-screening, shared-platform, carrier-messages, freight-map, partner-updates, customs-papers, cloud-move]
+  - name: Azure Functions
+    category: Cloud
+    evidence: [fraud-screening, partner-updates, shipping-mail]
+  - name: Azure App Service
+    category: Cloud
+    aliases: [app service]
+    evidence: [freight-map, cloud-move]
+  - name: Azure Container Apps
+    category: Cloud
+    aliases: [container apps]
+    evidence: [customs-papers]
+  - name: Azure Blob Storage
+    category: Cloud
+    aliases: [blob storage]
+    evidence: [carrier-messages]
+  - name: Azure Key Vault
+    category: Cloud
+    aliases: [key vault]
+    evidence: [partner-updates]
+  - name: Azure Front Door
+    category: Cloud
+    aliases: [front door]
+    evidence: [shared-platform]
+  - name: Azure App Configuration
+    category: Cloud
+    aliases: [app configuration]
+    evidence: [checkout-rollouts]
+  - name: Application Insights
+    category: Cloud
+    aliases: [azure monitor]
+    evidence: [checkout-rollouts]
+  - name: OpenTelemetry
+    category: Cloud
+    evidence: [checkout-rollouts]
+  - name: Docker
+    category: Delivery
+    evidence: [customs-papers]
+  - name: Kubernetes
+    category: Delivery
+    note: Used occasionally; no project on record.
+  - name: Bicep
+    category: Delivery
+    aliases: [arm templates]
+    evidence: [cloud-move]
+  - name: Azure DevOps
+    category: Delivery
+    aliases: [azure pipelines]
+    evidence: [checkout-rollouts, cloud-move]
+  - name: Git
+    category: Delivery
+    evidence: [cloud-move, leasing-upgrade]
+  - name: CI/CD
+    category: Delivery
+    aliases: [continuous integration, continuous delivery]
+    evidence: [checkout-rollouts, cloud-move]
+  - name: xUnit
+    category: Testing
+    evidence: [payments-ledger, customs-papers]
+  - name: Integration testing
+    category: Testing
+    aliases: [integration tests]
+    evidence: [payments-ledger, leasing-upgrade]
+  - name: Playwright
+    category: Testing
+    evidence: [storefront-redesign]
+  - name: k6
+    category: Testing
+    evidence: [product-search]
+  - name: Clean Architecture
+    category: Architecture
+    evidence: [payments-ledger]
+  - name: Domain-driven design
+    category: Architecture
+    aliases: [ddd]
+    evidence: [payments-ledger]
+  - name: Microservices
+    category: Architecture
+    evidence: [checkout-rollouts]
+  - name: REST APIs
+    category: Architecture
+    aliases: [rest api, restful]
+    evidence: [product-search]
+  - name: OpenAPI
+    category: Architecture
+    aliases: [swagger]
+    evidence: [product-search]
+  - name: OAuth 2.0 / OpenID Connect
+    category: Security
+    aliases: [oauth, openid connect, oidc]
+    evidence: [shared-platform]
+  - name: Microsoft Entra ID
+    category: Security
+    aliases: [entra id, azure ad, azure active directory]
+    evidence: [shared-platform]
+  - name: Application security
+    category: Security
+    aliases: [owasp]
+    evidence: [shared-platform, partner-updates, approval-log]
+  - name: Technical leadership
+    category: Leadership
+    aliases: [tech lead]
+    evidence: [checkout-rollouts, team-practices]
+  - name: Mentoring
+    category: Leadership
+    evidence: [team-practices]
+  - name: Code review
+    category: Leadership
+    aliases: [code reviews]
+    evidence: [team-practices]
+  - name: Scrum
+    category: Leadership
+    evidence: [team-practices]
+  - name: Technical documentation
+    category: Leadership
+    evidence: [team-practices, partner-updates]
+  - name: Technical interviewing
+    category: Leadership
+    evidence: [team-practices]
+  - name: Blazor
+    category: Frameworks
+    note: One prototype; no project on record.

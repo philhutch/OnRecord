@@ -161,6 +161,22 @@ public class DurableUsageGuardTests
 
     [Theory]
     [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
+    public async Task Postings_leave_a_quarter_of_the_budget_for_the_chat(string kind)
+    {
+        var place = DurableStores.NewLocation(kind);
+        var limits = new UsageLimits { DailyTokenBudget = 1000 };
+        var instances = Enumerable.Range(0, 2).Select(_ => place.Guard(limits, _time)).ToList();
+
+        // Six calls at once, and only two fit in the 750 that a posting can use.
+        var calls = await Task.WhenAll(Enumerable.Range(0, 6).Select(i => Task.Run(() => instances[i % 2].ReserveAsync(PostingFrom("a"), 300))));
+
+        Assert.Equal(2, calls.Count(c => c is not null));
+        Assert.NotNull(await instances[0].ReserveAsync(From("b"), 400));
+        Assert.Null(await instances[1].ReserveAsync(From("b"), 1));
+    }
+
+    [Theory]
+    [MemberData(nameof(DurableStores.Kinds), MemberType = typeof(DurableStores))]
     public async Task Cleanup_deletes_only_clients_idle_for_an_hour(string kind)
     {
         var place = DurableStores.NewLocation(kind);

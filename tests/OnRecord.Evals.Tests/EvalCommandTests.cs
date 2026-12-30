@@ -1,6 +1,10 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using OnRecord.Application.Chat;
 using OnRecord.Application.Ports;
+using OnRecord.Application.Text;
+using OnRecord.Infrastructure.Evaluation;
+using OnRecord.Infrastructure.Knowledge;
 
 namespace OnRecord.Evals.Tests;
 
@@ -8,6 +12,8 @@ public sealed class EvalCommandTests : IDisposable
 {
     private static readonly string Knowledge = Path.Combine(AppContext.BaseDirectory, "examples", "jordan-sample");
     private static readonly string Suite = Path.Combine(AppContext.BaseDirectory, "examples", "evals", "jordan-sample.yaml");
+    private static readonly string LargeKnowledge = Path.Combine(AppContext.BaseDirectory, "examples", "evals", "jordan-large");
+    private static readonly string LargeSuite = LargeKnowledge + ".yaml";
     private readonly string _scratch = Path.Combine(Path.GetTempPath(), "onrecord-eval-tests-" + Guid.NewGuid().ToString("N"));
     private readonly StringWriter _output = new();
     private readonly StringWriter _error = new();
@@ -83,12 +89,137 @@ public sealed class EvalCommandTests : IDisposable
         Assert.Equal(1, live.GetProperty("usage").GetProperty("modelCalls").GetInt32());
     }
 
+    [Fact]
+    public async Task Live_matches_the_postings_and_holds_them_to_the_limits()
+    {
+        var json = Path.Combine(_scratch, "report.json");
+        var model = new PointingModel();
+
+        var code = await Run(model, "--knowledge", LargeKnowledge, "--suite", LargeSuite, "--live", "--model", "claude-test", "--json", json);
+
+        // It points to nothing, so the lines with nothing on record are the only ones that pass.
+        Assert.Equal(EvalCommand.CasesFailed, code);
+        var text = _output.ToString();
+        Assert.DoesNotContain("Tier 1", text);
+        Assert.Contains("Tier 2 (live model), 12 job postings with claude-test", text);
+        Assert.Contains("  Cloud engineer for a hosting company, run 2, backwards  (1 model calls", text);
+        Assert.Contains("FAIL  In other words on record: the right skill: 0 of 90 (at least 81)", text);
+        Assert.Contains("PASS  Nothing on record, but something was picked: 0 of 90 (at most 18)", text);
+        Assert.Contains("FAIL  Asks for years: every job that fits, up to three: 0 of ", text);
+        Assert.Contains("Job postings that are held back: 4 of 8 limits kept", text);
+        Assert.Equal(48, model.Requests.Count);
+        using var report = JsonDocument.Parse(await File.ReadAllTextAsync(json));
+        Assert.Equal(36, report.RootElement.GetProperty("postings").GetArrayLength());
+        var line = report.RootElement.GetProperty("postings")[0].GetProperty("lines")[0];
+        Assert.Equal(("otherWords", "missed"), (line.GetProperty("kind").GetString(), line.GetProperty("failure").GetString()));
+        Assert.False(report.RootElement.GetProperty("limits")[0].GetProperty("kept").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Tuning_and_only_choose_the_postings()
+    {
+        await Run(new PointingModel(), "--knowledge", LargeKnowledge, "--suite", LargeSuite, "--live", "--model", "claude-test", "--tuning", "--only", "engineer");
+
+        var text = _output.ToString();
+        Assert.Contains("Cloud engineer for a hosting company, run 1", text);
+        Assert.DoesNotContain("run 2", text);
+        Assert.DoesNotContain("Reliability engineer", text);
+        Assert.DoesNotContain("held back", text);
+    }
+
+    [Fact]
+    public async Task Tuning_counts_only_the_postings_that_it_runs()
+    {
+        string[] args = ["--knowledge", LargeKnowledge, "--suite", LargeSuite, "--live", "--model", "claude-test", "--tuning"];
+        var model = new PointingModel();
+
+        var heldBack = await Run(model, [.. args, "--only", "Reliability engineer"]);
+
+        Assert.Equal(EvalCommand.UsageError, heldBack);
+        Assert.Empty(model.Requests);
+        Assert.Contains("Every posting is held back, and --tuning leaves those out", _error.ToString());
+
+        await Run(model, args);
+        Assert.Contains("Tier 2 (live model), 8 job postings with claude-test", _output.ToString());
+    }
+
+    [Fact]
+    public async Task A_posting_has_limits_of_its_own()
+    {
+        var usual = new PointingModel();
+        var other = new PointingModel();
+        string[] args = ["--knowledge", LargeKnowledge, "--suite", LargeSuite, "--live", "--model", "claude-test", "--tuning", "--only", "Cloud engineer", "--max-output-tokens", "2000"];
+
+        await Run(usual, args);
+        await Run(other, [.. args, "--posting-output-tokens", "9000"]);
+        var tooLong = await Run(other, [.. args, "--posting-time-limit", "601"]);
+
+        Assert.All(usual.Requests, r => Assert.Equal(8000, r.MaxOutputTokens));
+        Assert.All(other.Requests, r => Assert.Equal(9000, r.MaxOutputTokens));
+        Assert.NotEmpty(other.Requests);
+        Assert.Equal(EvalCommand.UsageError, tooLong);
+        Assert.Contains("--posting-time-limit needs a whole number from 1 to 600, not '601'.", _error.ToString());
+    }
+
+    [Fact]
+    public async Task A_posting_that_takes_longer_than_its_limit_is_not_complete()
+    {
+        await Run(new PointingModel { Takes = TimeSpan.FromSeconds(30) }, "--knowledge", LargeKnowledge, "--suite", LargeSuite, "--live", "--model", "claude-test",
+            "--tuning", "--only", "Cloud engineer", "--posting-time-limit", "1");
+
+        Assert.Contains("FAIL  Postings with every line looked at in time: 0 of 1 (at least 1)", _output.ToString());
+    }
+
+    /// <summary>
+    /// What a visitor may ask for is open-ended, so a case with a product proves something only when nothing in here knows that product:
+    /// not the prompt, not the code, and not the example records.
+    /// </summary>
+    [Fact]
+    public async Task No_product_in_the_cases_is_in_the_prompt_the_code_or_the_example_skills()
+    {
+        var small = await new FileKnowledgeStore(Knowledge).LoadAsync();
+        var large = await new FileKnowledgeStore(LargeKnowledge).LoadAsync();
+        var postings = (await EvalSuiteFile.LoadAsync(Suite, small)).Postings.Concat((await EvalSuiteFile.LoadAsync(LargeSuite, large)).Postings);
+        var products = postings.SelectMany(p => p.Lines).SelectMany(l => l.Products).Distinct().ToList();
+        var model = new PointingModel();
+        await Run(model, "--knowledge", LargeKnowledge, "--suite", LargeSuite, "--live", "--model", "claude-test", "--tuning", "--only", "fashion");
+        var request = model.Requests.First();
+        var prompt = request.Instructions + JsonSerializer.Serialize(request.Tools);
+        var skills = small.Skills.Concat(large.Skills).SelectMany(s => s.Names.Append(s.Note ?? "")).ToList();
+        var code = Directory.EnumerateFiles(Path.Combine(Root(), "src", "OnRecord.Application"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .SelectMany(File.ReadLines)
+            .Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.True(products.Count >= 40);
+        Assert.Contains("You connect the lines of a job posting", prompt);
+        Assert.Contains(code, l => l.Contains("You connect the lines of a job posting", StringComparison.Ordinal));
+        Assert.DoesNotContain(products, p => TermMatcher.ContainsTerm(prompt, p));
+        Assert.DoesNotContain(products, p => skills.Exists(s => TermMatcher.ContainsTerm(s, p)));
+        Assert.Empty(products.SelectMany(p => code.Where(l => TermMatcher.ContainsTerm(l, p)).Select(l => $"{p}: {l.Trim()}")));
+    }
+
+    private static string Root()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(folder.FullName, "OnRecord.slnx")))
+        {
+            folder = folder.Parent ?? throw new InvalidOperationException("The tests have to run inside the repository.");
+        }
+
+        return folder.FullName;
+    }
+
     [Theory]
+    [InlineData("--tuning")]
     [InlineData("--knowledge")]
     [InlineData("--live")]
     [InlineData("--model", "claude-test")]
     [InlineData("--token-budget", "1000")]
     [InlineData("--token-budget", "lots")]
+    [InlineData("--posting-output-tokens", "9000")]
+    [InlineData("--posting-time-limit", "30")]
     [InlineData("--only", "no such case")]
     [InlineData("--bogus")]
     public async Task Bad_options_are_usage_errors(params string[] extra)
@@ -136,6 +267,25 @@ public sealed class EvalCommandTests : IDisposable
         {
             Instructions = request.Instructions;
             return Task.FromResult(new ChatModelReply([new TextContent(text)], ChatStopReason.Finished, new ChatUsage(10, 5)));
+        }
+    }
+
+    /// <summary>A model that looks at every line of a posting and points to nothing.</summary>
+    private sealed class PointingModel : IChatModel
+    {
+        public ConcurrentQueue<ChatRequest> Requests { get; } = new();
+
+        public int MaxOutputTokens => 100;
+
+        public TimeSpan Takes { get; init; }
+
+        public async Task<ChatModelReply> CompleteAsync(ChatRequest request, CancellationToken cancellationToken = default)
+        {
+            Requests.Enqueue(request);
+            await Task.Delay(Takes, cancellationToken);
+            var lines = ((TextContent)request.Messages[^1].Content[^1]).Text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length - 1;
+            var answer = JsonSerializer.SerializeToElement(new { lines = Enumerable.Range(1, lines).Select(i => new { line = i }) });
+            return new ChatModelReply([new ToolCallContent("1", "relate_lines", answer)], ChatStopReason.ToolCalls, new ChatUsage(10, 5));
         }
     }
 }

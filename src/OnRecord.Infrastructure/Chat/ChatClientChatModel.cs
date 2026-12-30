@@ -59,12 +59,12 @@ public sealed class ChatClientChatModel : IChatModel
         var options = new MeaiChatOptions
         {
             ModelId = string.IsNullOrWhiteSpace(_options.Model) ? null : _options.Model,
-            MaxOutputTokens = _options.MaxOutputTokens,
+            MaxOutputTokens = request.MaxOutputTokens ?? _options.MaxOutputTokens,
             Instructions = string.IsNullOrWhiteSpace(request.Instructions) ? null : request.Instructions,
             ToolMode = ChatToolMode.Auto,
             AllowMultipleToolCalls = true,
             Tools = request.Tools.Count > 0 ? request.Tools.Select(ToTool).ToList<AITool>() : null,
-            RawRepresentationFactory = _options.RawRepresentationFactory,
+            RawRepresentationFactory = _options.RawRepresentationFactory is { } raw ? _ => raw(request) : null,
         };
 
         return (messages, options);

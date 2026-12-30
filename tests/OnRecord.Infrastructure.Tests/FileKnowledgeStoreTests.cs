@@ -1,4 +1,5 @@
 using OnRecord.Domain.Knowledge;
+using OnRecord.Infrastructure.Evaluation;
 using OnRecord.Infrastructure.Knowledge;
 
 namespace OnRecord.Infrastructure.Tests;
@@ -181,12 +182,50 @@ public sealed class FileKnowledgeStoreTests : IDisposable
         Assert.Contains("does not exist", error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("\n\n    code();\n\nReleased it.\n\n", "    code();\n\nReleased it.")]
+    [InlineData("  \n\r\n\tcode();\r\n\r\nReleased it.", "\tcode();\n\nReleased it.")]
+    [InlineData("Released it.\n", "Released it.")]
+    public async Task Keeps_the_indent_of_the_first_line_of_a_story(string body, string expected)
+    {
+        await ReplaceStoryAsync(body);
+
+        var knowledge = await new FileKnowledgeStore(_scratch).LoadAsync();
+
+        Assert.Equal(expected, Assert.Single(knowledge.Projects, p => p.Id == "reporting-api").Story);
+    }
+
+    [Theory]
+    [InlineData("    Console.WriteLine(\"first\");\n\nDocumented the release procedure.")]
+    [InlineData("- ```csharp\n  Console.WriteLine(\"fenced\");\n  ```\n\nDocumented the release procedure.")]
+    [InlineData("-     Console.WriteLine(\"item\");\n\nDocumented the release procedure.")]
+    public async Task Code_in_a_project_file_is_no_sentence_of_the_record(string body)
+    {
+        await ReplaceStoryAsync(body);
+        var knowledge = await new FileKnowledgeStore(_scratch).LoadAsync();
+
+        var error = Assert.Throws<EvalSuiteException>(() => EvalSuiteFile.Parse("""
+            shows:
+              C#: [Console.WriteLine, Documented the release procedure.]
+            """, knowledge));
+
+        Assert.Equal(["shows 'C#': no sentence on record starts with 'Console.WriteLine'."], error.Issues.Where(i => i.StartsWith("shows", StringComparison.Ordinal)));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_scratch))
         {
             Directory.Delete(_scratch, recursive: true);
         }
+    }
+
+    private async Task ReplaceStoryAsync(string body)
+    {
+        CopyExample();
+        var path = Path.Combine(_scratch, "projects", "reporting-api.md");
+        var text = (await File.ReadAllTextAsync(path)).ReplaceLineEndings("\n");
+        await File.WriteAllTextAsync(path, text[..(text.IndexOf("\n---\n", 3, StringComparison.Ordinal) + 5)] + body);
     }
 
     private async Task ReplaceInProfileAsync(string oldValue, string newValue)

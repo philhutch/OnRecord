@@ -1,6 +1,7 @@
 name: Live eval
 
-# Tier 2 of the eval harness: asks the example suite's live cases through the chat use case with a real model.
+# Tier 2 of the eval harness: asks a suite's live cases through the chat use case with a real model, and matches its job
+# postings. jordan-sample is the example person, jordan-large a larger made-up record for the postings.
 # It spends model credits, so it only runs when started by hand (Actions > Live eval > Run workflow).
 # Needs the ANTHROPIC_API_KEY repository secret. Tier 1 runs in CI on every pull request as a test.
 on:
@@ -9,8 +10,13 @@ on:
       model:
         description: Claude model id, such as claude-opus-5-5
         required: true
+      suite:
+        description: The suite in examples/evals
+        type: choice
+        options: [jordan-sample, jordan-large]
+        default: jordan-sample
       only:
-        description: Run only cases whose name contains this text (optional)
+        description: Run only cases and postings whose name contains this text (optional)
         required: false
         default: ""
       token-budget:
@@ -21,6 +27,11 @@ on:
         description: Use the local search, as the container image does
         type: boolean
         default: true
+
+      tuning:
+        description: Run each job posting once, without the ones that are held back
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -40,13 +51,18 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           MODEL: ${{ inputs.model }}
+          SUITE: ${{ inputs.suite }}
+          TUNING: ${{ inputs.tuning }}
           ONLY: ${{ inputs.only }}
           TOKEN_BUDGET: ${{ inputs.token-budget }}
           SEARCH: ${{ inputs.search }}
         run: |
-          args=(--knowledge examples/jordan-sample --suite examples/evals/jordan-sample.yaml
+          knowledge="examples/$SUITE"
+          if [ ! -d "$knowledge" ]; then knowledge="examples/evals/$SUITE"; fi
+          args=(--knowledge "$knowledge" --suite "examples/evals/$SUITE.yaml"
                 --live --model "$MODEL" --token-budget "$TOKEN_BUDGET" --json "$RUNNER_TEMP/eval.json")
           if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
+          if [ "$TUNING" = true ]; then args+=(--tuning); fi
           if [ "$SEARCH" = true ]; then args+=(--search-model "$RUNNER_TEMP/search-model"); fi
           # Keep the eval's exit code (a failed case is 1), but write the summary either way.
           set -o pipefail
@@ -54,7 +70,7 @@ jobs:
           dotnet run --project src/OnRecord.Evals --configuration Release -- "${args[@]}" | tee "$RUNNER_TEMP/eval.txt" || status=$?
           { echo '```'; cat "$RUNNER_TEMP/eval.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
-      # The scorecard prints only failed answers. A passing one still needs a read after a prompt change.
+      # The scorecard prints every pick for a posting, but only failed answers. A passing one still needs a read after a prompt change.
       - name: Show every answer
         if: always()
         run: |

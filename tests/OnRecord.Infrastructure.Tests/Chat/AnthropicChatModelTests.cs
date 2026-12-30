@@ -95,6 +95,19 @@ public class AnthropicChatModelTests
     }
 
     [Fact]
+    public async Task A_request_can_have_its_own_output_limit_and_leave_out_the_cache()
+    {
+        var (model, handler) = Create(ToolUseReply);
+
+        await model.CompleteAsync(Request(ChatMessage.User("Hi")) with { MaxOutputTokens = 8000, Cache = false });
+
+        using var body = JsonDocument.Parse(handler.LastBody!);
+        Assert.Equal(8000, body.RootElement.GetProperty("max_tokens").GetInt32());
+        Assert.DoesNotContain("cache_control", handler.LastBody, StringComparison.Ordinal);
+        Assert.Contains("Answer only from the tools.", body.RootElement.GetProperty("system").ToString());
+    }
+
+    [Fact]
     public async Task Sends_thinking_tool_calls_and_results_back_unchanged()
     {
         var (model, handler) = Create(ToolUseReply);

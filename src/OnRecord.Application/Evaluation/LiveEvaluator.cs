@@ -136,8 +136,7 @@ public sealed class LiveEvaluator
         return new EvalCaseResult(evalCase, failures, answer.Answer, usage);
     }
 
-    private LiveUsage Usage(long started) =>
-        new(_model.Calls, [.. _model.ToolCalls], _model.InputTokens, _model.OutputTokens, Stopwatch.GetElapsedTime(started));
+    private LiveUsage Usage(long started) => _model.UsageOver(Stopwatch.GetElapsedTime(started));
 
     private (AnswerKind? Kind, string Description) Classify(QuestionExpectation question, string answer)
     {
@@ -171,42 +170,4 @@ public sealed class LiveEvaluator
         AnswerKind.Declined => "a declined-topic reply",
         _ => "an answer from the record",
     };
-
-    /// <summary>Passes calls through and counts model calls, tool calls and tokens since the last reset.</summary>
-    private sealed class CountingChatModel(IChatModel inner) : IChatModel
-    {
-        private readonly List<string> _toolCalls = [];
-
-        public int Calls { get; private set; }
-
-        public IReadOnlyList<string> ToolCalls => _toolCalls;
-
-        public long InputTokens { get; private set; }
-
-        public long OutputTokens { get; private set; }
-
-        public int MaxOutputTokens => inner.MaxOutputTokens;
-
-        public void Reset()
-        {
-            Calls = 0;
-            _toolCalls.Clear();
-            InputTokens = 0;
-            OutputTokens = 0;
-        }
-
-        public async Task<ChatModelReply> CompleteAsync(ChatRequest request, CancellationToken cancellationToken = default)
-        {
-            Calls++;
-            var reply = await inner.CompleteAsync(request, cancellationToken).ConfigureAwait(false);
-            InputTokens += reply.Usage.InputTokens;
-            OutputTokens += reply.Usage.OutputTokens;
-            if (reply.StopReason == ChatStopReason.ToolCalls)
-            {
-                _toolCalls.AddRange(reply.ToolCalls.Select(c => c.Name));
-            }
-
-            return reply;
-        }
-    }
 }

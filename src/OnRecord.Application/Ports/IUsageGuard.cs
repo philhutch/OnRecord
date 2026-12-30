@@ -8,7 +8,7 @@ public enum UsageKind
     /// <summary>A question for the chat, which takes the chat model.</summary>
     Question,
 
-    /// <summary>A job posting to match, which works without the chat model.</summary>
+    /// <summary>A job posting to match, which works without the chat model. Its calls leave the last quarter of the daily budget for the chat.</summary>
     Posting,
 }
 
@@ -46,11 +46,14 @@ public interface IUsageGuard
 {
     /// <summary>
     /// Counts one question or posting against the caller's limits. A spent token budget turns away a question, but not a posting,
-    /// because that costs no tokens.
+    /// because the matching words cost no tokens.
     /// </summary>
     Task<UsageDecision> CheckAsync(UsageRequest request, CancellationToken cancellationToken = default);
 
-    /// <summary>Holds <paramref name="tokens"/> for one model call, or returns null when the budget can't cover it.</summary>
+    /// <summary>
+    /// Holds <paramref name="tokens"/> for one model call, or returns null when the budget can't cover it. For a posting, that is also when it
+    /// would leave less than the chat's quarter. Checking and holding are one step, so calls at the same time can't count on the same room.
+    /// </summary>
     Task<UsageReservation?> ReserveAsync(UsageRequest request, long tokens, CancellationToken cancellationToken = default);
 
     /// <summary>Replaces a reservation with the call's real usage.</summary>
