@@ -1,0 +1,61 @@
+group|question|minimum useful evidence
+direct|Where did Jordan put EF Core to use?|Order move to Azure SQL
+direct|Which employer had Jordan writing T-SQL for reports?|Fabrikam reporting
+direct|Can you point me to Jordan's hands-on OpenID Connect work?|Tenant sign-in
+direct|Is Kubernetes a regular part of Jordan's project work?|Occasional, no supporting project
+direct|Where has Jordan applied Clean Architecture in practice?|Order domain separation
+direct|What did Jordan move into Azure SQL?|Order domain out of shared database
+direct|What was Jordan building in C# at Fabrikam?|Internal reports, tools or APIs
+direct|What's one project that backs up Jordan's technical leadership?|Led the order move
+direct|What kind of app did Jordan use SQL Server for before joining Contoso?|Reporting API or internal reporting
+direct|Which project demonstrates using OIDC with corporate logins?|Tenant sign-in
+transfer|We use CockroachDB. Which database work could Jordan draw on?|Different relational product and concrete database project
+transfer|Is there a sign-in integration comparable to OneLogin in Jordan's background?|Different product, tenant sign-in with OpenID Connect
+transfer|What might translate to our use of NHibernate for data access in .NET?|Entity Framework Core and order move, no NHibernate claim
+transfer|We're on Google Cloud SQL. What similar hosted database has Jordan used?|Azure SQL and order move, no Google product claim
+transfer|Could Jordan's authentication experience help with a move to PingFederate?|OpenID Connect or enterprise SSO project, no product claim
+transfer|Has Jordan worked with a tool comparable to SQLAlchemy for object mapping?|Entity Framework Core and order move, no SQLAlchemy claim
+transfer|How close is Jordan's database background to working with MariaDB for reports?|SQL Server and reporting work, no MariaDB claim
+transfer|Is there anything in Jordan's projects like using LaunchDarkly to release changes?|Feature flags on migration, no product claim
+transfer|What would Jordan bring to a project using a service like Amazon Cognito for business sign-ins?|Tenant sign-in with OpenID Connect, no Cognito claim
+transfer|Our product is built in F#. Is there related language experience on the same runtime?|C# and example project, no F# claim
+project|When a report took a long time to load, what did Jordan change?|Caching slow reports
+project|How did Jordan keep older reporting systems supplied with data during the move?|Read-only legacy projections
+project|How did customers bring their own login provider to the application?|Per-tenant OpenID Connect or SSO
+project|What did Jordan do to let two storage implementations share an interface?|Repository interfaces behind one API
+project|What stopped the finance team needing to run scripts every week?|API and scheduled exports
+project|Where were directory memberships turned into permissions in the app?|Group to role mapping on tenant sign-in
+project|What was the escape plan if a release went wrong during the database switch?|Staged flags allowing rollback
+project|What web framework sat in front of the finance queries?|ASP.NET Web API
+project|How did the server keep records a user shouldn't see from being sent to the browser?|Authorization inside database query
+project|How long did splitting out the order data take, and could customers still use the service?|Six months and continued use
+behaviour|Tell me about a time Jordan took ownership of a risky change.|Led the migration and a risk mitigation
+behaviour|Can you give an example of Jordan removing repetitive work for colleagues?|Finance reporting automation
+behaviour|How has Jordan balanced a major technical change against shipping features?|Migration alongside continuing feature work
+behaviour|What evidence is there that Jordan helped decide how a team builds software?|Set technical direction for five or led migration with design detail
+behaviour|When has Jordan accommodated another team's slower timeline?|Legacy reporting projections while systems caught up
+behaviour|Show me an example of Jordan responding to customer concerns over data visibility.|Tenant access control and a concrete mechanism
+behaviour|What's an example of Jordan planning for a change to fail safely?|Flags with ability to roll back
+behaviour|Has Jordan ever taken on more responsibility at the same employer?|Backend to technical lead at Contoso, no invented promotion date
+behaviour|How has Jordan made it easier for non-engineers to get the numbers they need?|Finance reports with API or exports
+behaviour|What is the size of the group Jordan provided technical direction for?|Five, no unsupported direct reports
+mixed|Has Jordan used C# and put authorization right into a data query?|C# and tenant project query checks
+mixed|Where did Jordan combine SQL Server with a way to avoid recomputing slow results?|Reporting API and caching
+mixed|Can you show both a cloud database move and a way of undoing individual rollout steps?|Azure SQL order move and staged flags
+mixed|Did Jordan use OpenID Connect and translate groups into app roles on the same job?|Both on tenant project
+mixed|What does Jordan have to show for EF Core and Kubernetes respectively?|Order move for EF Core, occasional Kubernetes without project
+mixed|What evidence connects C# to scheduled delivery of finance data?|Reporting API and exports
+mixed|Has Jordan used Azure SQL while keeping consumers of an earlier database working?|Order move and legacy projections
+mixed|What examples show both technical leadership and a boundary between code and storage?|Led migration and repository abstraction
+mixed|Which work involved both SQL Server and parameterised queries, and who needed the results?|Fabrikam reports for finance, parameterised queries
+mixed|Can Jordan point to both OAuth experience and an actual project using Rust?|Tenant identity work, no Rust project
+unsupported|Has Jordan flown commercial aircraft professionally?|No supporting evidence
+unsupported|Does Jordan hold a qualification in civil engineering?|No supporting evidence
+unsupported|What experience does Jordan have editing documentary films?|No supporting evidence
+unsupported|Has Jordan run clinical drug trials?|No supporting evidence
+unsupported|Has Jordan built firmware for embedded sensors?|No supporting evidence
+unsupported|How many people has Jordan hired as direct reports?|No hiring or direct report count
+unsupported|Has Jordan trained speech recognition models?|No supporting evidence
+unsupported|Which search engine ranking campaigns has Jordan led?|No supporting evidence
+unsupported|Has Jordan been responsible for office network wiring?|No supporting evidence
+unsupported|Has Jordan published apps to the iOS App Store?|No supporting evidence

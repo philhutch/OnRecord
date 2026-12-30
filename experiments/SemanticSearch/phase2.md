@@ -1,0 +1,9 @@
+# Second chat trial for #134
+
+Freeze the questions, minimum facts and decision criteria before scoring. These are new wordings for the same small fictional record. Some skills and intents recur from development. Keep this set out of calibration. Reuse the 68 development rows and the same thresholds for each index. Use #136 at 160e28c866e6306c976da8711f2e0ff418cecbf0 for the chat prompt and tool descriptions in every arm. Keep all other chat settings identical. Give each eligible method only source kinds and IDs. Never include labels or excerpts.
+
+Run every question once in each arm with a fresh conversation. Compare all 60, including cases where the method supplied no suggestions. Keep repeats separate from the initial run. Rotate order across questions. Record elapsed time including search, calls, tools, input, output and cache use. Treat timing and cost as descriptive when provider caches are shared.
+
+Review answers without method names, suggestions or timing. Score each against the published sample and the final column of phase2.psv. A useful answer must cover the minimum facts, distinguish adjacent work from actual experience and avoid unsupported factual claims. A plain admission of no evidence counts for unsupported questions. Score unsupported claims separately even when the main point is correct. Contact addresses, tone and preferred wording alone do not decide factual usefulness. Count omissions as misses. An invention takes precedence if both occur.
+
+For a positive recommendation require all exact skill results unchanged, no unsupported experience claims, at least six more useful answers out of 60 than baseline, at least 20% fewer tool calls in total, search p95 under 25 ms and no rise in median end-to-end time. Also compare against word overlap. Treat the small trial as exploratory. Do not ship based on a single replay.
