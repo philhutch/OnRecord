@@ -133,7 +133,7 @@ public sealed class MatchEndpointTests : IDisposable
                 lines = new object[]
                 {
                     new { line = 1, closest = new[] { "OAuth 2.0 / OpenID Connect" }, closest_sentence = 1, closest_starts = "Implemented OpenID Connect sign-in" },
-                    new { line = 2, role = "contoso" },
+                    new { line = 2, roles = new[] { "contoso" } },
                     new { line = 3 },
                 },
             }))],

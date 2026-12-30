@@ -7,7 +7,8 @@ using OnRecord.Domain.Knowledge;
 namespace OnRecord.Application.JobMatch.Related;
 
 /// <summary>What the chat model picked for one line, all of it on record.</summary>
-internal sealed record LinePicks(KindPicks Related, KindPicks Closest, Role? Role);
+/// <param name="Roles">For a line that asks for years, the latest first.</param>
+internal sealed record LinePicks(KindPicks Related, KindPicks Closest, IReadOnlyList<Role> Roles);
 
 /// <summary>The skills and the sentence of one kind, related or closest.</summary>
 internal sealed record KindPicks(IReadOnlyList<Skill> Skills, RecordSentence? Sentence);
@@ -19,6 +20,7 @@ internal sealed record KindPicks(IReadOnlyList<Skill> Skills, RecordSentence? Se
 internal sealed partial class RelatedPicks
 {
     private const int SkillsPerKind = 2;
+    private const int RolesPerLine = 3;
 
     private readonly Dictionary<string, Skill> _skills;
     private readonly Dictionary<string, Role> _roles;
@@ -76,13 +78,13 @@ internal sealed partial class RelatedPicks
         var closestSentence = SentenceIn(entry, "closest");
         var relatedSentence = SentenceIn(entry, "related");
 
-        // Its dates beside something else that was picked would read as the years spent on that.
+        // The dates of a role beside something else that was picked would read as the years spent on that.
         var isOnlyPick = related.Count == 0 && closest.Count == 0 && relatedSentence is null && closestSentence is null;
-        var role = isOnlyPick && AsksForYears(line.Text) && TextIn(entry, "role") is { } id ? _roles.GetValueOrDefault(id) : null;
+        var roles = isOnlyPick && AsksForYears(line.Text) ? TextsIn(entry, "roles").Select(id => _roles.GetValueOrDefault(id)).OfType<Role>().Distinct() : [];
         return new LinePicks(
             new KindPicks([.. related.Take(SkillsPerKind)], relatedSentence == closestSentence ? null : relatedSentence),
             new KindPicks([.. closest.Take(SkillsPerKind)], closestSentence),
-            role);
+            [.. roles.Take(RolesPerLine).OrderByDescending(r => r.Start)]);
     }
 
     private IEnumerable<Skill> SkillsIn(JsonElement entry, string kind) =>
@@ -138,11 +140,11 @@ internal sealed partial class RelatedPicks
     private static bool IsReadable(JsonElement entry) =>
         entry.EnumerateObject().All(part => part.Name switch
         {
-            "related" or "closest" => part.Value.ValueKind is JsonValueKind.Null or JsonValueKind.String
+            "related" or "closest" or "roles" => part.Value.ValueKind is JsonValueKind.Null or JsonValueKind.String
                 || (part.Value.ValueKind == JsonValueKind.Array && part.Value.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String)),
             "related_sentence" or "closest_sentence" => NumberIn(entry, part.Name) is not null
                 || part.Value.ValueKind == JsonValueKind.Null || part.Value is { ValueKind: JsonValueKind.String } text && text.GetString()!.Length == 0,
-            "related_starts" or "closest_starts" or "role" => part.Value.ValueKind is JsonValueKind.Null or JsonValueKind.String,
+            "related_starts" or "closest_starts" => part.Value.ValueKind is JsonValueKind.Null or JsonValueKind.String,
             _ => true,
         });
 

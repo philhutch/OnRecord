@@ -317,9 +317,9 @@ public class RelatedWorkTests
     {
         var lines = await Answer(
             ["5+ yrs of backend work", "Reports for the fiscal year", "3 years of reporting"],
-            new { line = 1, role = "contoso" },
-            new { line = 2, role = "contoso" },
-            new { line = 3, role = "fabrikam" });
+            new { line = 1, roles = new[] { "contoso" } },
+            new { line = 2, roles = new[] { "contoso" } },
+            new { line = 3, roles = new[] { "fabrikam" } });
 
         var row = Assert.Single(lines[0].Related!);
         Assert.Equal((null, 0), (row.Quote, row.Skills.Count));
@@ -330,14 +330,37 @@ public class RelatedWorkTests
     }
 
     [Fact]
+    public async Task All_of_the_jobs_behind_a_line_about_years_come_in_one_row_with_the_latest_first()
+    {
+        // The latest job alone beside "ten years" would make the person look less experienced than the record does.
+        var rows = await Rows("10 years in software", new { line = 1, roles = new[] { "fabrikam", "northwind", "contoso", "fabrikam" } });
+
+        AssertSources(Assert.Single(rows!), ("role-contoso", "Contoso Ltd., 2018 to now", []), ("role-fabrikam", "Fabrikam, Inc., 2015 to 2018", []));
+    }
+
+    [Fact]
+    public void At_most_three_jobs_are_shown_for_a_line()
+    {
+        var knowledge = Knowledge() with
+        {
+            Roles = [.. Enumerable.Range(1, 4).Select(i => new Role($"job-{i}", "Contoso Ltd.", "Developer", new MonthYear(2020 - i, 1), null, null, "Built things.", []))],
+        };
+        var line = new AskedLine("10 years in software", new RecordQueries(knowledge).MatchLine("10 years in software"));
+
+        var picks = new RelatedPicks(knowledge, []).Read(LineModel.Lines(new { line = 1, roles = new[] { "job-1", "job-2", "job-3", "job-4" } }), [line]);
+
+        Assert.Equal(["job-1", "job-2", "job-3"], Assert.Single(picks)!.Roles.Select(r => r.Id));
+    }
+
+    [Fact]
     public async Task A_roles_dates_never_come_with_something_else_that_was_picked()
     {
         // Beside "Technical leadership", "2018 to now" would claim more years as a lead than the record does.
         var lines = await Answer(
             ["10 years in software, some as a lead", "5 years of guiding others", "4 years with Okta"],
-            new { line = 1, role = "contoso", related_sentence = 1, related_starts = "Backend developer, then technical" },
-            new { line = 2, role = "contoso", related = new[] { "Technical leadership" } },
-            new { line = 3, role = "contoso", closest = new[] { "OpenID Connect" } });
+            new { line = 1, roles = new[] { "contoso" }, related_sentence = 1, related_starts = "Backend developer, then technical" },
+            new { line = 2, roles = new[] { "contoso" }, related = new[] { "Technical leadership" } },
+            new { line = 3, roles = new[] { "contoso" }, closest = new[] { "OpenID Connect" } });
 
         AssertSources(Assert.Single(lines[0].Related!), ("role-contoso", "Contoso Ltd.", []));
         Assert.Equal(["Technical leadership"], Assert.Single(lines[1].Related!).Skills);
@@ -369,7 +392,7 @@ public class RelatedWorkTests
             related_starts = "Ran a Kafka cluster",
             closest = new[] { "RabbitMQ" },
             closest_sentence = 0,
-            role = "northwind",
+            roles = new[] { "northwind" },
         });
 
         Assert.Empty(rows!);
@@ -684,7 +707,7 @@ public class RelatedWorkTests
             new { line = 1, related = new[] { "OpenID Connect" }, related_sentence = 8, related_starts = "Implemented OpenID Connect sign-in" },
             new { line = 2, closest = new[] { "Kubernetes" } },
             new { line = 3 },
-            new { line = 4, role = "contoso" },
+            new { line = 4, roles = new[] { "contoso" } },
             new { line = 5, closest = new[] { "C#" }, closest_sentence = 10, closest_starts = "Built a REST API" }));
 
         var result = await Match(model).MatchAsync(Paste("C# and identity management", "Nomad", "Kafka", "5+ years in software", "Java", "Terraform"));

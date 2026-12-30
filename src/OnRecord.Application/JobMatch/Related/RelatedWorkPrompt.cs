@@ -46,7 +46,7 @@ internal sealed class RelatedWorkPrompt
                             closest = new { type = "array", items = new { type = "string" }, description = "Up to two skills that are close, each by its name in quotes in the list and nothing else. Leave out when there are none." },
                             closest_sentence = new { type = "integer", description = "The number of the one sentence that shows the close work best." },
                             closest_starts = new { type = "string", description = "The first four words of that sentence, copied exactly." },
-                            role = new { type = "string", description = "Only for a line that asks for years: the id of the role that fits it best." },
+                            roles = new { type = "array", items = new { type = "string" }, description = "Only for a line that asks for years: the ids of up to three roles that fit it, the latest first." },
                         },
                         required = new[] { "line" },
                     },
@@ -102,7 +102,7 @@ internal sealed class RelatedWorkPrompt
         2. Compare that with every skill and every sentence on the record. Much of the work is only in the sentences.
         3. Under related, give up to two related skills, and the one sentence that shows the work best. When no skill covers the work, give the sentence on its own. When no sentence shows the work by itself, give the skills on their own.
         4. Under closest, do the same for work that is close. When a line asks for a product, language, framework or method that isn't on the record, look for the ones that do the same job. One programming language does the same job as another that is used for the same kind of software. A different one is always closest, never related. The one exception is a line that says itself that any other of the same kind will do: a skill of that kind is then what the line asks for, so it is related.
-        5. When a line asks for a number of years, give the id of the role that fits it best. When only part of that job fits, such as leading a team, give the sentence that says so instead.
+        5. When a line asks for a number of years, give the ids of the roles that fit it, up to three and the latest first, because the years add up over all of them. When only part of a job fits, such as leading a team, give the sentence that says so instead.
         Give a skill by its name in quotes, without its other names. Give a sentence by its number and its first four words, copied exactly.
 
         Leaving out real experience is a worse mistake than showing something that turns out to be a loose fit. So when you aren't sure whether something is close enough, include it as closest, and when you aren't sure whether it is related or close, call it closest. When two skills fit equally well, give the one that a project shows.

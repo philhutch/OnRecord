@@ -71,7 +71,7 @@ public sealed class RelatedWork
     internal IReadOnlyList<RelatedRow> RowsFor(LinePicks picks, IReadOnlyList<ShowingProject> found, IReadOnlyDictionary<string, double>? closeness) =>
     [
         .. RowsOf(RelatedLink.Related, picks.Related, found, closeness),
-        .. picks.Role is { } role ? [new RelatedRow(RelatedLink.Related, [], null, [SourceFor(role, $"{role.Employer}, {YearsOf(role)}")], [])] : (RelatedRow[])[],
+        .. picks.Roles.Count > 0 ? [new RelatedRow(RelatedLink.Related, [], null, [.. picks.Roles.Select(r => SourceFor(r, $"{r.Employer}, {YearsOf(r)}"))], [])] : (RelatedRow[])[],
         .. RowsOf(RelatedLink.Closest, picks.Closest, found, closeness),
     ];
 

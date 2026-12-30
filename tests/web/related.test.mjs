@@ -140,6 +140,16 @@ describe("the introduction", () => {
       ["C#", "AI didn't get to this line.", "Kafka", "AI didn't get to this line."]);
     await context.close();
   });
+
+  test("puts all of the jobs behind a line about years in one row", async () => {
+    const jobs = [["Contoso Ltd., 2018 to now", "contoso"], ["Fabrikam, Inc., 2015 to 2018", "fabrikam"], ["Northwind, 2009 to 2015", "northwind"]]
+      .map(([title, id]) => ({ kind: "role", title, anchor: "role-" + id, skills: [] }));
+    const { context, page } = await show([withRelated(line("Fifteen years in software"), pick("related", [], jobs))]);
+    assert.deepEqual(await picks(page, "Fifteen years"), ["Related, picked by AI: Contoso Ltd., 2018 to now Fabrikam, Inc., 2015 to 2018 Northwind, 2009 to 2015"]);
+    assert.deepEqual(await page.$$eval("[data-match-related] a", (links) => links.map((link) => link.getAttribute("href"))),
+      ["contoso", "fabrikam", "northwind"].map((id) => "https://jordan.example/resume/#role-" + id));
+    await context.close();
+  });
 });
 
 describe("the next question", () => {
