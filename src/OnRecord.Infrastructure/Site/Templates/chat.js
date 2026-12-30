@@ -1674,11 +1674,12 @@
       var showProjects = projectList(part);
       var addNote = repeater(part, "[data-match-note]");
       var ask = part.querySelector("[data-ask]");
-      var close = workToAskAbout(line);
-      if (ask && close && ask.hasAttribute("data-ask-related")) {
-        ask.setAttribute("data-ask", ask.getAttribute("data-ask-related"));
+      var work = workToAskAbout(line);
+      var askAboutIt = ask && work ? ask.getAttribute("data-ask-" + work.link) : null;
+      if (askAboutIt) {
+        ask.setAttribute("data-ask", askAboutIt);
       }
-      fill(part, { line: line.text, words: listed(words.map(function (place) { return line.text.slice(place.start, place.end); })), work: close || "" });
+      fill(part, { line: line.text, words: listed(words.map(function (place) { return line.text.slice(place.start, place.end); })), work: work ? work.name : "" });
       highlight(part.querySelector("[data-match-text]"), line.text, words);
       only(part, "[data-ask]", ask && line.text.length <= LONGEST_LINE_TO_ASK
         && (maxQuestion <= 0 || questionOf(ask).length <= maxQuestion));
@@ -1770,7 +1771,7 @@
   // from. Null when there is none. A role without a sentence only answers a line about years.
   function workToAskAbout(line) {
     var work = (line.related || []).find(function (row) { return row.skills.length || row.quote; });
-    return work ? listed(work.skills.length ? work.skills : [work.sources[0].title]) : null;
+    return work ? { link: work.link, name: listed(work.skills.length ? work.skills : [work.sources[0].title]) } : null;
   }
 
   function isEvidenced(match) {

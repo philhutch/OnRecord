@@ -140,9 +140,11 @@
     <li>
       <div class="onrecord-match-line">
         <p data-match-line><span data-match-text></span> <span class="onrecord-match-extra" data-match-optional>(nice to have)</span></p>
-        <!-- data-ask-related is the question when AI picked something: {work} is the skills, or else the project or employer. -->
+        <!-- data-ask-related and data-ask-closest are the questions when AI picked something: {work} is the skills, or else the project or
+             employer. "Close" is only for work that is similar: asked that way about related work, the chat says that it is something else. -->
         <button type="button" class="onrecord-text-button" data-ask='The posting asks for "{line}". Does {{name}} have that?'
-          data-ask-related='The posting asks for "{line}". What has {{name}} done that&#39;s close, such as {work}?' aria-label="Ask about this: {line}">Ask about this</button>
+          data-ask-related='The posting asks for "{line}". What has {{name}} done along those lines, such as {work}?'
+          data-ask-closest='The posting asks for "{line}". What has {{name}} done that&#39;s close, such as {work}?' aria-label="Ask about this: {line}">Ask about this</button>
       </div>
       <p class="onrecord-visually-hidden" data-match-words>Matched: {words}.</p>
       <div class="onrecord-match-shown" data-match-shown>

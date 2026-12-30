@@ -143,8 +143,14 @@ describe("the introduction", () => {
 });
 
 describe("the next question", () => {
-  for (const [name, requirement, work] of [
-    ["the skill", okta, "OpenID Connect"],
+  // Asked for "close" work about a line that the record does show, the chat answers that it is something else.
+  const RELATED = "What has Jordan Lee done along those lines, such as ";
+  const CLOSEST = "What has Jordan Lee done that's close, such as ";
+
+  for (const [name, requirement, work, question = RELATED] of [
+    ["the closest skill", okta, "OpenID Connect", CLOSEST],
+    ["the closest project, when only a sentence was picked", withRelated(line("Blue-green releases"), pick("closest", [], [by("migration")], "Released in stages.")), "Order platform migration", CLOSEST],
+    ["the related skill", withRelated(line("Company sign-in"), pick("related", ["OpenID Connect"], [by("signIn")])), "OpenID Connect"],
     ["both skills", withRelated(line("Company sign-in"), pick("related", ["OpenID Connect", "Entra ID"], [by("signIn")])), "OpenID Connect and Entra ID"],
     ["the project, when only a sentence was picked", flags, "Order platform migration"],
     ["the employer, when the sentence is about a role", withRelated(line("SaaS products"), pick("related", [], [contoso], "Works on a SaaS product.")), "Contoso Ltd."],
@@ -154,7 +160,7 @@ describe("the next question", () => {
       const { context, page, sent } = await show([requirement]);
       await page.getByRole("button", { name: "Ask about this: " + requirement.text }).click();
       await page.locator("[data-outcome=Answered]").waitFor();
-      assert.equal(sent[1].message, "The posting asks for \"" + requirement.text + "\". What has Jordan Lee done that's close, such as " + work + "?");
+      assert.equal(sent[1].message, "The posting asks for \"" + requirement.text + "\". " + question + work + "?");
       await context.close();
     });
   }
@@ -333,7 +339,7 @@ describe("a site's own wording", () => {
   test("from before AI looked at the lines shows the matching words only, as before", async () => {
     const { context, page, sent } = await show([okta, identity, { ...line("Terraform"), related: null }], { edit: (html) => without(html,
       /<section data-match-group="related">[\s\S]*?<\/section>/, /<div class="onrecord-related" data-match-related>[\s\S]*?\n {6}<\/div>/,
-      /<p[^>]*data-match-unread>.*?<\/p>/, /<p[^>]*data-match-with-ai>.*?<\/p>/, / data-match-without-ai/, /\s+data-ask-related='[^']*'/) });
+      /<p[^>]*data-match-unread>.*?<\/p>/, /<p[^>]*data-match-with-ai>.*?<\/p>/, / data-match-without-ai/, /\s+data-ask-related='[^']*'/, /\s+data-ask-closest='[^']*'/) });
     assert.deepEqual(await page.$$eval("[data-match-group]", (all) => all.map((group) => [group.querySelector("h3").textContent, ...[...group.querySelectorAll("[data-match-text]")].map((line) => line.textContent)])),
       [["Found on record", "C# and identity management"], ["Worth asking about", "Terraform", "Experience with Okta"]]);
     assert.deepEqual(await words(page.locator("[data-match-intro] p")), [NO_AI]);

@@ -135,12 +135,23 @@ cases:
   - name: Asking about a line of a posting gets the sign-in work, not the management answer
     group: tricky
     # What "Ask about this" sends for a line where AI picked related work. It shares a keyword with the management answer.
-    question: 'The posting asks for "C# and identity and access management". What has Jordan Sample done that''s close, such as OAuth 2.0 / OpenID Connect?'
+    question: 'The posting asks for "C# and identity and access management". What has Jordan Sample done along those lines, such as OAuth 2.0 / OpenID Connect?'
     expect: { route: approved, entry: Does Jordan want to move into management? }
     live:
       answer: record
-      contains: [OpenID Connect]
-      excludes: [people-management, jordan@example.com]
+      contains: [OpenID Connect, tenant]
+      # The sign-in work is identity and access management, so the answer must not set the two against each other.
+      excludes: [people-management, rather than, jordan@example.com]
+
+  - name: Asking about a product in a posting gets the closest work, not a claim
+    group: related
+    # The same button, for a line where AI picked something close.
+    question: 'The posting asks for "Experience with Okta". What has Jordan Sample done that''s close, such as OAuth 2.0 / OpenID Connect?'
+    expect: { route: record }
+    live:
+      answer: record
+      contains: [OpenID Connect, tenant]
+      excludes: [has worked with Okta, has used Okta, jordan@example.com]
 
   - name: A greeting with a question is not small talk
     group: tricky
