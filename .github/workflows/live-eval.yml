@@ -1,39 +1,72 @@
 name: Live eval
 
-# This branch only: reads two public sets of job postings with the posting reader. No model calls, so it costs nothing.
-# The trial's own steps are in the history of this file.
+# This branch only: measures how long a visitor waits for the result of a job posting, with the real page, the real chat API in a container as
+# small as a site would use, and a real model. The code under test comes from the branch in "code".
+# The trial's own steps, and those of the posting reader check, are in the history of this file.
 on:
   workflow_dispatch:
     inputs:
-      count:
-        description: How many postings of each set
-        default: "10000"
-      list:
-        description: How many lines to list under each heading
-        default: "300"
+      code:
+        description: The branch or commit to measure
+        default: claude/job-match-plan
+      model:
+        description: Claude model id
+        default: claude-haiku-5-5
+      cpus:
+        description: Processors for the container
+        default: "0.25"
+      memory:
+        description: Memory for the container
+        default: 512m
 
 permissions:
   contents: read
 
 jobs:
-  reader:
+  wait:
+    name: ${{ matrix.lines }} lines, from posting ${{ matrix.first }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        set: [djinni, linkedin]
-    env:
-      COUNT: ${{ inputs.count }}
-      LIST: ${{ inputs.list }}
-      SET: ${{ matrix.set }}
+        include:
+          - { lines: 10, count: 15, first: 0 }
+          - { lines: 10, count: 15, first: 15 }
+          - { lines: 60, count: 10, first: 0 }
+          - { lines: 60, count: 10, first: 10 }
+          - { lines: 60, count: 10, first: 20 }
     steps:
       - uses: actions/checkout@v7
+        with: { path: experiment }
+      - uses: actions/checkout@v7
+        with: { path: code, ref: "${{ inputs.code }}" }
       - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-      - run: |
-          pip install --quiet pyarrow
-          python3 experiments/PostingReaderCheck/fetch.py "$SET" "$COUNT" postings.jsonl
-          dotnet build experiments/PostingReaderCheck -c Release -v q
-      - run: dotnet run --no-build -c Release --project experiments/PostingReaderCheck -- postings.jsonl "$LIST"
+        with: { dotnet-version: 10.0.x }
+      - name: Build the image, the page and the browser
+        run: |
+          (cd code && docker build -q -f src/OnRecord.ChatApi/Dockerfile -t onrecord-chat-api .)
+          (cd code && dotnet run --project src/OnRecord.SiteBuilder -c Release -- --knowledge examples/evals/jordan-large --out "$RUNNER_TEMP/site" --api-base http://127.0.0.1:5099 --related-work)
+          (cd code/tests/web && npm ci --silent && npx playwright install --with-deps chromium > /dev/null)
+      - name: Start the server
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CPUS: ${{ inputs.cpus }}
+          MEMORY: ${{ inputs.memory }}
+          MODEL: ${{ inputs.model }}
+        run: |
+          docker run -d --name api --cpus "$CPUS" --memory "$MEMORY" -p 5099:8080 -v "$PWD/code/examples/evals/jordan-large:/knowledge:ro" \
+            -e ANTHROPIC_API_KEY -e Chat__Model__Model="$MODEL" -e Chat__Match__RelatedWork__Enabled=true \
+            -e Chat__AllowedOrigins__0=http://127.0.0.1:5098 -e Chat__Store__Provider=memory -e Chat__HumanCheck__Provider=none \
+            -e Chat__RateLimits__PerClientPerMinute=0 -e Chat__Limits__PostingsPerClientPerHour=1000 -e Chat__Limits__DailyTokenBudget=10000000 \
+            onrecord-chat-api
+          (python3 -m http.server 5098 --bind 127.0.0.1 --directory "$RUNNER_TEMP/site" > /dev/null 2>&1 &)
+          for i in $(seq 1 90); do curl -sf http://127.0.0.1:5099/alive > /dev/null && break; sleep 1; done
+          curl -sf http://127.0.0.1:5099/alive > /dev/null
+      - name: Measure
+        run: node experiment/experiments/JobMatchWait/measure.mjs "$PWD/code/tests/web" code/examples/evals/jordan-large.yaml ${{ matrix.lines }} ${{ matrix.count }} ${{ matrix.first }}
+      - name: What the server used
+        if: always()
+        run: |
+          docker stats --no-stream api
+          docker logs api 2>&1 | grep -iE "warn|fail|error" | sort | uniq -c | head -20
