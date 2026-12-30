@@ -22,10 +22,9 @@ public sealed class PostingEvaluator
     /// </summary>
     public const int Runs = 3;
 
-    private readonly CountingChatModel _model;
-    private readonly MatchJobPosting _match;
+    private readonly IChatModel _model;
     private readonly PostingScore _score;
-    private readonly ConcurrentQueue<string> _errors = new();
+    private readonly Func<IChatModel, Action<Exception>, MatchJobPosting> _matchWith;
 
     public PostingEvaluator(
         IChatModel model,
@@ -39,11 +38,11 @@ public sealed class PostingEvaluator
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(knowledge);
         ArgumentNullException.ThrowIfNull(options);
-        _model = new CountingChatModel(model);
+        _model = model;
         _score = new PostingScore(knowledge);
         var queries = new RecordQueries(knowledge);
-        var related = new RelatedWork(knowledge, queries, _model, usageGuard, options.RelatedWork, onFailure: ex => _errors.Enqueue($"{ex.GetType().Name}: {ex.Message}"));
-        _match = new MatchJobPosting(queries, usageGuard, log, chatOptions, options, search: search, related: related);
+        _matchWith = (counted, onFailure) => new MatchJobPosting(
+            queries, usageGuard, log, chatOptions, options, search: search, related: new RelatedWork(knowledge, queries, counted, usageGuard, options.RelatedWork, onFailure: onFailure));
     }
 
     /// <summary>Runs the postings one at a time, calling <paramref name="progress"/> after each.</summary>
@@ -70,27 +69,30 @@ public sealed class PostingEvaluator
     {
         ArgumentNullException.ThrowIfNull(posting);
         IReadOnlyList<EvalPostingLine> lines = backwards ? [.. posting.Lines.Reverse()] : posting.Lines;
-        _model.Reset();
-        _errors.Clear();
+
+        // Of this run alone, because a call that is given up on can still end during the next one.
+        var model = new CountingChatModel(_model);
+        var errors = new ConcurrentQueue<string>();
+        var match = _matchWith(model, ex => errors.Enqueue($"{ex.GetType().Name}: {ex.Message}"));
         var started = Stopwatch.GetTimestamp();
         IReadOnlyList<MatchedRequirement> matched = [];
         try
         {
-            var result = await _match.MatchAsync(new JobPosting(TextOf(lines), null, LiveEvaluator.ClientKey), cancellationToken).ConfigureAwait(false);
+            var result = await match.MatchAsync(new JobPosting(TextOf(lines), null, LiveEvaluator.ClientKey), cancellationToken).ConfigureAwait(false);
             matched = result.Requirements;
             if (result.Outcome != JobMatchOutcome.Matched)
             {
-                _errors.Enqueue($"Outcome was {result.Outcome}: {result.Answer}");
+                errors.Enqueue($"Outcome was {result.Outcome}: {result.Answer}");
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            _errors.Enqueue($"{ex.GetType().Name}: {ex.Message}");
+            errors.Enqueue($"{ex.GetType().Name}: {ex.Message}");
         }
 
-        var usage = _model.UsageOver(Stopwatch.GetElapsedTime(started));
+        var usage = model.UsageOver(Stopwatch.GetElapsedTime(started));
         return new EvalPostingResult(
-            posting, run, backwards, [.. lines.Select((line, i) => _score.Check(line, matched.ElementAtOrDefault(i)?.Related))], [.. _errors], usage);
+            posting, run, backwards, [.. lines.Select((line, i) => _score.Check(line, matched.ElementAtOrDefault(i)?.Related))], [.. errors], usage);
     }
 
     /// <summary>The posting's text. <see cref="EvalSuiteValidator"/> checks that each line of it is read as one requirement.</summary>

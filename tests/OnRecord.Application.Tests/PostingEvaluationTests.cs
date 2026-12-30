@@ -254,6 +254,47 @@ public class PostingEvaluationTests
         Assert.All(result.Lines, l => Assert.Equal("the chat model didn't get to it", l.Failure));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_call_that_ends_too_late_counts_for_no_other_run(bool fails)
+    {
+        var model = new LateModel(fails);
+        var evaluator = new PostingEvaluator(
+            model, RelatedWorkTests.Knowledge(), new FakeGuard(), new FakeLog(), new ChatOptions(), new JobMatchOptions { RelatedWork = { TimeLimitSeconds = 1 } });
+
+        var late = await evaluator.RunAsync(Suite.Postings[0], 1, backwards: false);
+        var next = await evaluator.RunAsync(Suite.Postings[0], 3, backwards: false);
+
+        Assert.False(late.Complete);
+        Assert.Equal((1, 0L), (late.Usage.ModelCalls, late.Usage.InputTokens));
+        Assert.True(next.Complete);
+        Assert.Empty(next.Errors);
+        Assert.Equal((1, 10L), (next.Usage.ModelCalls, next.Usage.InputTokens));
+    }
+
+    /// <summary>Its first call doesn't stop when it should. It ends during the second, which leaves it the time to be counted.</summary>
+    private sealed class LateModel(bool fails) : IChatModel
+    {
+        private readonly TaskCompletionSource _second = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _calls;
+
+        public int MaxOutputTokens => 100;
+
+        public async Task<ChatModelReply> CompleteAsync(ChatRequest request, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _calls) == 1)
+            {
+                await _second.Task;
+                return fails ? throw new InvalidOperationException("Too late") : LineModel.Lines() with { Usage = new ChatUsage(1000, 0) };
+            }
+
+            _second.SetResult();
+            await Task.Delay(200, cancellationToken);
+            return LineModel.Lines(new { line = 1 }, new { line = 2 }, new { line = 3 }) with { Usage = new ChatUsage(10, 0) };
+        }
+    }
+
     [Fact]
     public void The_report_shows_every_pick_and_marks_the_ones_that_are_not_listed()
     {
