@@ -242,6 +242,8 @@
     var pasting = false;
     var cameFrom = null;
     var tooLong = false;
+    // Whether the status says that a few words had no room in the ask box.
+    var noRoom = false;
     var state = load();
 
     if (composer) {
@@ -271,7 +273,13 @@
         ask(question.value);
       }
     });
-    question.addEventListener("input", updateCounter);
+    question.addEventListener("input", function () {
+      updateCounter();
+      if (noRoom) {
+        noRoom = false;
+        clearStatus();
+      }
+    });
     // Start the human check while the visitor types, so the first answer isn't kept waiting for it.
     question.addEventListener("focus", function () {
       check.warmUp();
@@ -451,7 +459,7 @@
         return;
       }
       if (maxLength > 0 && text.length > maxLength) {
-        setStatus("Please keep your question under " + maxLength + " characters.", "error");
+        sayTooLongToAsk();
         return;
       }
 
@@ -703,14 +711,35 @@
       (element.isConnected && element.getClientRects().length ? element : question).focus({ preventScroll: true });
     }
 
-    // The ask box would cut a whole posting at its limit without a word, so the paste box takes all of it instead.
+    // The ask box would cut what it has no room for without a word. So the paste box takes a posting, or a part of one, whole, and a few
+    // words stay out with a line that says why. When those are typed, the browser stops at the limit, and the counter shows it.
     function takeLongText(event) {
       var data = event.clipboardData || event.dataTransfer;
-      var text = (data ? data.getData("text/plain") : event.data || "").replace(/\r\n?/g, "\n").trim();
-      if (maxLength > 0 && text.length > maxLength) {
+      var text = (data ? data.getData("text/plain") : event.data || "").replace(/\r\n?/g, "\n").trimEnd();
+      if (maxLength <= 0 || event.isComposing || lengthWith(text, event) <= maxLength) {
+        return;
+      }
+
+      text = text.trim();
+      if (text.length > 200 || text.indexOf("\n") >= 0) {
         event.preventDefault();
         openPasteBox({ text: text, why: "That was too long for a chat question, so it's ready to match as a job posting." });
+      } else if (event.type === "paste" || /^insertFrom(Drop|Paste|Yank)$/.test(event.inputType)) {
+        event.preventDefault();
+        noRoom = true;
+        sayTooLongToAsk();
       }
+    }
+
+    // How long the question gets with a text put in. The text takes the place of what is selected, unless it is dropped beside it. When the
+    // selection itself is moved, the browser has already taken it out.
+    function lengthWith(text, event) {
+      var selected = event.inputType === "insertFromDrop" ? 0 : question.selectionEnd - question.selectionStart;
+      return question.value.length - selected + text.length;
+    }
+
+    function sayTooLongToAsk() {
+      setStatus("Please keep your question under " + maxLength + " characters.", "error");
     }
 
     // Counts what is in the paste box. Over the limit nothing is cut: the counter says by how much, and the button waits.

@@ -123,7 +123,8 @@ describe("the paste box", () => {
     await context.close();
   });
 
-  for (const [name, put] of [
+  // The ways text gets into the ask box without being typed.
+  const WAYS = [
     ["pasted", async (page, text) => {
       await page.evaluate((text) => navigator.clipboard.writeText(text), text);
       await page.keyboard.press("ControlOrMeta+V");
@@ -139,7 +140,8 @@ describe("the paste box", () => {
       data.setData("text/plain", text);
       document.querySelector("[data-question]").dispatchEvent(new InputEvent("beforeinput", { inputType: "insertFromDrop", dataTransfer: data, cancelable: true, bubbles: true }));
     }, text)],
-  ]) {
+  ];
+  for (const [name, put] of WAYS) {
     test("gets a whole posting that is " + name + " into the ask box, uncut, and says why", async () => {
       const { context, page } = await start([simple], { permissions: ["clipboard-read", "clipboard-write"] });
       await page.fill("[data-question]", "Does Jordan fit this? ");
@@ -157,6 +159,105 @@ describe("the paste box", () => {
       await context.close();
     });
   }
+
+  // The box can hold 1,000 characters. What is in it counts too, and a selection makes room.
+  const PART = "What you'll bring\n- C#\n" + "- Orders that arrive on time\n".repeat(30).trim();
+  for (const [name, put] of WAYS) {
+    test("gets a posting that is " + name + " into the ask box when what is there leaves no room for it", async () => {
+      const { context, page } = await start([simple], { permissions: ["clipboard-read", "clipboard-write"] });
+      const typed = "x".repeat(1000 - PART.length + 1);
+      await page.fill("[data-question]", typed);
+      await put(page, PART);
+
+      assert.ok(PART.length > 200 && PART.length < 1000);
+      assert.equal(await page.inputValue("[data-posting]"), PART);
+      assert.equal(await status(page), "That was too long for a chat question, so it's ready to match as a job posting.");
+      await page.click("[data-action=chat]");
+      assert.equal(await page.inputValue("[data-question]"), typed);
+      await context.close();
+    });
+  }
+
+  for (const [name, put] of WAYS.filter(([name]) => !name.includes("keyboard"))) {
+    test("keeps a few words that are " + name + " out of a full ask box, and says why", async () => {
+      const { context, page } = await start([simple], { permissions: ["clipboard-read", "clipboard-write"] });
+      await page.fill("[data-question]", "x".repeat(995));
+      await put(page, "\nKafka, C# and .NET\n");
+      assert.equal(await page.inputValue("[data-question]"), "x".repeat(995));
+      assert.equal(await status(page), "Please keep your question under 1000 characters.");
+      assert.equal(await page.isHidden("[data-job-form]"), true);
+
+      await page.keyboard.press("Backspace");
+      assert.equal(await status(page), "");
+      await context.close();
+    });
+  }
+
+  for (const [name, part] of [["short list", "C#\nKafka"], ["long paragraph", "You will build the services behind our order platform. ".repeat(4).trim()]]) {
+    test("takes a " + name + " that the ask box has no room for", async () => {
+      const { context, page } = await start([simple], { permissions: ["clipboard-read", "clipboard-write"] });
+      await page.fill("[data-question]", "x".repeat(995));
+      await WAYS[0][1](page, part);
+      assert.equal(await page.inputValue("[data-posting]"), part);
+      assert.equal(await page.inputValue("[data-question]"), "x".repeat(995));
+      await context.close();
+    });
+  }
+
+  test("lets a paste take the place of what is selected in the ask box", async () => {
+    const { context, page } = await start([simple], { permissions: ["clipboard-read", "clipboard-write"] });
+    await page.fill("[data-question]", "x".repeat(990));
+    await page.press("[data-question]", "ControlOrMeta+A");
+    await page.evaluate((text) => navigator.clipboard.writeText(text), PART + "\n".repeat(400));
+    await page.keyboard.press("ControlOrMeta+V");
+    assert.equal((await page.inputValue("[data-question]")).trim(), PART);
+    assert.equal(await page.isHidden("[data-job-form]"), true);
+    await context.close();
+  });
+
+  test("counts what is selected when a text is dropped beside it", async () => {
+    const { context, page } = await start([simple]);
+    await page.fill("[data-question]", "x".repeat(990));
+    await page.press("[data-question]", "ControlOrMeta+A");
+    await WAYS.find(([name]) => name === "dropped")[1](page, PART);
+    assert.equal(await page.inputValue("[data-posting]"), PART);
+    await context.close();
+  });
+
+  test("lets words be moved within a full ask box", async () => {
+    const { context, page } = await start([simple]);
+    await page.fill("[data-question]", "Kafka " + "word ".repeat(198).trim());
+    const box = await page.locator("[data-question]").boundingBox();
+    await page.$eval("[data-question]", (question) => { question.scrollTop = 0; question.setSelectionRange(0, 0); });
+    await page.mouse.dblclick(box.x + 30, box.y + 26);
+    assert.equal(await page.evaluate(() => String(window.getSelection()).trim()), "Kafka");
+    await page.mouse.move(box.x + 30, box.y + 26);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 200, box.y + 30, { steps: 5 });
+    await page.mouse.up();
+    const value = await page.inputValue("[data-question]");
+    assert.match(value, /^\s?word .*Kafka/);
+    assert.equal(value.match(/word/g).length, 198);
+    assert.equal(await status(page), "");
+    assert.equal(await page.isHidden("[data-job-form]"), true);
+    await context.close();
+  });
+
+  test("leaves typing in a full ask box to the browser's own limit", async () => {
+    const { context, page } = await start([simple]);
+    await page.fill("[data-question]", "x".repeat(998));
+    await page.keyboard.type("yyyy");
+    // A phone's keyboard puts in whole words.
+    await page.keyboard.insertText("another word");
+    // While it puts a text together, each event has all of that text, although most of it is in the box already.
+    await page.$eval("[data-question]", (question, data) =>
+      question.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertCompositionText", data, isComposing: true, bubbles: true })), "word ".repeat(50));
+    assert.equal(await page.inputValue("[data-question]"), "x".repeat(998) + "yy");
+    assert.equal(await page.textContent("[data-counter]"), "1000 of 1000 characters");
+    assert.equal(await status(page), "");
+    assert.equal(await page.isHidden("[data-job-form]"), true);
+    await context.close();
+  });
 
   test("leaves a shorter paste in the ask box", async () => {
     const { context, page } = await start([simple], { permissions: ["clipboard-read", "clipboard-write"] });

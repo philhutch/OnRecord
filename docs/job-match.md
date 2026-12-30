@@ -36,7 +36,7 @@ Okta is only an example of what someone might ask for. It is a test, and is neve
 ## What the visitor sees
 
 1. **Open.** The "Match Jordan Sample to my job posting" chip swaps the ask box for a paste box. "Back to chat" returns with nothing lost.
-2. **Or paste into the chat.** The ask box would cut a long paste at 1,000 characters without a word. Instead, the whole text opens in the paste box, with a line that says why. The script reads the paste itself, before the ask box can cut it.
+2. **Or paste into the chat.** The ask box would cut a long paste at 1,000 characters, with what is in it already, without a word. Instead, the whole pasted text opens in the paste box, with a line that says why. The script reads the paste itself, before the ask box can cut it.
 3. **Result.** It appears in the chat, so it is saved, copied and cleared with it. The visitor's message shows the posting's first line, shortened to about 80 characters, with the rest folded away. Required lines come before nice-to-have ones. The heading is "What's on record for this posting", with no count such as "6 of 9", because a count reads as a score.
 
 | Group | What is in it | What each line shows |
@@ -369,7 +369,7 @@ The first part has tests for these:
 The page has browser tests for these:
 
 - No text in the result says or implies that a requirement is met, or that the record doesn't mention something.
-- A posting over 8,000 characters stays whole in the paste box, and so does one that is pasted into the ask box.
+- A posting over 8,000 characters stays whole in the paste box, and so does one that is pasted into the ask box, also when the ask box only lacks the room because of what is in it.
 - "Ask about this" sends only the chosen line of the posting.
 - A posting with HTML in it, or with the page's own `{line}`, shows as it was written.
 - A result looks the same after coming back to the page, and after "New chat" and "Undo".
