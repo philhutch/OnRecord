@@ -246,7 +246,7 @@ public class PostingEvaluationTests
         {
             _score.Check(SignIn, [Row(RelatedLink.Related, ["OpenID Connect", "Kubernetes"], "Built internal reporting tools.")]),
             _score.Check(French, []),
-            _score.Check(Years, [Role("fabrikam")]),
+            _score.Check(Years, [Role("contoso") with { Sources = [.. Role("contoso").Sources, .. Role("fabrikam").Sources] }]),
         };
 
         EvalReport.WritePosting(output, new EvalPostingResult(posting, 2, true, lines, ["A reason"], new LiveUsage(1, ["relate_lines"], 9000, 2000, TimeSpan.FromSeconds(8.14))));
@@ -259,8 +259,8 @@ public class PostingEvaluationTests
                 MISS  Single sign-on with company accounts: the sentence isn't listed as fitting
                         related: OpenID Connect, ? Kubernetes  "? Built internal reporting tools."  [Order platform migration]
                 ok    Fluent in French
-                MISS  5+ years of development: not all of the jobs
-                        related: [? fabrikam]
+                ok    5+ years of development
+                        related: [contoso; ? fabrikam]
             Job postings: 1 of 2 limits kept
               FAIL  Right: 9 of 11 (at least 10)
               PASS  Wrong: 1 of 11 (at most 1)

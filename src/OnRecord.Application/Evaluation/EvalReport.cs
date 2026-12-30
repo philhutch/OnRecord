@@ -74,7 +74,11 @@ public static class EvalReport
             foreach (var row in line.Rows ?? [])
             {
                 var quote = row.Quote is null ? "" : $"\"{Marked(row.Quote)}\"";
-                var source = row.Sources.Count == 0 ? "" : $"[{(row.Quote is null && row.Skills.Count == 0 ? Marked(row.Sources[0].Title) : row.Sources[0].Title)}]";
+
+                // The first project says enough about a skill. Jobs are the pick itself, so all of them count.
+                var isJobs = row.Quote is null && row.Skills.Count == 0;
+                var sources = isJobs ? row.Sources.Select(s => Marked(s.Title)) : row.Sources.Take(1).Select(s => s.Title);
+                var source = row.Sources.Count == 0 ? "" : $"[{string.Join("; ", sources)}]";
                 var parts = new[] { string.Join(", ", row.Skills.Select(Marked)), quote, source }.Where(p => p.Length > 0);
                 output.WriteLine($"            {(row.Link == RelatedLink.Related ? "related" : "closest")}: {string.Join("  ", parts)}");
             }
