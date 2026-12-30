@@ -16,5 +16,6 @@
     <ProjectReference Include="../../src/OnRecord.Infrastructure.AzureIdentity/OnRecord.Infrastructure.AzureIdentity.csproj" />
     <ProjectReference Include="../../src/OnRecord.Infrastructure.AzureTables/OnRecord.Infrastructure.AzureTables.csproj" />
     <None Include="../../examples/**/*" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../scripts/privacy-check.sh" Link="scripts/privacy-check.sh" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -30,55 +30,64 @@ fi
 secrets='sk-ant-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|AccountKey=[A-Za-z0-9+/=]{20,}|SharedAccessSignature=|-----BEGIN [A-Z ]*PRIVATE KEY-----'
 
 if [ "$mode" = "--all" ]; then
-  git ls-files > "$work/files"
+  git ls-files -z > "$work/files"
 else
-  git diff --cached --name-only --diff-filter=ACMR > "$work/files"
+  git diff --cached --name-only --diff-filter=ACMR -z > "$work/files"
 fi
 
+cat <<'EOF' > "$work/expand.sh"
 expand_paths() {
-  cat "$1"
-  tr '/._-' '    ' < "$1"
-  sed -e 's/\([a-z0-9]\)\([A-Z]\)/\1 \2/g' -e 's/\([A-Z]\)\([A-Z][a-z]\)/\1 \2/g' < "$1" | tr '/._-' '    '
+  tr '\000' '\n' < "$1"
+  tr '\000' '\n' < "$1" | tr '/._-' '    '
+  tr '\000' '\n' < "$1" | sed -e 's/\([a-z0-9]\)\([A-Z]\)/\1 \2/g' -e 's/\([A-Z]\)\([A-Z][a-z]\)/\1 \2/g' | tr '/._-' '    '
 }
+EOF
+. "$work/expand.sh"
 
 check_paths=0
-if [ -s "$terms" ] && expand_paths "$work/files" | grep -q -i -w -F -f "$terms"; then
+if [ -s "$terms" ] && [ -s "$work/files" ] && expand_paths "$work/files" | grep -q -i -w -F -f "$terms"; then
   check_paths=1
 fi
 
-found=0
-while IFS= read -r path; do
-  case "$path" in
-    scripts/privacy-check.sh) continue ;;
-  esac
-  if [ "$mode" = "--all" ]; then
-    [ -f "$path" ] || continue
-    cp "$path" "$work/content"
-  else
-    git show ":$path" > "$work/content" 2>/dev/null || continue
-  fi
+if [ -s "$work/files" ]; then
+  xargs -0 sh -eu -c '
+    mode=$1; work=$2; terms=$3; secrets=$4; check_paths=$5; shift 5
+    . "$work/expand.sh"
+    for path do
+      case "$path" in
+        scripts/privacy-check.sh) continue ;;
+      esac
 
-  if [ "$check_paths" -ne 0 ]; then
-    printf '%s\n' "$path" > "$work/path"
-    if expand_paths "$work/path" | grep -q -i -w -F -f "$terms"; then
-      echo "privacy-check: $path: file path contains a deny-listed term"
-      found=1
-    fi
-  fi
+      if [ "$check_paths" -ne 0 ]; then
+        printf "%s\n" "$path" > "$work/path"
+        if expand_paths "$work/path" | grep -q -i -w -F -f "$terms"; then
+          printf "privacy-check: %s: file path contains a deny-listed term\n" "$path"
+          : > "$work/found"
+        fi
+      fi
 
-  for line in $(grep -n -I -E "$secrets" "$work/content" | cut -d: -f1); do
-    echo "privacy-check: $path:$line looks like a secret or key"
-    found=1
-  done
-  if [ -s "$terms" ]; then
-    for line in $(grep -n -I -i -w -F -f "$terms" "$work/content" | cut -d: -f1); do
-      echo "privacy-check: $path:$line contains a deny-listed term"
-      found=1
+      if [ "$mode" = "--all" ]; then
+        [ -f "$path" ] || continue
+        cp -- "$path" "$work/content"
+      else
+        git show ":$path" > "$work/content" 2>/dev/null || continue
+      fi
+
+      for line in $(grep -n -I -E "$secrets" "$work/content" | cut -d: -f1); do
+        printf "privacy-check: %s:%s looks like a secret or key\n" "$path" "$line"
+        : > "$work/found"
+      done
+      if [ -s "$terms" ]; then
+        for line in $(grep -n -I -i -w -F -f "$terms" "$work/content" | cut -d: -f1); do
+          printf "privacy-check: %s:%s contains a deny-listed term\n" "$path" "$line"
+          : > "$work/found"
+        done
+      fi
     done
-  fi
-done < "$work/files"
+  ' _ "$mode" "$work" "$terms" "$secrets" "$check_paths" < "$work/files"
+fi
 
-if [ "$found" -ne 0 ]; then
+if [ -e "$work/found" ]; then
   echo "privacy-check: blocked. Remove the private content, then try again." >&2
   exit 1
 fi
