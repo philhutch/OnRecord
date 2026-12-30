@@ -427,6 +427,14 @@ describe("what is on record for a posting", () => {
     await context.close();
   });
 
+  test("says nothing about the skills of a project that comes without any", async () => {
+    const { context, page } = await start([matched([line("C# and .NET", { "C#": ["C#"], ".NET": [".NET"] }, [by("migration", "C#", ".NET"), by("signIn")])])]);
+    await match(page);
+    await result(page).waitFor();
+    assert.deepEqual(await words(page.locator("[data-match-project]")), ["Order platform migration", "Multi-tenant sign-in"]);
+    await context.close();
+  });
+
   test("shows three projects and the rest on request, or more when a skill needs one", async () => {
     const all = (...skills) => ["migration", "signIn", "reporting", "billing", "search"].map((project) => by(project, ...skills));
     const cSharp = { "C#": ["C#"] };
@@ -639,6 +647,7 @@ describe("when there is no result", () => {
     ["nothing was recognised", without("NoRequirements", nothing), nothing],
     ["it was rejected", [400, without("Rejected", "Please paste the posting's text. I can't open links.")], "Please paste the posting's text. I can't open links."],
     ["a limit was reached", [429, without("LimitReached", "You've reached the limit for now.")], "You've reached the limit for now. The overview and full resume still work."],
+    ["something in front of the API has a limit", [429, {}], "You've reached the posting limit for now. The overview and full resume still work."],
     ["the API failed", [503, {}], "The chat can't answer right now. Your posting is still in the box. The overview and full resume still work."],
     ["the reply was broken", { outcome: "Matched", requirements: [{ text: 5 }, null], skipped: "x" }, "The chat can't answer right now. Your posting is still in the box. The overview and full resume still work."],
     ["the API couldn't be reached", (route) => route.abort().then(() => true),
@@ -831,6 +840,30 @@ describe("a result is part of the chat", () => {
     assert.equal(await focused(page, "[data-posting]"), true);
     await page.click("[data-action=chat]");
     assert.equal(await page.evaluate(() => window.scrollY), latest);
+    await context.close();
+  });
+
+  test("a posting over the limit still can't be sent when Undo brings it back into the open paste box", async () => {
+    const { context, page, sent } = await start([simple]);
+    const long = "Kafka and more ".repeat(550).trim();
+    const counted = () => Promise.all([page.textContent("[data-posting-counter]"), page.isDisabled("[data-match-posting]")]);
+    await match(page);
+    await result(page).waitFor();
+    await page.getByRole("button", { name: "Match another posting" }).click();
+    await page.fill("[data-posting]", long);
+
+    // The box can be out of view when "New chat" clears it, and open when Undo is pressed.
+    await page.click("[data-action=chat]");
+    await page.click("[data-new-chat]");
+    assert.deepEqual(await counted(), ["0 of 8,000 characters", false]);
+    await page.click("[data-action=job-match]:visible");
+    assert.equal(await status(page), "Chat cleared. Undo");
+    await page.click("[data-undo]");
+    assert.equal(await page.inputValue("[data-posting]"), long);
+    assert.deepEqual(await counted(), ["8,249 of 8,000 characters, 249 too many", true]);
+    assert.match(await status(page), /^That's over 8,000 characters/);
+    await page.$eval("[data-job-form]", (form) => form.requestSubmit());
+    assert.equal(sent.length, 1);
     await context.close();
   });
 
@@ -1061,6 +1094,23 @@ describe("a site's own wording", () => {
     assert.deepEqual(await words(page.locator("[data-message]")), ["You said:My posting: Senior Backend Developer",
       "Answer:C#Order platform migration, Multi-tenant sign-in, Reporting API, Billing service, Product search, Kafka"]);
     assert.deepEqual(await words(page.locator("mark")), ["C#"]);
+    await context.close();
+  });
+
+  test("can put its words in a button's text and on a repeated part itself", async () => {
+    const two = matched([line("C#", { "C#": ["C#"] }, [by("migration", "C#"), by("signIn", "C#")]), line("Kafka " + "and more ".repeat(5).trim())]);
+    const { context, page, sent } = await start([two, { conversationId: "c1", answer: "Yes.", sources: [], outcome: "Answered" }],
+      { values: { maxQuestionLength: "30" }, edit: (html) => template(html, "match-row", () => '<template data-template="match-row"><li><p data-match-line><b data-match-text></b></p>'
+        + '<p data-match-shown><i data-match-project aria-label="Project: {title}">{title}</i></p><button type="button" data-ask>Any work with {line}?</button></li></template>') });
+    await match(page);
+    await result(page).waitFor();
+    assert.deepEqual(await page.locator("[data-match-project]").evaluateAll((all) => all.map((element) => element.getAttribute("aria-label"))),
+      ["Project: Order platform migration", "Project: Multi-tenant sign-in"]);
+    // The button's text is what it asks, so that has to fit in a question too.
+    assert.deepEqual(await words(page.locator("[data-match-rows] [data-ask]")), ["Any work with C#?"]);
+    await page.click("[data-match-rows] [data-ask]");
+    await page.getByText("Yes.").waitFor();
+    assert.equal(sent[1].message, "Any work with C#?");
     await context.close();
   });
 

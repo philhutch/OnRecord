@@ -327,7 +327,7 @@
       } else if (action === "chat") {
         closePasteBox();
       } else if (chip.hasAttribute("data-ask")) {
-        ask(chip.getAttribute("data-ask") || label(chip));
+        ask(questionOf(chip));
       }
     });
 
@@ -431,6 +431,9 @@
           showPasteBox(pasting || cleared.pasting);
           setStatus("Chat restored.");
           if (pasting) {
+            if (tooLong) {
+              sayTooLong();
+            }
             offerKeptPosting();
           }
         });
@@ -672,7 +675,7 @@
           + " try again in a few minutes. The overview and full resume still work.";
       }
       if (response.status === 429) {
-        return (fromServer || "You've reached the question limit for now. ") + "The overview and full resume still work.";
+        return (fromServer || "You've reached the " + what + " limit for now. ") + "The overview and full resume still work.";
       }
       if ((response.ok || response.status === 400 || response.status === 401) && fromServer) {
         return fromServer.trim();
@@ -1362,6 +1365,11 @@
     return parts.join("").replace(/\s+/g, " ").replace(/ ;/g, ";").trim();
   }
 
+  // What a data-ask button asks: its value, or its text when it has none.
+  function questionOf(button) {
+    return button.getAttribute("data-ask") || label(button);
+  }
+
   function label(element) {
     return (element.textContent || "").replace(/\s+/g, " ").trim();
   }
@@ -1573,7 +1581,7 @@
 
       var ask = part.querySelector("[data-ask]");
       only(part, "[data-ask]", ask && line.text.length <= LONGEST_LINE_TO_ASK
-        && (maxQuestion <= 0 || ask.getAttribute("data-ask").length <= maxQuestion));
+        && (maxQuestion <= 0 || questionOf(ask).length <= maxQuestion));
 
       var folded = [];
       line.sources.forEach(function (source, index) {
@@ -1585,8 +1593,8 @@
         if (link) {
           linkToSource(link, source, resumeUrl);
         }
-        // A project that shows only some of the line's skills says which.
-        only(item, "[data-match-some]", source.skills.length < evidenced.length);
+        // A project that shows only some of the line's skills says which. One that comes without any has nothing to say there.
+        only(item, "[data-match-some]", source.skills.length && source.skills.length < evidenced.length);
         if (index >= visible) {
           item.hidden = true;
           folded.push(item);
@@ -1767,9 +1775,13 @@
     while (texts.nextNode()) {
       texts.currentNode.nodeValue = put(texts.currentNode.nodeValue);
     }
+    // The part is an element when it is a repeated one, which can have such an attribute itself.
+    var elements = Array.from(part.querySelectorAll("*")).concat(part.nodeType === Node.ELEMENT_NODE ? part : []);
     ["data-ask", "aria-label"].forEach(function (name) {
-      part.querySelectorAll("[" + name + "]").forEach(function (element) {
-        element.setAttribute(name, put(element.getAttribute(name)));
+      elements.forEach(function (element) {
+        if (element.hasAttribute(name)) {
+          element.setAttribute(name, put(element.getAttribute(name)));
+        }
       });
     });
   }
