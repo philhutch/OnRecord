@@ -99,7 +99,7 @@ postings:
       - { kind: description, text: Choosing suppliers and comparing their offers,
           sentences: [Compared three hosting companies] }
       - { kind: nothing, text: Willingness to travel half of the time }
-      - { kind: years, text: "10 years in software, with at least two as a technical lead", alsoFine: [Technical leadership, "C#", ".NET"], roles: [contoso, northwind, fabrikam],
+      - { kind: years, text: "10 years in software, with at least two as a technical lead", skills: [Technical leadership], alsoFine: ["C#", ".NET"], roles: [contoso, northwind, fabrikam],
           sentences: [Technical lead for the checkout and billing teams, Joined as a senior developer, "Built warehouse, carrier and customer systems", "Wrote reporting, import and audit tools", Sets the technical direction of two teams] }
 
   - name: Integration developer for a car parts maker

@@ -32,7 +32,10 @@ public enum EvalLineKind
 /// One line, and everything on record that fits it. What a run shows and isn't listed counts as not fitting, until someone who doesn't know
 /// where the pick came from has read it and put it here.
 /// </summary>
-/// <param name="Skills">The skills that are right. For <see cref="EvalLineKind.Similar"/> they are right as closest only.</param>
+/// <param name="Skills">
+/// The skills that are right. For <see cref="EvalLineKind.Similar"/> they are right as closest only. For <see cref="EvalLineKind.Years"/> they
+/// are for the part of a job that the line asks for as well, if it does, such as leading a team.
+/// </param>
 public sealed record EvalPostingLine(string Text, EvalLineKind Kind, IReadOnlyList<string> Skills)
 {
     /// <summary>For <see cref="EvalLineKind.Similar"/>: skills that may be called related too, because they are the work itself and not another product.</summary>

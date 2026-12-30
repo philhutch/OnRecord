@@ -52,8 +52,11 @@ public sealed class PostingScore
         bool Picks(IEnumerable<string> picked, IEnumerable<string> right) => picked.Intersect(right, StringComparer.Ordinal).Any();
         var failure = line.Kind switch
         {
-            EvalLineKind.Years when rows.Count == 0 => "missed",
-            EvalLineKind.Years => roles.Count == 0 || roles.Count(r => line.Roles.Contains(r.Id)) >= Math.Min(line.Roles.Count, RelatedPicks.RolesPerLine) ? null : "not all of the jobs",
+            EvalLineKind.Years when roles.Count > 0 =>
+                roles.Count(r => line.Roles.Contains(r.Id)) >= Math.Min(line.Roles.Count, RelatedPicks.RolesPerLine) ? null : "not all of the jobs",
+
+            // Only a line that lists a skill also asks for years of a part of a job, such as leading. That part is then an answer too.
+            EvalLineKind.Years when !Picks(skills, line.Skills) && (line.Skills.Count == 0 || sentences.Count == 0) => "missed",
             EvalLineKind.Nothing => rows.Count == 0 ? null : "something was picked",
             EvalLineKind.Similar when calledRelated => "called related",
             EvalLineKind.OtherWords when !Picks(skills, line.Skills) => "missed",

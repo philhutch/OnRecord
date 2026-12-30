@@ -132,9 +132,26 @@ public class PostingEvaluationTests
         Assert.Equal("missed", _score.Check(Years, []).Failure);
         Assert.Equal("not all of the jobs", _score.Check(longCareer, [Role("contoso"), Role("fabrikam")]).Failure);
         Assert.Null(_score.Check(longCareer, [Role("contoso"), Role("fabrikam"), Role("northwind")]).Failure);
+    }
 
-        // A sentence about part of a job is an answer too.
-        Assert.Null(_score.Check(longCareer with { Sentences = ["Led a team"] }, [Row(RelatedLink.Related, [], "Led a team.")]).Failure);
+    [Fact]
+    public void Something_else_passes_a_line_about_years_only_when_the_line_asks_for_that_too()
+    {
+        var lead = new EvalPostingLine("10 years in software, two as a lead", EvalLineKind.Years, ["Technical leadership"]) { Roles = ["contoso"], AlsoFine = ["C#"], Sentences = ["Led a team"] };
+        string? Failure(EvalPostingLine line, params RelatedRow[] rows) => _score.Check(line, rows).Failure;
+
+        Assert.Null(Failure(lead, Role("contoso")));
+        Assert.Null(Failure(lead, Row(RelatedLink.Related, ["Technical leadership"])));
+        Assert.Null(Failure(lead, Row(RelatedLink.Related, [], "Led a team.")));
+        Assert.Equal("missed", Failure(lead, Row(RelatedLink.Related, ["C#"])));
+        Assert.Equal("missed", Failure(lead, Row(RelatedLink.Related, ["Kubernetes"])));
+        Assert.Equal("the sentence isn't listed as fitting", Failure(lead, Row(RelatedLink.Related, [], "Built internal reporting tools.")));
+        Assert.Equal("the sentence isn't listed as fitting", Failure(lead, Row(RelatedLink.Related, ["Technical leadership"], "Built internal reporting tools.")));
+
+        // It lists no skill, so it only asks for the years.
+        var plain = Years with { AlsoFine = ["C#"], Sentences = ["Led a team"] };
+        Assert.Equal("missed", Failure(plain, Row(RelatedLink.Related, ["C#"])));
+        Assert.Equal("missed", Failure(plain, Row(RelatedLink.Related, [], "Led a team.")));
     }
 
     private static EvalPostingResult Result(params EvalLineResult[] lines) =>

@@ -143,7 +143,7 @@ postings:
 | `description` | Only a sentence about it | A sentence that fits is picked |
 | `similar` | Something similar, but not what the line names | One of `skills` is picked as closest, and nothing is called related |
 | `nothing` | Nothing sensible | Nothing is picked |
-| `years` | One or more jobs | All of `roles` are shown, or three of them, because one job of several would look like too few years. A skill or sentence instead passes too, for a line such as "10 years in software, two as a lead" |
+| `years` | One or more jobs | All of `roles` are shown, or three of them, because one job of several would look like too few years. For a line that also asks for a part of a job, such as "10 years in software, two as a lead", list the skill for that part. Then that skill, or a sentence that fits, passes instead |
 
 | Field | On | What it holds |
 | --- | --- | --- |
