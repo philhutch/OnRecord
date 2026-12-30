@@ -49,7 +49,11 @@ internal static class EvalCommand
           --live                     Run tier 2 as well.
           --model <id>               Tier 2: the Claude model id, such as claude-opus-5-5. Required with --live.
           --effort <level>           Tier 2: optional effort (low, medium, high, xhigh, max).
-          --max-output-tokens <n>    Tier 2: most tokens in one model reply. Default: 4096, as the chat API.
+          --max-output-tokens <n>    Tier 2: most tokens in one model reply to a question. Default: 4096, as the chat API.
+          --posting-output-tokens <n>
+                                     Tier 2: most tokens in one model reply about a job posting. Default: 8000, as
+                                     the chat API.
+          --posting-time-limit <s>   Tier 2: seconds for one job posting. Default: 20, as the chat API.
           --search-model <folder>    Tier 2: also use the chat's local search, with the model in this folder.
                                      See docs/search.md.
           --tuning                   Tier 2: run each posting once, without the ones that are held back. For work
@@ -71,6 +75,7 @@ internal static class EvalCommand
         string? knowledgePath = null, suitePath = null, only = null, jsonPath = null, model = null, effort = null, instructionsPath = null, searchModelPath = null;
         var (live, tuning) = (false, false);
         var maxOutputTokens = new AnthropicChatModelOptions().MaxOutputTokens;
+        var matchOptions = new JobMatchOptions();
         var tokenBudget = DefaultTokenBudget;
         var liveLimitsGiven = false;
         for (var i = 0; i < args.Length; i++)
@@ -110,22 +115,34 @@ internal static class EvalCommand
                 case "--instructions" when i + 1 < args.Length:
                     instructionsPath = args[++i];
                     break;
-                case "--max-output-tokens" or "--token-budget" when i + 1 < args.Length:
+                case "--max-output-tokens" or "--posting-output-tokens" or "--posting-time-limit" or "--token-budget" when i + 1 < args.Length:
                     var option = args[i];
-                    if (!long.TryParse(args[++i], NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number < 1
-                        || (option == "--max-output-tokens" && number > int.MaxValue))
+                    var most = option switch
                     {
-                        return await UsageErrorAsync(error, $"{option} needs a positive whole number, not '{args[i]}'.");
+                        "--token-budget" => long.MaxValue,
+                        "--posting-time-limit" => RelatedWorkOptions.LongestTimeLimitSeconds,
+                        _ => int.MaxValue,
+                    };
+                    if (!long.TryParse(args[++i], NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number < 1 || number > most)
+                    {
+                        return await UsageErrorAsync(error, $"{option} needs a whole number from 1 to {most.ToString(CultureInfo.InvariantCulture)}, not '{args[i]}'.");
                     }
 
                     liveLimitsGiven = true;
-                    if (option == "--max-output-tokens")
+                    switch (option)
                     {
-                        maxOutputTokens = (int)number;
-                    }
-                    else
-                    {
-                        tokenBudget = number;
+                        case "--max-output-tokens":
+                            maxOutputTokens = (int)number;
+                            break;
+                        case "--posting-output-tokens":
+                            matchOptions.RelatedWork.MaxOutputTokens = (int)number;
+                            break;
+                        case "--posting-time-limit":
+                            matchOptions.RelatedWork.TimeLimitSeconds = (int)number;
+                            break;
+                        default:
+                            tokenBudget = number;
+                            break;
                     }
 
                     break;
@@ -146,7 +163,7 @@ internal static class EvalCommand
 
         if (!live && ((model ?? effort ?? instructionsPath ?? searchModelPath) is not null || liveLimitsGiven || tuning))
         {
-            return await UsageErrorAsync(error, "--model, --effort, --search-model, --tuning, --instructions, --max-output-tokens and --token-budget only apply with --live.");
+            return await UsageErrorAsync(error, "--model, --effort, --search-model, --tuning, --instructions, --max-output-tokens, --posting-output-tokens, --posting-time-limit and --token-budget only apply with --live.");
         }
 
         model = model?.Trim();
@@ -248,7 +265,7 @@ internal static class EvalCommand
                 {
                     await output.WriteLineAsync();
                     await output.WriteLineAsync($"{Tier2}, {suite.Postings.Count} job postings with {model}");
-                    var evaluator = new PostingEvaluator(chatModel, knowledge, guard, log, options, new JobMatchOptions(), search);
+                    var evaluator = new PostingEvaluator(chatModel, knowledge, guard, log, options, matchOptions, search);
                     postingResults = await evaluator.RunAsync(suite, tuning, result => EvalReport.WritePosting(output, result), cancellationToken);
                     var heldBack = postingResults.Where(r => r.Posting.HeldBack).ToList();
                     limits.AddRange(WriteLimits(output, "Job postings", postingResults));

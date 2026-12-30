@@ -127,6 +127,33 @@ public sealed class EvalCommandTests : IDisposable
         Assert.DoesNotContain("held back", text);
     }
 
+    [Fact]
+    public async Task A_posting_has_limits_of_its_own()
+    {
+        var usual = new PointingModel();
+        var other = new PointingModel();
+        string[] args = ["--knowledge", LargeKnowledge, "--suite", LargeSuite, "--live", "--model", "claude-test", "--tuning", "--only", "Cloud engineer", "--max-output-tokens", "2000"];
+
+        await Run(usual, args);
+        await Run(other, [.. args, "--posting-output-tokens", "9000"]);
+        var tooLong = await Run(other, [.. args, "--posting-time-limit", "601"]);
+
+        Assert.All(usual.Requests, r => Assert.Equal(8000, r.MaxOutputTokens));
+        Assert.All(other.Requests, r => Assert.Equal(9000, r.MaxOutputTokens));
+        Assert.NotEmpty(other.Requests);
+        Assert.Equal(EvalCommand.UsageError, tooLong);
+        Assert.Contains("--posting-time-limit needs a whole number from 1 to 600, not '601'.", _error.ToString());
+    }
+
+    [Fact]
+    public async Task A_posting_that_takes_longer_than_its_limit_is_not_complete()
+    {
+        await Run(new PointingModel { Takes = TimeSpan.FromSeconds(30) }, "--knowledge", LargeKnowledge, "--suite", LargeSuite, "--live", "--model", "claude-test",
+            "--tuning", "--only", "Cloud engineer", "--posting-time-limit", "1");
+
+        Assert.Contains("FAIL  Postings with every line looked at in time: 0 of 1 (at least 1)", _output.ToString());
+    }
+
     /// <summary>
     /// What a visitor may ask for is open-ended, so a case with a product proves something only when nothing in here knows that product:
     /// not the prompt, not the code, and not the example records.
@@ -175,6 +202,8 @@ public sealed class EvalCommandTests : IDisposable
     [InlineData("--model", "claude-test")]
     [InlineData("--token-budget", "1000")]
     [InlineData("--token-budget", "lots")]
+    [InlineData("--posting-output-tokens", "9000")]
+    [InlineData("--posting-time-limit", "30")]
     [InlineData("--only", "no such case")]
     [InlineData("--bogus")]
     public async Task Bad_options_are_usage_errors(params string[] extra)
@@ -232,12 +261,15 @@ public sealed class EvalCommandTests : IDisposable
 
         public int MaxOutputTokens => 100;
 
-        public Task<ChatModelReply> CompleteAsync(ChatRequest request, CancellationToken cancellationToken = default)
+        public TimeSpan Takes { get; init; }
+
+        public async Task<ChatModelReply> CompleteAsync(ChatRequest request, CancellationToken cancellationToken = default)
         {
             Requests.Enqueue(request);
+            await Task.Delay(Takes, cancellationToken);
             var lines = ((TextContent)request.Messages[^1].Content[^1]).Text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length - 1;
             var answer = JsonSerializer.SerializeToElement(new { lines = Enumerable.Range(1, lines).Select(i => new { line = i }) });
-            return Task.FromResult(new ChatModelReply([new ToolCallContent("1", "relate_lines", answer)], ChatStopReason.ToolCalls, new ChatUsage(10, 5)));
+            return new ChatModelReply([new ToolCallContent("1", "relate_lines", answer)], ChatStopReason.ToolCalls, new ChatUsage(10, 5));
         }
     }
 }

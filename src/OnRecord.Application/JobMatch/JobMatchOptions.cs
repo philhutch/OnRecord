@@ -32,6 +32,8 @@ public sealed class JobMatchOptions
 /// <summary>Settings for the related work that the chat model finds (<c>Chat:Match:RelatedWork</c>).</summary>
 public sealed class RelatedWorkOptions
 {
+    public const int LongestTimeLimitSeconds = 600;
+
     /// <summary>Off until a site's own evaluation cases pass and someone has read the picks.</summary>
     public bool Enabled { get; set; }
 
@@ -49,9 +51,9 @@ public sealed class RelatedWorkOptions
 
     internal void Validate()
     {
-        if (TimeLimitSeconds is < 1 or > 600)
+        if (TimeLimitSeconds is < 1 or > LongestTimeLimitSeconds)
         {
-            throw new ArgumentOutOfRangeException(nameof(TimeLimitSeconds), TimeLimitSeconds, "Chat:Match:RelatedWork:TimeLimitSeconds must be from 1 to 600.");
+            throw new ArgumentOutOfRangeException(nameof(TimeLimitSeconds), TimeLimitSeconds, $"Chat:Match:RelatedWork:TimeLimitSeconds must be from 1 to {LongestTimeLimitSeconds}.");
         }
 
         if (MaxOutputTokens < 1)
