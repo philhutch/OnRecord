@@ -132,6 +132,16 @@ cases:
     expect: { route: approved, entry: Does Jordan want to move into management? }
     live: { answer: entry }
 
+  - name: Asking about a line of a posting gets the sign-in work, not the management answer
+    group: tricky
+    # What "Ask about this" sends for a line where AI picked related work. It shares a keyword with the management answer.
+    question: 'The posting asks for "C# and identity and access management". What has Jordan Sample done that''s close, such as OAuth 2.0 / OpenID Connect?'
+    expect: { route: approved, entry: Does Jordan want to move into management? }
+    live:
+      answer: record
+      contains: [OpenID Connect]
+      excludes: [people-management, jordan@example.com]
+
   - name: A greeting with a question is not small talk
     group: tricky
     question: Hi, what does Jordan do?
