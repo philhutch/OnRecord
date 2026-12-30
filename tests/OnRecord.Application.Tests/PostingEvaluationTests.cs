@@ -306,6 +306,7 @@ public class PostingEvaluationTests
                     Line("Painting", EvalLineKind.Description),
                     Line("5+ years of singing", EvalLineKind.Years),
                     Line("Writing\n- and reading", EvalLineKind.Nothing)),
+                Posting("d", French, SignIn, French),
             ],
         };
 
@@ -324,7 +325,8 @@ public class PostingEvaluationTests
             "postings[3] 'c', 'Poetry': a line of this kind needs no answers.",
             "postings[3] 'c', 'Painting': a line of this kind needs sentences.",
             "postings[3] 'c', '5+ years of singing': a line of this kind needs roles.",
-            "postings[3] 'c', 'Writing\n- and reading': isn't read as one requirement line.",
+            "postings[3] 'c', 'Writing\n- and reading': isn't read as a requirement line of its own.",
+            "postings[4] 'd', 'Fluent in French': isn't read as a requirement line of its own.",
         ], issues);
     }
 }

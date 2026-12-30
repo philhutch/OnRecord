@@ -195,9 +195,13 @@ public static class EvalSuiteValidator
             }
 
             var read = PostingReader.Read(PostingEvaluator.TextOf(posting.Lines), text => queries.SkillsNamedIn(text).Count > 0);
-            foreach (var line in posting.Lines.Select(l => l.Text).Except(read.Requirements.Select(r => r.Text), StringComparer.Ordinal))
+
+            // The picks are scored by the place of their line. One that is read as part of another, or left out because it is there twice, would
+            // move all of those after it.
+            var unmatched = read.Requirements.Select(r => r.Text).ToList();
+            foreach (var line in posting.Lines.Where(l => !unmatched.Remove(l.Text)))
             {
-                issues.Add($"{where}, '{line}': isn't read as one requirement line.");
+                issues.Add($"{where}, '{line.Text}': isn't read as a requirement line of its own.");
             }
         }
     }
