@@ -113,20 +113,32 @@ public static class EvalSuiteValidator
             }
         }
 
-        if (suite.Postings.Count > 0)
+        if (suite.Postings.Count > 0 || suite.Shows.Count > 0)
         {
-            ValidatePostings(suite.Postings, knowledge, issues);
+            ValidatePostings(suite, knowledge, issues);
         }
 
         return issues;
     }
 
-    private static void ValidatePostings(IReadOnlyList<EvalPosting> postings, KnowledgeBase knowledge, List<string> issues)
+    private static void ValidatePostings(EvalSuite suite, KnowledgeBase knowledge, List<string> issues)
     {
+        var postings = suite.Postings;
         var queries = new RecordQueries(knowledge);
         var skills = knowledge.Skills.ToDictionary(s => s.Name, StringComparer.Ordinal);
         var roles = knowledge.Roles.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
         var sentences = RecordSentences.Of(knowledge);
+
+        // Every sentence starts with nothing, so an empty one would let any pick pass.
+        IEnumerable<string> IssuesWith(IEnumerable<string> starts) => starts
+            .Where(start => string.IsNullOrWhiteSpace(start) || !sentences.Any(s => s.Text.StartsWith(start, StringComparison.Ordinal)))
+            .Select(start => string.IsNullOrWhiteSpace(start) ? "a sentence can't be empty." : $"no sentence on record starts with '{start}'.");
+
+        foreach (var (skill, starts) in suite.Shows)
+        {
+            issues.AddRange((skills.ContainsKey(skill) ? [] : new[] { $"no skill named '{skill}'." }).Concat(IssuesWith(starts)).Select(issue => $"shows '{skill}': {issue}"));
+        }
+
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < postings.Count; i++)
         {
@@ -156,9 +168,9 @@ public static class EvalSuiteValidator
                     Add($"no role with id '{role}'.");
                 }
 
-                foreach (var start in line.Sentences.Where(start => !sentences.Any(s => s.Text.StartsWith(start, StringComparison.Ordinal))))
+                foreach (var issue in IssuesWith(line.Sentences.Except(line.Skills.SelectMany(s => suite.Shows.GetValueOrDefault(s) ?? []))))
                 {
-                    Add($"no sentence on record starts with '{start}'.");
+                    Add(issue);
                 }
 
                 foreach (var product in line.Products)
@@ -178,7 +190,7 @@ public static class EvalSuiteValidator
                     EvalLineKind.OtherWords => (line.Skills.Count > 0, "skills"),
                     EvalLineKind.Description => (line.Sentences.Count > 0, "sentences"),
                     EvalLineKind.Similar => (line.Skills.Count > 0 && line.Products.Count > 0, "skills and products"),
-                    EvalLineKind.Nothing => (line.Skills.Concat(line.AlsoRelated).Concat(line.AlsoFine).Concat(line.Sentences).Concat(line.Roles).All(string.IsNullOrEmpty), "no answers"),
+                    EvalLineKind.Nothing => (line.Skills.Concat(line.AlsoRelated).Concat(line.AlsoFine).Concat(line.Sentences).Concat(line.Roles).Any() is false, "no answers"),
                     _ => (line.Roles.Count > 0, "roles"),
                 };
                 if (!complete)

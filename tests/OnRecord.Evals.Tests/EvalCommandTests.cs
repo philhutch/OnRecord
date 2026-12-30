@@ -128,6 +128,22 @@ public sealed class EvalCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Tuning_counts_only_the_postings_that_it_runs()
+    {
+        string[] args = ["--knowledge", LargeKnowledge, "--suite", LargeSuite, "--live", "--model", "claude-test", "--tuning"];
+        var model = new PointingModel();
+
+        var heldBack = await Run(model, [.. args, "--only", "Reliability engineer"]);
+
+        Assert.Equal(EvalCommand.UsageError, heldBack);
+        Assert.Empty(model.Requests);
+        Assert.Contains("Every posting is held back, and --tuning leaves those out", _error.ToString());
+
+        await Run(model, args);
+        Assert.Contains("Tier 2 (live model), 8 job postings with claude-test", _output.ToString());
+    }
+
+    [Fact]
     public async Task A_posting_has_limits_of_its_own()
     {
         var usual = new PointingModel();

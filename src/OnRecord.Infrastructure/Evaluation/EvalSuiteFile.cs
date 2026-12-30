@@ -45,8 +45,9 @@ public static class EvalSuiteFile
 
         var issues = new List<string>();
         var cases = (dto?.Cases ?? []).Select((c, i) => Map(c, i, issues)).ToList();
-        var postings = (dto?.Postings ?? []).Select((p, i) => Map(p, i, dto!.Shows ?? [], issues)).ToList();
-        var suite = new EvalSuite(cases) { Postings = postings };
+        var shows = (dto?.Shows ?? []).ToDictionary(s => s.Key.Trim(), s => Texts(s.Value), StringComparer.Ordinal);
+        var postings = (dto?.Postings ?? []).Select((p, i) => Map(p, i, shows, issues)).ToList();
+        var suite = new EvalSuite(cases) { Postings = postings, Shows = shows };
         issues.AddRange(EvalSuiteValidator.Validate(suite, knowledge));
         return issues.Count == 0 ? suite : throw new EvalSuiteException(fileName, issues);
     }
@@ -152,7 +153,7 @@ public static class EvalSuiteFile
         return new EvalCase(name, group, question, skill, project, requirements, live);
     }
 
-    private static EvalPosting Map(PostingDto dto, int index, Dictionary<string, List<string>> shows, List<string> issues)
+    private static EvalPosting Map(PostingDto dto, int index, Dictionary<string, IReadOnlyList<string>> shows, List<string> issues)
     {
         var name = dto.Name?.Trim() ?? "";
         var lines = new List<EvalPostingLine>();
@@ -165,19 +166,22 @@ public static class EvalSuiteFile
                 continue;
             }
 
-            var skills = line.Skills ?? [];
+            var skills = Texts(line.Skills);
             lines.Add(new EvalPostingLine(text, kind, skills)
             {
-                AlsoRelated = line.AlsoRelated ?? [],
-                AlsoFine = line.AlsoFine ?? [],
-                Sentences = [.. (line.Sentences ?? []).Concat(skills.SelectMany(s => shows.GetValueOrDefault(s) ?? [])).Distinct(StringComparer.Ordinal)],
-                Roles = line.Roles ?? [],
-                Products = line.Products ?? [],
+                AlsoRelated = Texts(line.AlsoRelated),
+                AlsoFine = Texts(line.AlsoFine),
+                Sentences = [.. Texts(line.Sentences).Concat(skills.SelectMany(s => shows.GetValueOrDefault(s) ?? [])).Distinct(StringComparer.Ordinal)],
+                Roles = Texts(line.Roles),
+                Products = Texts(line.Products),
             });
         }
 
         return new EvalPosting(name, dto.HeldBack, lines);
     }
+
+    /// <summary>An item without a value comes as null from YAML. It stays in the list as empty text, for the validator to refuse.</summary>
+    private static IReadOnlyList<string> Texts(IEnumerable<string?>? values) => [.. (values ?? []).Select(v => v?.Trim() ?? "")];
 
     private static IEnumerable<string> AnswerValues(object? answer) => answer switch
     {

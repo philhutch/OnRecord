@@ -88,6 +88,42 @@ public class EvalSuiteFileTests
     }
 
     [Fact]
+    public async Task An_empty_sentence_is_an_error_because_every_sentence_starts_with_it()
+    {
+        var knowledge = await Jordan();
+
+        var ex = Assert.Throws<EvalSuiteException>(() => EvalSuiteFile.Parse("""
+            shows:
+              OAuth 2.0 / OpenID Connect: [Added enterprise single sign-on, " "]
+              Baking: [Baked]
+              Kubernetes:
+            postings:
+              - name: a
+                lines:
+                  - { kind: description, text: Gradual releases, sentences: [""] }
+                  - { kind: otherWords, text: Company sign-in, skills: [OAuth 2.0 / OpenID Connect] }
+                  - { kind: nothing, text: Fluent in French, sentences: [""] }
+                  - kind: similar
+                    text: Nomad
+                    products: [""]
+                    skills:
+                      -
+            """, knowledge));
+
+        Assert.Equal(
+        [
+            "shows 'OAuth 2.0 / OpenID Connect': a sentence can't be empty.",
+            "shows 'Baking': no skill named 'Baking'.",
+            "shows 'Baking': no sentence on record starts with 'Baked'.",
+            "postings[0] 'a', 'Gradual releases': a sentence can't be empty.",
+            "postings[0] 'a', 'Fluent in French': a sentence can't be empty.",
+            "postings[0] 'a', 'Fluent in French': a line of this kind needs no answers.",
+            "postings[0] 'a', 'Nomad': no skill named ''.",
+            "postings[0] 'a', 'Nomad': doesn't name ''.",
+        ], ex.Issues);
+    }
+
+    [Fact]
     public async Task A_posting_with_an_unknown_kind_or_skill_is_an_error()
     {
         var knowledge = await Jordan();

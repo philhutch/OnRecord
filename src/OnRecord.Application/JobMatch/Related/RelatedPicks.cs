@@ -61,7 +61,7 @@ internal sealed partial class RelatedPicks
         return picks;
     }
 
-    /// <summary>Whether a line asks for a number of years, or years of experience: "5+ yrs", "ten or more years", but not "the fiscal year".</summary>
+    /// <summary>Whether a line asks for a number of years, or years of experience: "5+ yrs", "ten or more years", "a decade of", but not "the fiscal year".</summary>
     internal static bool AsksForYears(string line) => Years().IsMatch(PostingText.WordsOf(line));
 
     private LinePicks? PicksIn(JsonElement entry, AskedLine line)
@@ -165,6 +165,6 @@ internal sealed partial class RelatedPicks
 
     // On PostingText.WordsOf, where "5+ yrs" stays as it is and "3-5 years" is "3 5 years".
     [GeneratedRegex(
-        @" (?:(?:\d{1,2}\+?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|several|many|multiple|a few)(?: (?:\+|plus|or|to|more|full|solid|\d{1,2}\+?|three|four|five|six|seven|eight|ten)){0,3} (?:years?|yrs?|yoe)|\d{1,2}\+?(?:years?|yrs?|yoe)\+?|(?:years?|yrs?) of|years (?:\w+ ){0,2}experience|(?:at least|minimum|over|than) a year) ")]
+        @" (?:(?:\+?\d{1,2}\+?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|several|many|multiple|a few)(?: (?:\+|plus|or|to|more|full|solid|\d{1,2}\+?|three|four|five|six|seven|eight|ten)){0,3} (?:years?|yrs?|yoe)\+?|\+?\d{1,2}\+?(?:years?|yrs?|yoe)\+?|(?:a|one|two|three) (?:\w+ )?decades?\+? (?:of|in|or|plus|with|working|experience)|decades of|(?:years?|yrs?) of|years (?:\w+ ){0,2}experience|(?:at least|minimum|over|than) a year) ")]
     private static partial Regex Years();
 }

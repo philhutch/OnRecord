@@ -44,8 +44,26 @@ public sealed record MatchedRequirement(
     IReadOnlyList<SkillPlace> Places,
     IReadOnlyList<ShowingProject> Projects)
 {
-    /// <summary>How many of the projects a page has in view before the visitor asks for more.</summary>
-    internal const int ProjectsInView = 3;
+    private const int ProjectsAtFirst = 3;
+
+    /// <summary>
+    /// How many of a line's projects the page has in view before the visitor asks for more: three, more when it takes more to show every
+    /// skill, and all of them rather than "1 more". It is the rule of <c>projectsToShow</c> in chat.js.
+    /// </summary>
+    internal static int ProjectsInView(IReadOnlyList<ShowingProject> projects)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var needed = 0;
+        for (var i = 0; i < projects.Count; i++)
+        {
+            var before = seen.Count;
+            seen.UnionWith(projects[i].Skills);
+            needed = seen.Count > before ? i + 1 : needed;
+        }
+
+        var shown = Math.Max(ProjectsAtFirst, needed);
+        return projects.Count - shown > 1 ? shown : projects.Count;
+    }
 
     /// <summary>
     /// Work that the chat model pointed to for the part of the line that didn't match. Empty when it found nothing, and null when it didn't

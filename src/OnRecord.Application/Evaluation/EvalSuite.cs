@@ -10,6 +10,12 @@ namespace OnRecord.Application.Evaluation;
 public sealed record EvalSuite(IReadOnlyList<EvalCase> Cases)
 {
     public IReadOnlyList<EvalPosting> Postings { get; init; } = [];
+
+    /// <summary>
+    /// How the sentences start that show a skill without naming it. <see cref="EvalPostingLine.Sentences"/> has them already, for the lines
+    /// with that skill.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> Shows { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
 }
 
 /// <summary>

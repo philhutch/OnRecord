@@ -57,6 +57,10 @@ internal static partial class RecordSentences
         var open = new List<string>();
         var (isItem, isNumbered) = (false, false);
         string? fence = null;
+        var inTable = false;
+
+        // Where the text of each list item starts that the line can still belong to, the innermost last.
+        var items = new Stack<int>();
 
         void Close()
         {
@@ -69,17 +73,53 @@ internal static partial class RecordSentences
             (isItem, isNumbered) = (false, false);
         }
 
+        void LeaveItems(int indent)
+        {
+            while (items.TryPeek(out var text) && indent < text)
+            {
+                items.Pop();
+            }
+        }
+
         foreach (var raw in markdown.ReplaceLineEndings("\n").Split('\n'))
         {
-            var line = QuoteMark().Replace(raw, "").Trim();
+            var unquoted = QuoteMark().Replace(raw, "");
+            var line = unquoted.Trim();
+            var indent = IndentOf(unquoted);
+            inTable &= line.Length > 0;
             if (fence is not null)
             {
                 fence = line.StartsWith(fence, StringComparison.Ordinal) && line.Trim(fence[0]).Length == 0 ? null : fence;
+                continue;
+            }
+
+            if (line.Length > 0 && open.Count == 0)
+            {
+                LeaveItems(indent);
+
+                // Four spaces more than the text around it make a block of code, but not in the middle of a paragraph.
+                if (indent >= (items.TryPeek(out var around) ? around : 0) + 4)
+                {
+                    continue;
+                }
+            }
+
+            if (TableRule().IsMatch(line))
+            {
+                // The line above names the columns, and the rows go on until an empty line.
+                if (open.Count > 0)
+                {
+                    open.RemoveAt(open.Count - 1);
+                }
+
+                Close();
+                inTable = true;
             }
             else if (Fence().Match(line) is { Success: true } start)
             {
                 Close();
                 fence = start.Value;
+                inTable = false;
             }
             else if (Underline().IsMatch(line) && open.Count > 0 && !isItem)
             {
@@ -89,6 +129,7 @@ internal static partial class RecordSentences
             else if (line.Length == 0 || Heading().IsMatch(line) || Rule().IsMatch(line) || line[0] == '|' || LinkTarget().IsMatch(line))
             {
                 Close();
+                inTable &= line.Length > 0 && line[0] == '|';
             }
             else
             {
@@ -97,18 +138,28 @@ internal static partial class RecordSentences
                     && (open.Count == 0 || isNumbered || mark.Groups["number"].Value is "" or "1"))
                 {
                     Close();
+                    inTable = false;
+                    LeaveItems(indent);
+                    items.Push(indent + mark.Groups["mark"].Length);
                     (isItem, isNumbered) = (true, mark.Groups["number"].Success);
                     line = line[mark.Length..];
                 }
 
-                // A backslash at the end is a line break.
-                open.Add(line.EndsWith('\\') ? line[..^1].TrimEnd() : line);
+                if (!inTable)
+                {
+                    // A backslash at the end is a line break.
+                    open.Add(line.EndsWith('\\') ? line[..^1].TrimEnd() : line);
+                }
             }
         }
 
         Close();
         return blocks;
     }
+
+    /// <summary>The columns of white space before a line, where a tab goes on to the next multiple of four.</summary>
+    private static int IndentOf(string line) =>
+        line.TakeWhile(c => c is ' ' or '\t').Aggregate(0, (column, c) => c == '\t' ? column + 4 - (column % 4) : column + 1);
 
     private static string WithoutMarks(string text)
     {
@@ -172,10 +223,14 @@ internal static partial class RecordSentences
     [GeneratedRegex(@"^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$")]
     private static partial Regex Rule();
 
+    /// <summary>The line under the names of a table's columns: "--- | :---:". A line of dashes without "|" isn't one.</summary>
+    [GeneratedRegex(@"^(?=.*\|)\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?$")]
+    private static partial Regex TableRule();
+
     [GeneratedRegex(@"^\[[^\]]+\]:[ \t]")]
     private static partial Regex LinkTarget();
 
-    [GeneratedRegex(@"^(?:[-*+]|(?<number>\d{1,9})[.)])(?:[ \t]+|$)(?:\[[ xX]\][ \t]+)?")]
+    [GeneratedRegex(@"^(?<mark>(?:[-*+]|(?<number>\d{1,9})[.)])(?:[ \t]+|$))(?:\[[ xX]\][ \t]+)?")]
     private static partial Regex ItemMark();
 
     [GeneratedRegex(@"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")]

@@ -290,6 +290,44 @@ public class RelatedWorkTests
     }
 
     [Theory]
+    [InlineData(new[] { "a", "a", "a" }, 3)]
+    [InlineData(new[] { "a", "a", "a", "a" }, 4)]
+    [InlineData(new[] { "a", "a", "a", "a", "a" }, 3)]
+    [InlineData(new[] { "a", "b", "c", "d", "a", "a" }, 4)]
+    [InlineData(new[] { "a", "b", "c", "d", "a" }, 5)]
+    [InlineData(new[] { "ab", "a", "b", "a", "b" }, 3)]
+    [InlineData(new string[0], 0)]
+    public void Knows_how_many_projects_the_page_has_in_view(string[] skillsOfEach, int inView)
+    {
+        // The same as in the page's own tests: three, more when it takes more to show every skill, and never "1 more".
+        var projects = skillsOfEach.Select((skills, i) => new ShowingProject($"p{i}", $"Project {i}", [.. skills.Select(s => $"{s}")])).ToList();
+
+        Assert.Equal(inView, MatchedRequirement.ProjectsInView(projects));
+    }
+
+    [Fact]
+    public async Task A_fourth_project_that_is_in_view_does_not_come_again()
+    {
+        var knowledge = Knowledge();
+        var more = Enumerable.Range(1, 4).Select(i => new Project($"p{i}", $"Project {i}", "contoso", new MonthYear(2024, i), null, ["C#"], "Some work.", "More work.")).ToList();
+        knowledge = knowledge with
+        {
+            Projects = [.. knowledge.Projects, .. more],
+            Skills = [.. knowledge.Skills.Select(s => s.Name switch
+            {
+                "C#" => s with { EvidenceProjectIds = [.. more.Select(p => p.Id)] },
+                "OpenID Connect" => s with { EvidenceProjectIds = ["sign-in", "p1"] },
+                _ => s,
+            })],
+        };
+
+        var line = Assert.Single((await Match(new LineModel(_ => LineModel.Lines(new { line = 1, related = new[] { "OpenID Connect" } })), knowledge).MatchAsync(Paste("C# and identity management"))).Requirements);
+
+        Assert.Equal(["Project 4", "Project 3", "Project 2", "Project 1"], line.Projects.Select(p => p.Title));
+        AssertSources(Assert.Single(line.Related!), ("project-sign-in", "Multi-tenant sign-in", ["OpenID Connect"]));
+    }
+
+    [Theory]
     [InlineData("5+ yrs of backend work", true)]
     [InlineData("Ten years in software", true)]
     [InlineData("At least three (3) years with C#", true)]
@@ -298,6 +336,16 @@ public class RelatedWorkTests
     [InlineData("3 to 5 years", true)]
     [InlineData("Minimum of 5yrs", true)]
     [InlineData("7+ YOE", true)]
+    [InlineData("5 years+ in backend development", true)]
+    [InlineData("5 yrs+ in backend development", true)]
+    [InlineData("5years+ in backend development", true)]
+    [InlineData("+5 years in backend development", true)]
+    [InlineData("5 + years in backend development", true)]
+    [InlineData("Five years+ of C#", true)]
+    [InlineData("Over a decade of backend work", true)]
+    [InlineData("A full decade in software", true)]
+    [InlineData("Decades of leading teams", true)]
+    [InlineData("Replacing a decade old system", false)]
     [InlineData("Several years of support work", true)]
     [InlineData("Years of experience with databases", true)]
     [InlineData("At least one year of on-call work", true)]

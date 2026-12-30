@@ -218,7 +218,7 @@ internal static class PostingPhrases
     public static readonly string[] Credentials =
     [
         "b a in", "b s in", "b sc", "ba in", "bachelor", "bachelors", "bs in", "bsc", "certified", "degree", "diploma", "fluent", "m s in",
-        "m sc", "masters", "mba", "ms in", "msc", "ph d", "phd", "years", "years+", "yoe", "yrs",
+        "m sc", "masters", "mba", "ms in", "msc", "ph d", "phd", "years", "years+", "yoe", "yrs", "yrs+",
     ];
 
     /// <summary>The requirement words. A line outside the requirements has to have one.</summary>

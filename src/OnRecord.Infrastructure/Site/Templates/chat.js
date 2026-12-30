@@ -1495,10 +1495,12 @@
         return row && (row.link === "related" || row.link === "closest");
       }).map(function (row) {
         var from = sources(row.sources);
+        // The sentence is from the first source, so without that one it would stand under another.
+        var hasFirst = sources(list(row.sources).slice(0, 1)).length;
         return {
           link: row.link,
           skills: list(row.skills).filter(isText),
-          quote: from.length && isText(row.quote) ? row.quote : null,
+          quote: hasFirst && isText(row.quote) ? row.quote : null,
           sources: from,
           notes: list(row.notes).filter(function (note) { return note && isText(note.skill) && isText(note.note); })
             .map(function (note) { return { skill: note.skill, note: note.note }; }),

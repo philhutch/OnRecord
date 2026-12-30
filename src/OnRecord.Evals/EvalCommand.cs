@@ -190,13 +190,23 @@ internal static class EvalCommand
 
         if (only is not null)
         {
-            suite = new EvalSuite(suite.Cases.Where(c => c.Name.Contains(only, StringComparison.OrdinalIgnoreCase)).ToList())
+            suite = suite with
             {
+                Cases = suite.Cases.Where(c => c.Name.Contains(only, StringComparison.OrdinalIgnoreCase)).ToList(),
                 Postings = suite.Postings.Where(p => p.Name.Contains(only, StringComparison.OrdinalIgnoreCase)).ToList(),
             };
             if (suite.Cases.Count == 0 && suite.Postings.Count == 0)
             {
                 return await UsageErrorAsync(error, $"No case or posting name contains '{only}'.");
+            }
+        }
+
+        if (tuning)
+        {
+            suite = suite with { Postings = suite.Postings.Where(p => !p.HeldBack).ToList() };
+            if (suite.Cases.Count == 0 && suite.Postings.Count == 0)
+            {
+                return await UsageErrorAsync(error, "Every posting is held back, and --tuning leaves those out, so there is nothing to run.");
             }
         }
 

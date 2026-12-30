@@ -113,6 +113,23 @@ describe("what AI picked for a line", () => {
     assert.deepEqual(await picks(page, "Okta"), ["Closest on record, picked by AI: OpenID Connect OpenID Connect: listed, with no project to show it."]);
     await context.close();
   });
+
+  test("never puts a sentence under another project than its own", async () => {
+    const broken = { ...by("signIn", "OpenID Connect"), anchor: "" };
+    const others = [by("billing", "OpenID Connect"), by("search", "OpenID Connect")];
+    const { context, page } = await show([
+      withRelated(line("Okta"), pick("closest", ["OpenID Connect"], [broken, ...others], signInQuote)),
+      withRelated(line("Auth0"), pick("closest", ["OpenID Connect"], [by("signIn", "OpenID Connect"), { ...others[0], anchor: "" }, others[1]], signInQuote)),
+    ]);
+    for (const again of [false, true]) {
+      if (again) {
+        await page.reload();
+      }
+      assert.deepEqual(await picks(page, "Okta"), ["Closest on record, picked by AI: OpenID Connect Billing service Product search"]);
+      assert.deepEqual(await words(row(page, "Auth0").locator("[data-match-quote]")), ["From the first: “" + signInQuote + "”"]);
+    }
+    await context.close();
+  });
 });
 
 describe("the introduction", () => {

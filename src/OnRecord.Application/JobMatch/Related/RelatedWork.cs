@@ -145,7 +145,7 @@ public sealed class RelatedWork
     private IEnumerable<RelatedSource> ProjectsFor(
         IReadOnlyList<Skill> skills, Project? quoted, IReadOnlyList<ShowingProject> found, IReadOnlyDictionary<string, double>? closeness)
     {
-        var inView = found.Take(MatchedRequirement.ProjectsInView).Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        var inView = found.Take(MatchedRequirement.ProjectsInView(found)).Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
         var showing = _queries.ProjectsShowing(skills, closeness).OrderByDescending(p => p.Id == quoted?.Id).ToList();
         var kept = showing.Where(p => p.Id == quoted?.Id || !inView.Contains(p.Id)).ToHashSet();
         foreach (var skill in skills.Where(s => !kept.Any(p => p.Skills.Contains(s.Name))))
