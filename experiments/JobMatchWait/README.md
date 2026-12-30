@@ -7,6 +7,6 @@ Measured on 30 December 2026: from pressing "Match posting" to the result on the
 | 10 | 30 | 30 | 10.1 s | 15.6 s |
 | 60 | 30 | 30 | 12.7 s | 17.1 s |
 
-Every posting is another mix of the lines in `examples/evals/jordan-large.yaml`, one after the other. Five servers were started for it. The first posting after a start took 14 to 17 seconds for 60 lines and 15 for ten. The container used 160 MB of memory at most.
+Every posting is another mix of the lines in `examples/evals/jordan-large.yaml`, one after the other. Five servers were started for it. The first posting after a start took 13 to 17 seconds for 60 lines and about 15 for ten. The container used 160 MB of memory at most.
 
 Run: [52789228790](https://github.com/philhutch/OnRecord/actions/runs/52789228790). Again: start the **Live eval** workflow from this branch.
