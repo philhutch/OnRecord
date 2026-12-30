@@ -155,7 +155,7 @@ postings:
 | `sentences` | A line | How the sentences on record start that fit it. One that names a skill in `skills` fits without being here. |
 | `roles` | A `years` line | The ids of the roles that fit. |
 | `products` | A line | The names in it that aren't on record. The suite is refused when one is, because then a pass proves nothing. |
-| `shows` | The suite | For a skill, how the sentences start that show it without its name, so they needn't be on every line. |
+| `shows` | The suite | For a skill, how the sentences start that show it without its name, so they needn't be on every line. A skill that isn't on record or that is listed twice, and a sentence that is empty or that nothing on record starts with, are errors. |
 
 Each posting runs three times, once with its lines backwards, because the same prompt can give other picks on a repeat run. No single line decides. Limits over all lines do:
 

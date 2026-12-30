@@ -15,6 +15,7 @@ public static class EvalSuiteFile
 {
     private static readonly IDeserializer Yaml = new DeserializerBuilder()
         .WithNamingConvention(CamelCaseNamingConvention.Instance)
+        .WithDuplicateKeyChecking()
         .Build();
 
     public static async Task<EvalSuite> LoadAsync(string path, KnowledgeBase knowledge, CancellationToken cancellationToken = default)
@@ -44,9 +45,19 @@ public static class EvalSuiteFile
         }
 
         var issues = new List<string>();
-        var cases = (dto?.Cases ?? []).Select((c, i) => Map(c, i, issues)).ToList();
-        var shows = (dto?.Shows ?? []).ToDictionary(s => s.Key.Trim(), s => Texts(s.Value), StringComparer.Ordinal);
-        var postings = (dto?.Postings ?? []).Select((p, i) => Map(p, i, shows, issues)).ToList();
+
+        // An item with nothing in it comes as null from YAML. Read as one without a name and the rest, it gets the errors for those.
+        var cases = (dto?.Cases ?? []).Select((c, i) => Map(c ?? new CaseDto(), i, issues)).ToList();
+        var shows = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        foreach (var (skill, sentences) in dto?.Shows ?? [])
+        {
+            if (!shows.TryAdd(skill.Trim(), Texts(sentences)))
+            {
+                issues.Add($"shows '{skill.Trim()}': the skill is listed twice.");
+            }
+        }
+
+        var postings = (dto?.Postings ?? []).Select((p, i) => Map(p ?? new PostingDto(), i, shows, issues)).ToList();
         var suite = new EvalSuite(cases) { Postings = postings, Shows = shows };
         issues.AddRange(EvalSuiteValidator.Validate(suite, knowledge));
         return issues.Count == 0 ? suite : throw new EvalSuiteException(fileName, issues);
@@ -159,8 +170,8 @@ public static class EvalSuiteFile
         var lines = new List<EvalPostingLine>();
         foreach (var line in dto.Lines ?? [])
         {
-            var text = line.Text?.Trim() ?? "";
-            if (ParseName<EvalLineKind>(line.Kind) is not { } kind)
+            var text = line?.Text?.Trim() ?? "";
+            if (line is null || ParseName<EvalLineKind>(line.Kind) is not { } kind)
             {
                 issues.Add($"postings[{index}] '{name}', '{text}': kind must be otherWords, description, similar, nothing or years.");
                 continue;
@@ -225,18 +236,18 @@ public static class EvalSuiteFile
 
     private sealed class SuiteDto
     {
-        public List<CaseDto>? Cases { get; set; }
+        public List<CaseDto?>? Cases { get; set; }
 
         /// <summary>For the postings: how the sentences start that show a skill without naming it.</summary>
         public Dictionary<string, List<string>>? Shows { get; set; }
-        public List<PostingDto>? Postings { get; set; }
+        public List<PostingDto?>? Postings { get; set; }
     }
 
     private sealed class PostingDto
     {
         public string? Name { get; set; }
         public bool HeldBack { get; set; }
-        public List<LineDto>? Lines { get; set; }
+        public List<LineDto?>? Lines { get; set; }
     }
 
     private sealed class LineDto

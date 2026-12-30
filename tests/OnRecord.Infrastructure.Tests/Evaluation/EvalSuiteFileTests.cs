@@ -124,6 +124,38 @@ public class EvalSuiteFileTests
     }
 
     [Fact]
+    public async Task A_skill_that_is_listed_twice_is_an_error()
+    {
+        var knowledge = await Jordan();
+
+        var same = Assert.Throws<EvalSuiteException>(() => EvalSuiteFile.Parse("""
+            shows:
+              Kubernetes: [No such sentence]
+              Kubernetes: []
+            """, knowledge));
+        var trimmed = Assert.Throws<EvalSuiteException>(() => EvalSuiteFile.Parse("""
+            shows:
+              Kubernetes: []
+              "Kubernetes ": [No such sentence]
+            """, knowledge));
+
+        Assert.Contains("duplicate key Kubernetes", Assert.Single(same.Issues), StringComparison.Ordinal);
+        Assert.Contains("shows 'Kubernetes': the skill is listed twice.", trimmed.Issues);
+    }
+
+    [Theory]
+    [InlineData("shows:\n  ~: [a]")]
+    [InlineData("postings:\n  -")]
+    [InlineData("postings:\n  - name: a\n    lines:\n      -")]
+    [InlineData("cases:\n  -")]
+    public async Task An_item_without_anything_in_it_is_an_error_and_not_a_crash(string yaml)
+    {
+        var knowledge = await Jordan();
+
+        Assert.Throws<EvalSuiteException>(() => EvalSuiteFile.Parse(yaml, knowledge));
+    }
+
+    [Fact]
     public async Task A_posting_with_an_unknown_kind_or_skill_is_an_error()
     {
         var knowledge = await Jordan();

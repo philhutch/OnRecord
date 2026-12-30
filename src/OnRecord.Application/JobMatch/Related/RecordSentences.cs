@@ -22,6 +22,9 @@ internal static partial class RecordSentences
     /// <summary>Stands for a piece of text that no Markdown rule may touch, such as a code span, until the others are done.</summary>
     private const char Held = '\uE000';
 
+    /// <summary>In the list of what is around a text, a quote. A list item is a number of columns there.</summary>
+    private const int Quote = 0;
+
     public static IReadOnlyList<RecordSentence> Of(KnowledgeBase knowledge)
     {
         var sentences = new List<RecordSentence>();
@@ -50,116 +53,177 @@ internal static partial class RecordSentences
             .SelectMany(SentencesOf)
             .Where(s => s.Any(char.IsLetterOrDigit));
 
-    /// <summary>The paragraphs and list items, each on one line.</summary>
+    /// <summary>
+    /// The paragraphs, each on one line, also those in list items and quotes. A line is read the way CommonMark reads it: first the items
+    /// and quotes that it still belongs to, then what starts in the rest of it, as often as something does ("- > 1. Text").
+    /// </summary>
     private static List<string> Blocks(string markdown)
     {
         var blocks = new List<string>();
-        var open = new List<string>();
-        var (isItem, isNumbered) = (false, false);
-        string? fence = null;
+        var paragraph = new List<string>();
+
+        // The list items and quotes around the text, the outermost first: how far the text of an item is indented, or Quote.
+        var around = new List<int>();
         var inTable = false;
 
-        // Where the text of each list item starts that the line can still belong to, the innermost last.
-        var items = new Stack<int>();
+        // In a block that is left out as a whole, such as code: whether a line is its last one.
+        Func<string, bool>? isLast = null;
 
-        void Close()
+        // Ends the paragraph, and the items and quotes that the line doesn't belong to.
+        void Close(int depth)
         {
-            if (open.Count > 0)
+            if (paragraph.Count > 0)
             {
-                blocks.Add(string.Join(' ', open));
+                var text = string.Join(' ', paragraph);
+                blocks.Add(around.Count > 0 && around[^1] != Quote ? TaskMark().Replace(text, "") : text);
             }
 
-            open.Clear();
-            (isItem, isNumbered) = (false, false);
-        }
-
-        void LeaveItems(int indent)
-        {
-            while (items.TryPeek(out var text) && indent < text)
-            {
-                items.Pop();
-            }
+            paragraph.Clear();
+            around.RemoveRange(depth, around.Count - depth);
         }
 
         foreach (var raw in markdown.ReplaceLineEndings("\n").Split('\n'))
         {
-            var unquoted = QuoteMark().Replace(raw, "");
-            var line = unquoted.Trim();
-            var indent = IndentOf(unquoted);
-            inTable &= line.Length > 0;
-            if (fence is not null)
+            var line = WithoutTabs(raw);
+            var depth = 0;
+            while (depth < around.Count && GoesOn(around[depth], ref line))
             {
-                fence = line.StartsWith(fence, StringComparison.Ordinal) && line.Trim(fence[0]).Length == 0 ? null : fence;
+                depth++;
+            }
+
+            var isInside = depth == around.Count;
+            inTable &= isInside;
+            if (isLast is not null && isInside)
+            {
+                isLast = isLast(line) ? null : isLast;
                 continue;
             }
 
-            if (line.Length > 0 && open.Count == 0)
+            // Without the item or quote around it, a block of code ends too.
+            isLast = null;
+            while (true)
             {
-                LeaveItems(indent);
-
-                // Four spaces more than the text around it make a block of code, but not in the middle of a paragraph.
-                if (indent >= (items.TryPeek(out var around) ? around : 0) + 4)
+                var text = line.Trim();
+                var indent = line.Length - line.TrimStart(' ').Length;
+                if (text.Length == 0)
                 {
+                    Close(depth);
+                    inTable = false;
+                }
+                else if (indent >= 4)
+                {
+                    // Code, but not in the middle of a paragraph.
+                    if (paragraph.Count > 0)
+                    {
+                        paragraph.Add(WithoutBreak(text));
+                    }
+                }
+                else if (QuoteMark().Match(line) is { Success: true } quote)
+                {
+                    Close(depth++);
+                    around.Add(Quote);
+                    (line, isInside, inTable) = (line[quote.Length..], true, false);
                     continue;
                 }
-            }
-
-            if (TableRule().IsMatch(line))
-            {
-                // The line above names the columns, and the rows go on until an empty line.
-                if (open.Count > 0)
+                else if (Fence().Match(text) is { Success: true } start)
                 {
-                    open.RemoveAt(open.Count - 1);
+                    Close(depth);
+                    (isLast, inTable) = (end => IsEndOf(start.Value, end), false);
                 }
-
-                Close();
-                inTable = true;
-            }
-            else if (Fence().Match(line) is { Success: true } start)
-            {
-                Close();
-                fence = start.Value;
-                inTable = false;
-            }
-            else if (Underline().IsMatch(line) && open.Count > 0 && !isItem)
-            {
-                // The lines above are a heading.
-                open.Clear();
-            }
-            else if (line.Length == 0 || Heading().IsMatch(line) || Rule().IsMatch(line) || line[0] == '|' || LinkTarget().IsMatch(line))
-            {
-                Close();
-                inTable &= line.Length > 0 && line[0] == '|';
-            }
-            else
-            {
-                // Inside a paragraph, "2019. The rest" is a line that was wrapped there, not the start of a list.
-                if (ItemMark().Match(line) is { Success: true } mark
-                    && (open.Count == 0 || isNumbered || mark.Groups["number"].Value is "" or "1"))
+                else if (HtmlBlock().Match(text) is { Success: true } tag)
                 {
-                    Close();
+                    // Code goes on until its closing tag, and other HTML until an empty line.
+                    Close(depth);
+                    var close = $"</{tag.Groups["code"].Value}>";
+                    isLast = tag.Groups["code"].Success ? end => end.Contains(close, StringComparison.OrdinalIgnoreCase) : string.IsNullOrWhiteSpace;
+                    (isLast, inTable) = (isLast(text) ? null : isLast, false);
+                }
+                else if (paragraph.Count > 0 && isInside && Underline().IsMatch(text))
+                {
+                    // The lines above are a heading.
+                    paragraph.Clear();
+                }
+                else if (Heading().IsMatch(text) || Rule().IsMatch(text))
+                {
+                    Close(depth);
                     inTable = false;
-                    LeaveItems(indent);
-                    items.Push(indent + mark.Groups["mark"].Length);
-                    (isItem, isNumbered) = (true, mark.Groups["number"].Success);
-                    line = line[mark.Length..];
+                }
+                else if (ItemMark().Match(line) is { Success: true } item
+                    && (paragraph.Count == 0 || !isInside || (item.Length < line.Length && item.Groups["number"].Value is "" or "1")))
+                {
+                    // Inside a paragraph, "2019. The rest" is a line that was wrapped there, not the start of a list.
+                    Close(depth++);
+                    around.Add(item.Length);
+                    (line, isInside, inTable) = (line[item.Length..], true, false);
+                    continue;
+                }
+                else if (TableRule().IsMatch(text))
+                {
+                    // The line above names the columns, and the rows go on until an empty line.
+                    if (paragraph.Count > 0 && isInside)
+                    {
+                        paragraph.RemoveAt(paragraph.Count - 1);
+                    }
+
+                    Close(depth);
+                    inTable = true;
+                }
+                else if (text[0] == '|' || (paragraph.Count == 0 && LinkTarget().IsMatch(text)))
+                {
+                    Close(depth);
+                }
+                else if (!inTable)
+                {
+                    // A paragraph also goes on in a line that isn't indented like the rest of its item.
+                    if (paragraph.Count == 0)
+                    {
+                        Close(depth);
+                    }
+
+                    paragraph.Add(WithoutBreak(text));
                 }
 
-                if (!inTable)
-                {
-                    // A backslash at the end is a line break.
-                    open.Add(line.EndsWith('\\') ? line[..^1].TrimEnd() : line);
-                }
+                break;
             }
         }
 
-        Close();
+        Close(0);
         return blocks;
     }
 
-    /// <summary>The columns of white space before a line, where a tab goes on to the next multiple of four.</summary>
-    private static int IndentOf(string line) =>
-        line.TakeWhile(c => c is ' ' or '\t').Aggregate(0, (column, c) => c == '\t' ? column + 4 - (column % 4) : column + 1);
+    /// <summary>Whether a line still belongs to an item or a quote. Takes the indent of the item, or the mark of the quote, off the line.</summary>
+    private static bool GoesOn(int around, ref string line)
+    {
+        if (around != Quote)
+        {
+            var isEmpty = string.IsNullOrWhiteSpace(line);
+            var goesOn = isEmpty || line.TakeWhile(c => c == ' ').Count() >= around;
+            line = isEmpty ? "" : goesOn ? line[around..] : line;
+            return goesOn;
+        }
+
+        var mark = QuoteMark().Match(line);
+        line = line[mark.Length..];
+        return mark.Success;
+    }
+
+    private static bool IsEndOf(string fence, string line) =>
+        line.Trim() is var text && text.StartsWith(fence, StringComparison.Ordinal) && text.Trim(fence[0]).Length == 0
+        && line.TakeWhile(c => c == ' ').Count() < 4;
+
+    /// <summary>A backslash at the end of a line is a line break.</summary>
+    private static string WithoutBreak(string text) => text.EndsWith('\\') ? text[..^1].TrimEnd() : text;
+
+    /// <summary>With spaces for each tab, up to the next multiple of four columns.</summary>
+    private static string WithoutTabs(string line)
+    {
+        for (var at = line.IndexOf('\t', StringComparison.Ordinal); at >= 0; at = line.IndexOf('\t', StringComparison.Ordinal))
+        {
+            line = line[..at] + new string(' ', 4 - (at % 4)) + line[(at + 1)..];
+        }
+
+        return line;
+    }
 
     private static string WithoutMarks(string text)
     {
@@ -173,7 +237,7 @@ internal static partial class RecordSentences
         text = Escape().Replace(CodeSpan().Replace(text.Replace(Held.ToString(), "", StringComparison.Ordinal), m => Hold(m.Groups[2].Value.Trim())), m => Hold(m.Groups[1].Value));
         text = Image().Replace(text, "");
         text = Link().Replace(text, "$1");
-        text = Address().Replace(text, "$1");
+        text = HtmlTag().Replace(Address().Replace(text, "$1"), m => m.Groups["break"].Success ? " " : "");
         for (var before = ""; before != text;)
         {
             // Bold inside italic takes two rounds.
@@ -208,10 +272,11 @@ internal static partial class RecordSentences
     [GeneratedRegex(@"<!--.*?-->", RegexOptions.Singleline)]
     private static partial Regex Comment();
 
-    [GeneratedRegex(@"^[ \t]{0,3}(?:>[ \t]?)+")]
+    [GeneratedRegex(@"^ {0,3}> ?")]
     private static partial Regex QuoteMark();
 
-    [GeneratedRegex(@"^(?:`{3,}|~{3,})")]
+    /// <summary>Not "```code``` in a sentence".</summary>
+    [GeneratedRegex(@"^(?:`{3,}(?!.*`)|~{3,})")]
     private static partial Regex Fence();
 
     [GeneratedRegex(@"^(?:=+|-+)$")]
@@ -230,8 +295,13 @@ internal static partial class RecordSentences
     [GeneratedRegex(@"^\[[^\]]+\]:[ \t]")]
     private static partial Regex LinkTarget();
 
-    [GeneratedRegex(@"^(?<mark>(?:[-*+]|(?<number>\d{1,9})[.)])(?:[ \t]+|$))(?:\[[ xX]\][ \t]+)?")]
+    /// <summary>With the spaces up to the text, or with one when the text is a block of code, which starts four spaces further.</summary>
+    [GeneratedRegex(@"^ {0,3}(?:[-*+]|(?<number>\d{1,9})[.)])(?:$| {1,4}(?=[^ ])| )")]
     private static partial Regex ItemMark();
+
+    /// <summary>The checkbox of a list item.</summary>
+    [GeneratedRegex(@"^\[[ xX]\][ ]+")]
+    private static partial Regex TaskMark();
 
     [GeneratedRegex(@"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")]
     private static partial Regex CodeSpan();
@@ -248,6 +318,14 @@ internal static partial class RecordSentences
 
     [GeneratedRegex(@"<((?:https?://|mailto:)[^<>\s]+)>")]
     private static partial Regex Address();
+
+    /// <summary>A line that starts with a tag for a block, up to the ones that GitHub's folded sections use.</summary>
+    [GeneratedRegex(@"^<(?:(?<code>pre|script|style|textarea)|/?(?:blockquote|center|details|div|dl|dt|dd|figure|figcaption|h[1-6]|hr|iframe|li|ol|p|picture|pre|script|section|style|summary|table|tbody|td|textarea|th|thead|tr|ul))(?=[\s/>]|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex HtmlBlock();
+
+    /// <summary>The tags inside a sentence, but not the type in List&lt;string&gt;.</summary>
+    [GeneratedRegex(@"</?(?:(?<break>br)|a|abbr|b|code|del|em|i|img|ins|kbd|mark|q|s|small|span|strong|sub|sup|u)(?:\s[^<>]*|/)?>", RegexOptions.IgnoreCase)]
+    private static partial Regex HtmlTag();
 
     [GeneratedRegex(@"~~(?=\S)(.+?)(?<=\S)~~")]
     private static partial Regex Struck();

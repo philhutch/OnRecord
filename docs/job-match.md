@@ -149,7 +149,7 @@ The small model that already runs inside the chat API ([search.md](search.md)) h
    - A sentence from work that shows none of the named skills gets a row of its own.
    - Roles share one row, the latest first. They come only when nothing else was picked for the line. For "10 years in software, with at least two as a technical lead", the chat model picked a sentence about leading a team and a role. Beside each other, the role's dates would read as years of leading.
 
-The sentences come from each role's summary and each project's summary and story, split the same way as a posting's paragraphs, without headings or Markdown marks, such as those of links and emphasis. A list item is split into its sentences too, with or without a full stop, and a sentence can start with a name such as .NET. Tables and code blocks are left out.
+The sentences come from each role's summary and each project's summary and story, split the same way as a posting's paragraphs, without headings or Markdown marks, such as those of links and emphasis. A list item is split into its sentences too, with or without a full stop, and a sentence can start with a name such as .NET. Tables and code blocks are left out, also inside a list item or a quote, and so are blocks of HTML.
 
 | Line | Matching words show | The chat model picks | The page then shows |
 | --- | --- | --- | --- |

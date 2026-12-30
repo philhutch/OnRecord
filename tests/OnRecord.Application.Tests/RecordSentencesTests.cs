@@ -52,6 +52,19 @@ public class RecordSentencesTests
     [InlineData("> Quoted.\n>\n>     code();", new[] { "Quoted." })]
     [InlineData("- [x] Done\n\n    - Nested", new[] { "Done", "Nested" })]
     [InlineData("A | B\n--- | ---\n1 | 2\n```\ncode();\n```\nAfter.", new[] { "After." })]
+    [InlineData("- ```csharp\n  code();\n  ```\n\nAfter.", new[] { "After." })]
+    [InlineData("1. ~~~\n   code();\n\n   more();\n   ~~~\n   After.\n2. ```\n   code();\nAfter the list.", new[] { "After.", "After the list." })]
+    [InlineData("-     code();\n\n  After.", new[] { "After." })]
+    [InlineData("    code();\n\nAfter.", new[] { "After." })]
+    [InlineData("- ## Heading\n  After.\n- - Nested\n- > Quoted\n  > on.\n- * * *", new[] { "After.", "Nested", "Quoted on." })]
+    [InlineData("- > ```\n  > code();\n  After.", new[] { "After." })]
+    [InlineData("> ```\n> code();\nAfter.", new[] { "After." })]
+    [InlineData("- A | B\n  --- | ---\n  1 | 2\n\n  After.", new[] { "After." })]
+    [InlineData("- An item that goes\non without an indent.", new[] { "An item that goes on without an indent." })]
+    [InlineData("-\tOne\n\n\tMore.\n\n\t\tcode();", new[] { "One", "More." })]
+    [InlineData("```code``` at the start\n\nAfter.", new[] { "code at the start", "After." })]
+    [InlineData("Before.\n<pre>\ncode();\n\nmore();\n</pre>\nAfter.", new[] { "Before.", "After." })]
+    [InlineData("<details>\n<summary>More</summary>\n\nInside.\n\n</details>\n\n<pre>code();</pre>\nAfter.", new[] { "Inside.", "After." })]
     [InlineData("Seen.<!-- Not for\nanyone else. --> Also seen.", new[] { "Seen.", "Also seen." })]
     [InlineData("Used ASP.NET, Node.js and .NET 8. .NET came first.", new[] { "Used ASP.NET, Node.js and .NET 8.", ".NET came first." })]
     [InlineData("Worked at Contoso Ltd. Seattle on it. Then left.", new[] { "Worked at Contoso Ltd. Seattle on it.", "Then left." })]
@@ -73,6 +86,7 @@ public class RecordSentencesTests
     [InlineData("Used C\\# with ``a `tick` in it``.", "Used C# with a `tick` in it.")]
     [InlineData("A line break \\\ngoes on.", "A line break goes on.")]
     [InlineData("**`Code`** in bold.", "Code in bold.")]
+    [InlineData("A <b>bold</b> line<br>break and a List<string>.", "A bold line break and a List<string>.")]
     public void Takes_the_Markdown_marks_off(string markdown, string expected)
     {
         Assert.Equal([expected], RecordSentences.In(markdown));

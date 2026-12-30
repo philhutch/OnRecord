@@ -101,10 +101,17 @@ public sealed class FileKnowledgeStore : IKnowledgeStore
                 ParseOptionalMonth(meta.End, $"{fileName} end"),
                 meta.Skills ?? [],
                 meta.Summary?.Trim() ?? "",
-                body.Trim()));
+                WithoutEmptyLines(body)));
         }
 
         return projects;
+    }
+
+    /// <summary>Without the empty lines before the text. An indent of its first line stays, because in Markdown it can mean code.</summary>
+    private static string WithoutEmptyLines(string body)
+    {
+        var before = body[..^body.TrimStart().Length];
+        return body[(before.LastIndexOf('\n') + 1)..].TrimEnd();
     }
 
     private static (string FrontMatter, string Body) SplitFrontMatter(string text, string fileName)
