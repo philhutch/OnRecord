@@ -105,7 +105,8 @@ public sealed class EvalCommandTests : IDisposable
         Assert.Contains("  Cloud engineer for a hosting company, run 2, backwards  (1 model calls", text);
         Assert.Contains("FAIL  In other words on record: the right skill: 0 of 90 (at least 81)", text);
         Assert.Contains("PASS  Nothing on record, but something was picked: 0 of 90 (at most 18)", text);
-        Assert.Contains("Job postings that are held back: 4 of 7 limits kept", text);
+        Assert.Contains("FAIL  Asks for years: every job that fits, up to three: 0 of ", text);
+        Assert.Contains("Job postings that are held back: 4 of 8 limits kept", text);
         Assert.Equal(48, model.Requests.Count);
         using var report = JsonDocument.Parse(await File.ReadAllTextAsync(json));
         Assert.Equal(36, report.RootElement.GetProperty("postings").GetArrayLength());

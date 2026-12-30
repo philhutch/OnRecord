@@ -84,7 +84,7 @@ internal sealed partial class RelatedPicks
         return new LinePicks(
             new KindPicks([.. related.Take(SkillsPerKind)], relatedSentence == closestSentence ? null : relatedSentence),
             new KindPicks([.. closest.Take(SkillsPerKind)], closestSentence),
-            [.. roles.Take(RolesPerLine).OrderByDescending(r => r.Start)]);
+            [.. roles.OrderByDescending(r => r.Start).Take(RolesPerLine)]);
     }
 
     private IEnumerable<Skill> SkillsIn(JsonElement entry, string kind) =>

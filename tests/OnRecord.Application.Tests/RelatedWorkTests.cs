@@ -339,7 +339,7 @@ public class RelatedWorkTests
     }
 
     [Fact]
-    public void At_most_three_jobs_are_shown_for_a_line()
+    public void At_most_the_latest_three_jobs_are_shown_for_a_line()
     {
         var knowledge = Knowledge() with
         {
@@ -347,7 +347,7 @@ public class RelatedWorkTests
         };
         var line = new AskedLine("10 years in software", new RecordQueries(knowledge).MatchLine("10 years in software"));
 
-        var picks = new RelatedPicks(knowledge, []).Read(LineModel.Lines(new { line = 1, roles = new[] { "job-1", "job-2", "job-3", "job-4" } }), [line]);
+        var picks = new RelatedPicks(knowledge, []).Read(LineModel.Lines(new { line = 1, roles = new[] { "job-4", "job-3", "job-2", "job-1" } }), [line]);
 
         Assert.Equal(["job-1", "job-2", "job-3"], Assert.Single(picks)!.Roles.Select(r => r.Id));
     }
