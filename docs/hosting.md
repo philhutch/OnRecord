@@ -166,7 +166,7 @@ You can check the result by sending a request with a made-up `X-Forwarded-For` t
 
 ## Request rate limits
 
-Before a request reaches the usage guard or the model, the chat endpoints and `POST /match` apply ASP.NET Core's rate limiter, with one count for all of them. It stops bursts cheaply; the hourly limits and the daily token budget still apply after it.
+Before a request reaches the usage guard or the model, the chat endpoints and `POST /match` apply ASP.NET Core's rate limiter, with one count for all of them. It stops bursts cheaply; the hourly limits and the daily token budget still apply after it. With [related work](job-match.md#related-work) on, a job posting can take up to 20 seconds, and counts towards `MaxConcurrent` all that time. A proxy in front of the API has to allow for that wait.
 
 | Setting | Default | What it does |
 | --- | --- | --- |

@@ -67,6 +67,7 @@ The page templates take these placeholders. Anything else in `{{ }}` fails the b
 | `{{profileLinks}}` | The profile's web links as `a` elements. |
 | `{{overview}}` | The overview card, the same as `overview.html`. |
 | `{{apiBase}}`, `{{chatDays}}`, `{{logDays}}`, `{{maxQuestionLength}}`, `{{maxPostingLength}}` | The chat settings below, as numbers or the address, for the script, the text areas or your own copy. |
+| `{{relatedWork}}` | `on` or `off`: whether AI looks for work related to a job posting. The script keeps the notice that fits. |
 | `{{chatKept}}`, `{{logKept}}` | For the notices: "for 7 days" (or "until you close this tab") and "for 90 days". |
 
 A word in single braces, such as `{line}`, isn't a placeholder of the build. The chat script fills those in for each pasted job posting ([chat-front-end.md](chat-front-end.md#the-wording-of-a-result)).
@@ -90,7 +91,7 @@ Extra pages (`pages/{slug}.html`):
 | `{{profileLinks}}` | The profile's web links as `a` elements. |
 | `{{lastUpdated}}` | The record's `lastUpdated` date, such as "27 November 2026". |
 
-The chat settings are build options: `--api-base`, `--chat-days`, `--log-days`, `--max-question-length` and `--max-posting-length` (see [chat-front-end.md](chat-front-end.md#settings)).
+The chat settings are build options: `--api-base`, `--chat-days`, `--log-days`, `--max-question-length`, `--max-posting-length` and `--related-work` (see [chat-front-end.md](chat-front-end.md#settings)).
 
 Text from the knowledge folder is always HTML-encoded, and the markup has no inline styles or scripts, so a strict Content Security Policy (`script-src 'self'`) works.
 

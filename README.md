@@ -114,7 +114,7 @@ Settings (in `appsettings.json`, or environment variables such as `Chat__Limits_
 | `Chat:Search:ModelPath` | (none; set in the container image) | The folder with the local search model, which helps the chat find work described in other words, and puts the projects closest to a job requirement first. Empty turns the search off. See [docs/search.md](docs/search.md). |
 | `Chat:Limits:QuestionsPerClientPerHour` | 30 | Per-visitor limit. Visitors are told apart by an HMAC of their address (see `Chat:ClientKeySecret`). |
 | `Chat:Limits:PostingsPerClientPerHour` | 20 | Per-visitor limit for job postings, counted apart from questions. |
-| `Chat:Limits:DailyTokenBudget` | 1,000,000 | Site-wide model tokens per UTC day (0 for no cap). Every model call first reserves an upper bound: one input token per UTF-8 byte (a byte-level tokenizer never needs more), a fixed allowance for the provider's framing, and the full `MaxOutputTokens`, which includes reasoning. The reservation is then settled to the real usage. Open reservations count, also across UTC midnight, and a call counts against the day it reserved on, so the cap holds across rounds, concurrent questions and the day change. The bound is several times typical usage, so set the budget with headroom. Cache reads count as full input tokens here, so the cap is in tokens, not dollars. |
+| `Chat:Limits:DailyTokenBudget` | 1,000,000 | Site-wide model tokens per UTC day (0 for no cap). Every model call first reserves an upper bound: one input token per UTF-8 byte (a byte-level tokenizer never needs more), a fixed allowance for the provider's framing, and the full `MaxOutputTokens`, which includes reasoning. The reservation is then settled to the real usage. Open reservations count, also across UTC midnight, and a call counts against the day it reserved on, so the cap holds across rounds, concurrent questions and the day change. The bound is several times typical usage, so set the budget with headroom. Cache reads count as full input tokens here, so the cap is in tokens, not dollars. Job postings can't use the last quarter of the budget, so the chat always keeps that. |
 | `Chat:Limits:ReservationTimeoutMinutes` | 10 | In the SQLite or Table Storage store, when a reservation that was never settled (its server stopped mid-call) is closed and charged in full. A late settlement corrects it to real usage. Keep it longer than the slowest model call. |
 | `Chat:Log:RetentionDays` | 90 | How long conversations are kept, counted from their first question. |
 | `Chat:Store:Provider` | `sqlite` | Where limits and the log are kept: `sqlite` (a file, survives restarts), `memory` (lost on restart) or `azure-tables` (Azure Table Storage, shared by several instances). See [docs/hosting.md](docs/hosting.md). |
@@ -133,6 +133,9 @@ Settings (in `appsettings.json`, or environment variables such as `Chat__Limits_
 | `Chat:MaxSources` | 4 | Most sources (resume roles and projects) returned with an answer (0 for none). |
 | `Chat:Match:MaxPostingLength` | 8000 | Longest job posting, in characters. |
 | `Chat:Match:MaxRequirements` | 60 | Most requirement lines in one job posting. |
+| `Chat:Match:RelatedWork:Enabled` | false | Lets the chat model point to work on record that is related to a posting's lines. Turn it on once your own [job postings in the evaluation suite](docs/evaluation.md#job-postings) pass and you have read the picks, and build the pages with `--related-work`. |
+| `Chat:Match:RelatedWork:TimeLimitSeconds` | 20 | How long a posting may take, from when the server gets it. Then the visitor gets what is there, and the lines that the model didn't get to say so. |
+| `Chat:Match:RelatedWork:MaxOutputTokens` | 8000 | Most tokens in the model's answer to ten lines, including any thinking it does first. |
 | `Chat:ExtraInstructions` | (none) | Your own style rules, added after the engine's rules. |
 | `Chat:AllowedOrigins` | (none) | Origins allowed to call the chat API from a browser (CORS). |
 | `Chat:HumanCheck:Provider` | `altcha` | Self-hosted proof-of-work check before any model call (`none` turns it off; Development turns it off). See [docs/hosting.md](docs/hosting.md#human-check). |
@@ -158,7 +161,7 @@ One question or job posting at a time per conversation is enforced inside one pr
 
 ### Matching a job posting
 
-`POST /match` takes `{ "posting": "...", "conversationId": "..." }`, with the text of a whole job posting as a visitor pastes it, and shows what is on record for each requirement. No model is called, so it costs nothing, and works when the model is down or the daily token budget is spent.
+`POST /match` takes `{ "posting": "...", "conversationId": "..." }`, with the text of a whole job posting as a visitor pastes it, and shows what is on record for each requirement. That part calls no model, so it costs nothing, and works when the model is down or the daily token budget is spent.
 
 ```
 curl -s localhost:5081/match -H 'Content-Type: application/json' -d '{"posting":"Requirements\n- 5+ years of C#\n- Azure SQL on Kubernetes\n- Kafka"}'
@@ -168,7 +171,8 @@ It returns `{ "conversationId", "outcome", "answer", "requirements", "skipped" }
 
 - `text`, in the posting's own words, and `niceToHave`;
 - `matches`: every place in the text that names a skill on record (`start` and `length`, counted the way JavaScript counts characters), with that `skill`, its own `status` and its `note`;
-- `sources`: every project that shows one of those skills, best first, as in `POST /chat`, with the `skills` it shows.
+- `sources`: every project that shows one of those skills, best first, as in `POST /chat`, with the `skills` it shows;
+- `related`: the work that the chat model picked for the rest of the line, when `Chat:Match:RelatedWork` is on. Each has a `link` (`related`, or `closest` for something similar), the `skills`, one sentence from the record as `quote`, its `sources` and the skills' `notes`. The model only points: every word is copied from the record. The list is empty when the model found nothing, and null when it didn't look at the line.
 
 A match says that a word is on record, never that the requirement is met. `skipped` holds the posting's other lines, so nothing disappears silently. `outcome` is `Matched`, `NoRequirements`, `Rejected` (blank, too long, only a link, or too many requirements), `LimitReached` or `Unavailable`. When there is no result, `answer` says what to tell the visitor.
 
@@ -207,7 +211,7 @@ See [docs/knowledge-format.md](docs/knowledge-format.md) and the made-up example
 
 ## Checking your knowledge folder
 
-The eval harness runs a suite of questions against a knowledge folder in two tiers. Tier 1 checks where each question goes (small talk, a trigger word, an approved answer, a declined topic or the record) and what the skill, project and job-match lookups find. It needs no model, so run it on every change; this repository's tests run it on the example suite. Tier 2 (`--live`) asks the same questions through the chat use case with a real model, checks the answers and prints the tool calls and tokens each one used. It spends credits, so run it before launch and after a knowledge or prompt change.
+The eval harness runs a suite of questions against a knowledge folder in two tiers. Tier 1 checks where each question goes (small talk, a trigger word, an approved answer, a declined topic or the record) and what the skill, project and job-match lookups find. It needs no model, so run it on every change; this repository's tests run it on the example suite. Tier 2 (`--live`) asks the same questions through the chat use case with a real model, checks the answers and prints the tool calls and tokens each one used. It also shows the model the job postings in the suite, and checks what it finds related. It spends credits, so run it before launch and after a knowledge or prompt change.
 
 ```
 dotnet run --project src/OnRecord.Evals -- --knowledge examples/jordan-sample --suite examples/evals/jordan-sample.yaml
