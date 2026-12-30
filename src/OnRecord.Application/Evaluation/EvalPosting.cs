@@ -24,7 +24,7 @@ public enum EvalLineKind
     /// <summary>Nothing sensible is on record.</summary>
     Nothing,
 
-    /// <summary>The line asks for a number of years. It neither passes nor fails, but what it shows has to fit.</summary>
+    /// <summary>The line asks for a number of years, which one job of several would make look too few.</summary>
     Years,
 }
 

@@ -20,7 +20,7 @@ internal sealed record KindPicks(IReadOnlyList<Skill> Skills, RecordSentence? Se
 internal sealed partial class RelatedPicks
 {
     private const int SkillsPerKind = 2;
-    private const int RolesPerLine = 3;
+    internal const int RolesPerLine = 3;
 
     private readonly Dictionary<string, Skill> _skills;
     private readonly Dictionary<string, Role> _roles;

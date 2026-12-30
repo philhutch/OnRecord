@@ -120,13 +120,21 @@ public class PostingEvaluationTests
     }
 
     [Fact]
-    public void A_line_about_years_always_passes_but_its_role_has_to_fit()
+    public void A_line_about_years_needs_every_job_that_fits_up_to_three()
     {
+        var longCareer = Years with { Roles = ["contoso", "fabrikam", "northwind", "tailspin"] };
+
         var right = _score.Check(Years, [Role("contoso")]);
         var wrong = _score.Check(Years, [Role("fabrikam")]);
 
         Assert.Equal((null, 1, 0), (right.Failure, right.Shown, right.Unlisted.Count));
-        Assert.Equal((null, 1, 1), (wrong.Failure, wrong.Shown, wrong.Unlisted.Count));
+        Assert.Equal(("not all of the jobs", 1, 1), (wrong.Failure, wrong.Shown, wrong.Unlisted.Count));
+        Assert.Equal("missed", _score.Check(Years, []).Failure);
+        Assert.Equal("not all of the jobs", _score.Check(longCareer, [Role("contoso"), Role("fabrikam")]).Failure);
+        Assert.Null(_score.Check(longCareer, [Role("contoso"), Role("fabrikam"), Role("northwind")]).Failure);
+
+        // A sentence about part of a job is an answer too.
+        Assert.Null(_score.Check(longCareer with { Sentences = ["Led a team"] }, [Row(RelatedLink.Related, [], "Led a team.")]).Failure);
     }
 
     private static EvalPostingResult Result(params EvalLineResult[] lines) =>
@@ -163,6 +171,7 @@ public class PostingEvaluationTests
         var limits = PostingScore.Limits([Result(Some(Years, 4, shown: 1)), Result([.. Some(Years, 1, "x", shown: 1), unread])]).ToDictionary(l => l.Name);
 
         Assert.Equal((4, 5, 4, true), Numbers(limits["Fits its line, of everything shown"]));
+        Assert.Equal((4, 5, 4, true), Numbers(limits["Asks for years: every job that fits, up to three"]));
         Assert.Equal((1, 2, 2, false), Numbers(limits["Postings with every line looked at in time"]));
 
         static (int, int, int, bool) Numbers(EvalLimit l) => (l.Count, l.Of, l.Needed, l.Kept);
@@ -250,7 +259,7 @@ public class PostingEvaluationTests
                 MISS  Single sign-on with company accounts: the sentence isn't listed as fitting
                         related: OpenID Connect, ? Kubernetes  "? Built internal reporting tools."  [Order platform migration]
                 ok    Fluent in French
-                ok    5+ years of development
+                MISS  5+ years of development: not all of the jobs
                         related: [? fabrikam]
             Job postings: 1 of 2 limits kept
               FAIL  Right: 9 of 11 (at least 10)

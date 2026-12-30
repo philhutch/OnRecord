@@ -52,7 +52,8 @@ public sealed class PostingScore
         bool Picks(IEnumerable<string> picked, IEnumerable<string> right) => picked.Intersect(right, StringComparer.Ordinal).Any();
         var failure = line.Kind switch
         {
-            EvalLineKind.Years => null,
+            EvalLineKind.Years when rows.Count == 0 => "missed",
+            EvalLineKind.Years => roles.Count == 0 || roles.Count(r => line.Roles.Contains(r.Id)) >= Math.Min(line.Roles.Count, RelatedPicks.RolesPerLine) ? null : "not all of the jobs",
             EvalLineKind.Nothing => rows.Count == 0 ? null : "something was picked",
             EvalLineKind.Similar when calledRelated => "called related",
             EvalLineKind.OtherWords when !Picks(skills, line.Skills) => "missed",
@@ -72,7 +73,7 @@ public sealed class PostingScore
         var lines = results.SelectMany(r => r.Lines).ToList();
         List<EvalLineResult> Of(EvalLineKind kind) => [.. lines.Where(l => l.Line.Kind == kind)];
         static int Passed(List<EvalLineResult> of) => of.Count(l => l.Failure is null);
-        var (words, description, similar, nothing) = (Of(EvalLineKind.OtherWords), Of(EvalLineKind.Description), Of(EvalLineKind.Similar), Of(EvalLineKind.Nothing));
+        var (words, description, similar, nothing, years) = (Of(EvalLineKind.OtherWords), Of(EvalLineKind.Description), Of(EvalLineKind.Similar), Of(EvalLineKind.Nothing), Of(EvalLineKind.Years));
         var shown = lines.Sum(l => l.Shown);
         EvalLimit[] limits =
         [
@@ -82,6 +83,7 @@ public sealed class PostingScore
             AtMost("Similar on record, but called related", similar.Count(l => l.CalledRelated), similar.Count, 1, 10),
             AtMost("Nothing on record, but something was picked", nothing.Count(l => l.Rows is { Count: > 0 }), nothing.Count, 2, 10),
             AtMost("Nothing on record, but something was called related", nothing.Count(l => l.CalledRelated), nothing.Count, 1, 30),
+            AtLeast("Asks for years: every job that fits, up to three", Passed(years), years.Count, 8, 10),
             AtLeast("Fits its line, of everything shown", shown - lines.Sum(l => l.Unlisted.Count), shown, 8, 10),
             AtLeast("Postings with every line looked at in time", results.Count(r => r.Complete), results.Count, 19, 20),
         ];
