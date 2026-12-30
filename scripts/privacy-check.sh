@@ -8,8 +8,8 @@
 # published) come from two places, so the list itself is never committed:
 #   .privacy/denylist.txt      local file, git-ignored, one term per line, '#' for comments
 #   PRIVACY_DENYLIST           environment variable, one term per line (a CI secret)
-# Matches are reported by file and line only (and matching paths are omitted in --all mode),
-# so the terms never appear in logs.
+# Matches are reported by file and line only (and matching paths are omitted in non-interactive
+# or CI --all runs), so the terms never appear in logs.
 set -eu
 
 mode=${1:-staged}
@@ -61,9 +61,14 @@ if [ -s "$path_terms" ] && [ -s "$work/files" ] && expand_paths "$work/files" | 
   check_paths=1
 fi
 
+redact_paths=0
+if [ "$mode" = "--all" ] && { [ ! -t 1 ] || [ -n "${CI:-}" ]; }; then
+  redact_paths=1
+fi
+
 if [ -s "$work/files" ]; then
   xargs -0 sh -eu -c '
-    mode=$1; work=$2; terms=$3; path_terms=$4; secrets=$5; check_paths=$6; shift 6
+    mode=$1; work=$2; terms=$3; path_terms=$4; secrets=$5; check_paths=$6; redact_paths=$7; shift 7
     . "$work/expand.sh"
     for path do
       case "$path" in
@@ -74,7 +79,7 @@ if [ -s "$work/files" ]; then
       if [ "$check_paths" -ne 0 ]; then
         printf "%s\n" "$path" > "$work/path"
         if expand_paths "$work/path" | grep -q -i -w -F -f "$path_terms"; then
-          if [ "$mode" = "--all" ]; then
+          if [ "$redact_paths" -ne 0 ]; then
             printf "privacy-check: a tracked file'\''s path contains a deny-listed term; run this script locally to see which\n"
             redact_path=1
           else
@@ -110,7 +115,7 @@ if [ -s "$work/files" ]; then
         done
       fi
     done
-  ' _ "$mode" "$work" "$terms" "$path_terms" "$secrets" "$check_paths" < "$work/files"
+  ' _ "$mode" "$work" "$terms" "$path_terms" "$secrets" "$check_paths" "$redact_paths" < "$work/files"
 fi
 
 if [ -e "$work/found" ]; then
