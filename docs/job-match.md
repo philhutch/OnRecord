@@ -35,8 +35,8 @@ Okta is only an example of what someone might ask for. It is a test, and is neve
 
 ## What the visitor sees
 
-1. **Open.** The "Match Jordan Sample to my job posting" chip swaps the ask box for a paste box. "Back to chat" returns with nothing lost.
-2. **Or paste into the chat.** The ask box would cut a long paste at 1,000 characters, with what is in it already, without a word. Instead, the whole pasted text opens in the paste box, with a line that says why. The script reads the paste itself, before the ask box can cut it.
+1. **Open.** The "Match Jordan Sample to my job posting" chip swaps the ask box for a paste box. "Back to chat" returns with nothing lost, and "Back to your posting" leads to the paste box again while a posting is in it.
+2. **Or paste into the chat.** The ask box would cut a long paste at 1,000 characters, with what is in it already, without a word. Instead, the whole pasted text opens in the paste box, with a line that says why. A posting that was in there already is kept, with a button that swaps the two. The script reads the paste itself, before the ask box can cut it.
 3. **Result.** It appears in the chat, so it is saved, copied and cleared with it. The visitor's message shows the posting's first line, shortened to about 80 characters, with the rest folded away. Required lines come before nice-to-have ones. The heading is "What's on record for this posting", with no count such as "6 of 9", because a count reads as a score.
 
 | Group | What is in it | What each line shows |

@@ -114,7 +114,7 @@ describe("the paste box", () => {
 
   test("has its label and its help for screen readers", async () => {
     const { context, page } = await start([simple]);
-    await page.click("[data-action=job-match]");
+    await page.click("[data-action=job-match]:visible");
     const box = page.getByRole("textbox", { name: "Paste the job posting" });
     await box.fill("Kafka");
     assert.equal(await box.evaluate((element) => element.getAttribute("aria-describedby").split(" ")
@@ -178,7 +178,7 @@ describe("the paste box", () => {
     });
   }
 
-  for (const [name, put] of WAYS.filter(([name]) => !name.includes("keyboard"))) {
+  for (const [name, put] of WAYS) {
     test("keeps a few words that are " + name + " out of a full ask box, and says why", async () => {
       const { context, page } = await start([simple], { permissions: ["clipboard-read", "clipboard-write"] });
       await page.fill("[data-question]", "x".repeat(995));
@@ -247,15 +247,82 @@ describe("the paste box", () => {
     const { context, page } = await start([simple]);
     await page.fill("[data-question]", "x".repeat(998));
     await page.keyboard.type("yyyy");
-    // A phone's keyboard puts in whole words.
-    await page.keyboard.insertText("another word");
-    // While it puts a text together, each event has all of that text, although most of it is in the box already.
-    await page.$eval("[data-question]", (question, data) =>
-      question.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertCompositionText", data, isComposing: true, bubbles: true })), "word ".repeat(50));
+    // While a phone's keyboard puts a text together, or corrects a word, each event has all of it, although most of it is in the box already.
+    const stopped = await page.$eval("[data-question]", (question) => [
+      { inputType: "insertCompositionText", data: "word ".repeat(50), isComposing: true }, { inputType: "insertReplacementText", data: "words" }]
+      .map((init) => !question.dispatchEvent(new InputEvent("beforeinput", { ...init, cancelable: true, bubbles: true }))));
+    assert.deepEqual(stopped, [false, false]);
     assert.equal(await page.inputValue("[data-question]"), "x".repeat(998) + "yy");
     assert.equal(await page.textContent("[data-counter]"), "1000 of 1000 characters");
     assert.equal(await status(page), "");
     assert.equal(await page.isHidden("[data-job-form]"), true);
+    await context.close();
+  });
+
+  test("keeps the posting that was in it when a long text is pasted into the ask box", async () => {
+    const { context, page } = await start([simple]);
+    await page.click("[data-action=job-match]:visible");
+    await page.fill("[data-posting]", "Kafka, edited");
+    await page.click("[data-action=chat]");
+    await page.focus("[data-question]");
+    await page.keyboard.insertText(LONG);
+    assert.equal(await page.inputValue("[data-posting]"), LONG);
+    assert.equal(await status(page), "That was too long for a chat question, so it's ready to match as a job posting. Your other posting is kept too. Swap them");
+    await page.click("[data-swap]");
+    assert.equal(await page.inputValue("[data-posting]"), "Kafka, edited");
+    await page.click("[data-swap]");
+    assert.equal(await page.inputValue("[data-posting]"), LONG);
+
+    // The offer is there again each time the box opens, and when the box is emptied by hand the other one takes its place.
+    await page.click("[data-action=chat]");
+    assert.equal(await status(page), "");
+    await page.click("[data-draft]");
+    assert.equal(await status(page), "Your other posting is kept too. Swap them");
+    await page.fill("[data-posting]", "");
+    await page.click("[data-action=chat]");
+    await page.click("[data-draft]");
+    assert.equal(await page.inputValue("[data-posting]"), "Kafka, edited");
+    assert.equal(await status(page), "");
+    await context.close();
+  });
+
+  test("keeps the other posting too when the new one is over the limit", async () => {
+    const { context, page } = await start([simple]);
+    const tooLong = "That's over 8,000 characters. Try pasting just the list of what they're looking for.";
+    await page.click("[data-action=job-match]:visible");
+    await page.fill("[data-posting]", "Kafka");
+    await page.click("[data-action=chat]");
+    await page.focus("[data-question]");
+    await page.keyboard.insertText("Kafka and more ".repeat(550).trim());
+    assert.equal(await status(page), tooLong + " Your other posting is kept too. Swap them");
+    await page.fill("[data-posting]", "Oracle");
+    assert.equal(await status(page), "Your other posting is kept too. Swap them");
+    await context.close();
+  });
+
+  test("can be reached again from the ask box, as long as a posting is in it", async () => {
+    const { context, page } = await start([{ answer: "Yes.", conversationId: "c1", outcome: "Answered" }, simple]);
+    assert.equal(await page.isHidden("[data-draft]"), true);
+    await page.click("[data-action=job-match]:visible");
+    await page.click("[data-action=chat]");
+    assert.equal(await page.isHidden("[data-draft]"), true);
+    await page.click("[data-action=job-match]:visible");
+    await page.fill("[data-posting]", SHORT);
+    await page.click("[data-action=chat]");
+
+    // An ordinary answer has no other button that leads there.
+    await page.fill("[data-question]", "Does Jordan know Kafka?");
+    await page.press("[data-question]", "Enter");
+    await page.locator("[data-outcome=Answered]").waitFor();
+    await page.getByRole("button", { name: "Back to your posting" }).click();
+    assert.equal(await page.inputValue("[data-posting]"), SHORT);
+    assert.equal(await focused(page, "[data-posting]"), true);
+    await page.click("[data-action=chat]");
+    assert.equal(await focused(page, "[data-draft]"), true);
+    await page.click("[data-draft]");
+    await page.click("[data-match-posting]");
+    await result(page).waitFor();
+    assert.equal(await page.isHidden("[data-draft]"), true);
     await context.close();
   });
 
@@ -290,7 +357,7 @@ describe("the paste box", () => {
     // It says so again when the box is opened again, and stops once the text fits.
     await page.click("[data-action=chat]");
     assert.equal(await status(page), "");
-    await page.click("[data-action=job-match]");
+    await page.click("[data-action=job-match]:visible");
     assert.match(await status(page), /^That's over 8,000 characters/);
     await page.fill("[data-posting]", "Kafka");
     assert.equal(await status(page), "");
@@ -301,7 +368,7 @@ describe("the paste box", () => {
 
   test("doesn't send an empty box", async () => {
     const { context, page, sent } = await start([simple]);
-    await page.click("[data-action=job-match]");
+    await page.click("[data-action=job-match]:visible");
     await page.fill("[data-posting]", " \n ");
     await page.click("[data-match-posting]");
     assert.equal(await focused(page, "[data-posting]"), true);
@@ -481,6 +548,31 @@ describe("after the result", () => {
     await context.close();
   });
 
+  test("\"Ask about this\" leaves a question that isn't sent yet in the box", async () => {
+    const { context, page, sent } = await start([simple, { answer: "Yes.", conversationId: "c1", outcome: "Answered" }, [503, {}]]);
+    await match(page);
+    await result(page).waitFor();
+    await page.fill("[data-question]", "Is Jordan open to travel?");
+    await page.getByRole("button", { name: "Ask about this: Kafka" }).click();
+    await page.locator("[data-outcome=Answered]").waitFor();
+    assert.equal(sent[1].message, "The posting asks for \"Kafka\". Does Jordan Lee have that?");
+    assert.equal(await page.inputValue("[data-question]"), "Is Jordan open to travel?");
+
+    // Also when it fails. Then the question from the button is one click away.
+    await page.getByRole("button", { name: "Ask about this: Kafka" }).click();
+    await page.locator("[data-kind=error]").waitFor();
+    assert.equal(await status(page), "The chat can't answer right now. The overview and full resume still work."
+      + " There is other text in the box, and the question you sent is kept too. Swap them");
+    assert.equal(await page.inputValue("[data-question]"), "Is Jordan open to travel?");
+    await page.click("[data-swap]");
+    assert.equal(await page.inputValue("[data-question]"), "The posting asks for \"Kafka\". Does Jordan Lee have that?");
+    assert.equal(await status(page), "Your other question is kept too. Swap them");
+    assert.equal(await focused(page, "[data-question]"), true);
+    await page.click("[data-swap]");
+    assert.equal(await page.inputValue("[data-question]"), "Is Jordan open to travel?");
+    await context.close();
+  });
+
   test("a line that is too long for a question has no such button", async () => {
     const long = (length) => "Kafka ".repeat(100).slice(0, length - 1) + ".";
     const { context, page } = await start([matched([line(long(300)), line(long(301))])]);
@@ -508,6 +600,23 @@ describe("after the result", () => {
     await page.click("[data-match-posting]");
     await result(page).nth(1).waitFor();
     assert.deepEqual(await words(result(page).nth(1).locator(".onrecord-chips li")), ["Contact Jordan Lee about this role", "Match another posting"]);
+    await context.close();
+  });
+
+  test("the project in the next steps is counted where it is in view", async () => {
+    // Four projects are all in view, because "1 more" would take as much room as the fourth.
+    const four = line("C#", { "C#": ["C#"] }, ["billing", "reporting", "search", "migration"].map((project) => by(project, "C#")));
+    // Of five, only three are, so the fourth and fifth don't count.
+    const five = line("Kafka", { "Kafka": ["Kafka"] }, ["billing", "reporting", "search", "signIn", "migration"].map((project) => by(project, "Kafka")));
+    const sql = (project) => line("Azure SQL", { "Azure SQL": ["Azure SQL"] }, [by(project, "Azure SQL")]);
+    const { context, page } = await start([matched([four, sql("migration")]), matched([five, sql("signIn")])]);
+    await match(page);
+    await result(page).waitFor();
+    assert.equal(await result(page).locator("[data-match-shown] a:visible").count(), 5);
+    assert.equal(await page.textContent("[data-match-top]"), "Tell me about \"Order platform migration\"");
+    await match(page);
+    await result(page).nth(1).waitFor();
+    assert.equal(await result(page).nth(1).locator("[data-match-top]").textContent(), "Tell me about \"Billing service\"");
     await context.close();
   });
 
@@ -552,6 +661,63 @@ describe("when there is no result", () => {
       await context.close();
     });
   }
+
+  const DOWN = "The chat can't answer right now. The overview and full resume still work."
+    + " There is other text in the box, and the posting you sent is kept too. Swap them";
+  for (const [name, put] of [
+    ["typed", async (page, text) => {
+      await page.getByRole("button", { name: "Match another posting" }).click();
+      await page.fill("[data-posting]", text);
+    }],
+    ["pasted into the ask box", async (page, text) => {
+      await page.focus("[data-question]");
+      await page.keyboard.insertText(text);
+    }],
+  ]) {
+    test("neither posting is lost when another one was " + name + " while it waited", async () => {
+      const held = gate();
+      const { context, page, sent } = await start([simple, async (route) => { await held.promise; return json(route, 503, {}); }, simple]);
+      await match(page);
+      await result(page).waitFor();
+      await match(page, "Oracle");
+      await page.locator("[data-pending]").waitFor();
+      await put(page, LONG);
+      held.open();
+      await page.locator("[data-kind=error]").waitFor();
+
+      // What the visitor may still be typing in stays in the box.
+      assert.equal(await page.inputValue("[data-posting]"), LONG);
+      assert.equal(await status(page), DOWN);
+      await page.click("[data-swap]");
+      assert.equal(await page.inputValue("[data-posting]"), "Oracle");
+      assert.equal(await status(page), "Your other posting is kept too. Swap them");
+      assert.equal(await focused(page, "[data-posting]"), true);
+
+      // The other one takes its turn when this one is matched.
+      await page.click("[data-match-posting]");
+      await result(page).nth(1).waitFor();
+      assert.equal(sent[2].posting, "Oracle");
+      await page.click("[data-draft]");
+      assert.equal(await page.inputValue("[data-posting]"), LONG);
+      assert.equal(await status(page), "");
+      await context.close();
+    });
+  }
+
+  test("the same posting pasted again while it waits is in the box once", async () => {
+    const held = gate();
+    const { context, page } = await start([simple, async (route) => { await held.promise; return json(route, 503, {}); }]);
+    await match(page);
+    await result(page).waitFor();
+    await match(page, "Oracle");
+    await page.locator("[data-pending]").waitFor();
+    await page.getByRole("button", { name: "Match another posting" }).click();
+    await page.fill("[data-posting]", "Oracle");
+    held.open();
+    await page.locator("[data-kind=error]").waitFor();
+    assert.equal(await status(page), "The chat can't answer right now. Your posting is still in the box. The overview and full resume still work.");
+    await context.close();
+  });
 
   test("a posting without requirements still counts as this chat's", async () => {
     const { context, page, sent } = await start([{ ...without("NoRequirements", nothing), conversationId: "c7" }, simple], { query: "?from=newsletter" });
@@ -653,9 +819,9 @@ describe("a result is part of the chat", () => {
     assert.ok(latest > 0);
 
     await page.click("[data-new-chat]");
-    await page.click("[data-action=job-match]");
+    await page.click("[data-action=job-match]:visible");
     await page.click("[data-action=chat]");
-    await page.click("[data-action=job-match]");
+    await page.click("[data-action=job-match]:visible");
     await page.fill("[data-posting]", "Terraform");
     assert.equal(await status(page), "Chat cleared. Undo");
     await page.click("[data-undo]");
@@ -665,6 +831,46 @@ describe("a result is part of the chat", () => {
     assert.equal(await focused(page, "[data-posting]"), true);
     await page.click("[data-action=chat]");
     assert.equal(await page.evaluate(() => window.scrollY), latest);
+    await context.close();
+  });
+
+  test("both postings come back when one was waiting and another one was in the box", async () => {
+    const { context, page } = await start([simple, () => new Promise(() => {})]);
+    await match(page);
+    await result(page).waitFor();
+    await match(page, "Oracle");
+    await page.locator("[data-pending]").waitFor();
+    await page.getByRole("button", { name: "Match another posting" }).click();
+    await page.fill("[data-posting]", "Terraform");
+    await page.click("[data-new-chat]");
+    assert.equal(await page.isHidden("[data-draft]"), true);
+    await page.click("[data-undo]");
+    assert.equal(await page.inputValue("[data-posting]"), "Terraform");
+    assert.equal(await status(page), "Chat restored. Your other posting is kept too. Swap them");
+    await page.click("[data-swap]");
+    assert.equal(await page.inputValue("[data-posting]"), "Oracle");
+    await context.close();
+  });
+
+  test("New chat clears a posting that was kept, and Undo leaves a newer one in the box", async () => {
+    const { context, page } = await start([simple]);
+    await match(page);
+    await result(page).waitFor();
+    await page.getByRole("button", { name: "Match another posting" }).click();
+    await page.fill("[data-posting]", "Oracle");
+    await page.click("[data-action=chat]");
+    await page.focus("[data-question]");
+    await page.keyboard.insertText(LONG);
+    await page.click("[data-action=chat]");
+    await page.click("[data-new-chat]");
+    assert.equal(await page.isHidden("[data-draft]"), true);
+    await page.click("[data-action=job-match]:visible");
+    assert.equal(await page.inputValue("[data-posting]"), "");
+    await page.fill("[data-posting]", "Terraform");
+    await page.click("[data-undo]");
+    assert.equal(await page.inputValue("[data-posting]"), "Terraform");
+    await page.click("[data-swap]");
+    assert.equal(await page.inputValue("[data-posting]"), LONG);
     await context.close();
   });
 
@@ -742,7 +948,7 @@ describe("a result is part of the chat", () => {
 
   test("on touch screens the keyboard stays closed after sending", async () => {
     const { context, page } = await start([reply], { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-    await page.tap("[data-action=job-match]");
+    await page.tap("[data-action=job-match]:visible");
     await page.fill("[data-posting]", SHORT);
     await page.tap("[data-match-posting]");
     await result(page).waitFor();
@@ -788,7 +994,7 @@ describe("on every screen", () => {
       { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     const small = (selector) => page.$$eval(selector, (all) => all.filter((element) => element.getClientRects().length && element.getBoundingClientRect().height < 44)
       .map((element) => element.textContent.trim()));
-    await page.click("[data-action=job-match]");
+    await page.click("[data-action=job-match]:visible");
     assert.deepEqual(await small("[data-job-form] button"), []);
     await page.fill("[data-posting]", SHORT);
     await page.click("[data-match-posting]");
@@ -816,7 +1022,7 @@ describe("on every screen", () => {
           return (high + 0.05) / (low + 0.05) < 4.5;
         }).map((element) => element.textContent.trim());
       });
-      await page.click("[data-action=job-match]");
+      await page.click("[data-action=job-match]:visible");
       await page.fill("[data-posting]", "Kafka ".repeat(1500));
       assert.deepEqual(await faint(), []);
       await page.fill("[data-posting]", SHORT);
@@ -868,7 +1074,7 @@ describe("a site's own wording", () => {
       // Chromium has an error of its own here: no human check is set up, so asking for one gives a 404.
       page.on("console", (message) => message.type() === "error" && !message.text().startsWith("Failed to load") && logged.push(message.text()));
       await page.reload();
-      await page.click("[data-action=job-match]");
+      await page.click("[data-action=job-match]:visible");
       assert.equal(await focused(page, "[data-question]"), true);
       assert.equal(await page.isHidden("[data-job-form]"), true);
       assert.deepEqual(logged.map((text) => text.includes(missing)), [true]);
@@ -881,9 +1087,10 @@ test("a site's page from before the paste box still asks in the chat", async () 
   const { context, page } = await start([simple], { edit: (html) => html
     .replace(/<form class="onrecord-job"[\s\S]*?<\/form>/, "")
     .replace(/<template[\s\S]*<\/template>/, "")
+    .replace(/<button[^>]*data-draft[^>]*>[^<]*<\/button>/, "")
     .replace(/ data-when="\w+"/g, "")
     .replace("data-action=\"job-match\"", "$& data-placeholder=\"Paste the key requirements\"") });
-  await page.click("[data-action=job-match]");
+  await page.click("[data-action=job-match]:visible");
   assert.equal(await focused(page, "[data-question]"), true);
   assert.equal(await page.getAttribute("[data-question]", "placeholder"), "Paste the key requirements");
   await page.keyboard.insertText(LONG);

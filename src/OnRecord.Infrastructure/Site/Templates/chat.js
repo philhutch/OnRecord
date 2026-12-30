@@ -195,6 +195,7 @@
     var pasteBox = app.querySelector("[data-posting]");
     var postingCounter = app.querySelector("[data-posting-counter]");
     var matchButton = app.querySelector("[data-match-posting]");
+    var draftButton = app.querySelector("[data-draft]");
     if (!thread || !form || !question) {
       return;
     }
@@ -242,6 +243,8 @@
     var pasting = false;
     var cameFrom = null;
     var tooLong = false;
+    // Postings that had no place in the paste box because another one was there, the latest last. The box takes them back once it is empty.
+    var kept = [];
     // Whether the status says that a few words had no room in the ask box.
     var noRoom = false;
     var state = load();
@@ -263,14 +266,14 @@
 
     form.addEventListener("submit", function (event) {
       event.preventDefault();
-      ask(question.value);
+      ask();
     });
 
     question.addEventListener("keydown", function (event) {
       // Enter sends and Shift+Enter adds a line, on keyboards. On touch screens Enter adds a line; the button sends.
       if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229 && !coarsePointer) {
         event.preventDefault();
-        ask(question.value);
+        ask();
       }
     });
     question.addEventListener("input", function () {
@@ -295,6 +298,7 @@
         updatePosting();
         if (tooLong !== was) {
           sayTooLong();
+          offerKeptPosting();
         }
       });
       pasteBox.addEventListener("focus", function () {
@@ -348,6 +352,8 @@
           updateCounter();
           if (pasteBox) {
             pasteBox.value = "";
+            kept = [];
+            updatePosting();
           }
           showPasteBox(false);
           updateMode();
@@ -391,7 +397,7 @@
       return {
         state: { version: state.version, savedAt: state.savedAt, conversationId: state.conversationId, messages: messages },
         question: question.value || waiting(false),
-        posting: (pasteBox && pasteBox.value) || waiting(true),
+        postings: kept.concat(waiting(true), pasteBox ? pasteBox.value : "").filter(isText),
         pasting: pasting || !!waiting(true),
       };
     }
@@ -417,12 +423,16 @@
             question.value = cleared.question;
           }
           updateCounter();
-          if (pasteBox && !pasteBox.value) {
-            pasteBox.value = cleared.posting;
+          if (pasteBox) {
+            kept = cleared.postings.concat(kept);
+            takeKeptPosting();
           }
           updateMode();
           showPasteBox(pasting || cleared.pasting);
           setStatus("Chat restored.");
+          if (pasting) {
+            offerKeptPosting();
+          }
         });
         if (last) {
           // Not save(): that would start the days the chat is kept again.
@@ -448,9 +458,10 @@
       }
     }
 
-    // Sends a question to POST /chat.
-    async function ask(raw) {
-      var text = (raw || "").trim();
+    // Sends a question to POST /chat: a chip's, or without one what is in the ask box. A chip leaves what is typed there alone.
+    async function ask(chosen) {
+      var typed = question.value;
+      var text = (chosen || typed).trim();
       if (busy) {
         return;
       }
@@ -463,23 +474,26 @@
         return;
       }
 
-      var typed = question.value;
       await take({
         name: "question",
         message: { kind: "visitor", text: text },
         url: chatUrl,
         body: { message: text },
         clear: function () {
-          question.value = "";
-          updateCounter();
+          if (!chosen) {
+            question.value = "";
+            updateCounter();
+          }
         },
         putBack: function () {
           showPasteBox(false);
-          if (!question.value) {
-            question.value = typed || text;
+          var hasOther = question.value.trim() && question.value.trim() !== text;
+          if (!hasOther) {
+            question.value = chosen || typed;
             updateCounter();
           }
           question.focus();
+          return hasOther ? function () { swapQuestion(text); } : null;
         },
         read: function (body) {
           return typeof body.answer !== "string" ? null : {
@@ -511,9 +525,16 @@
         body: { posting: text },
         clear: function () {
           pasteBox.value = "";
+          updatePosting();
         },
         putBack: function () {
-          openPasteBox(pasteBox.value ? {} : { text: text });
+          var hasOther = pasteBox.value.trim() && pasteBox.value.trim() !== text;
+          if (hasOther) {
+            // The visitor may be typing in it.
+            kept.push(text);
+          }
+          openPasteBox(hasOther ? {} : { text: text });
+          return hasOther ? swapPosting : null;
         },
         read: function (body) {
           return body.outcome === "Matched" ? validMatch(body) : null;
@@ -635,16 +656,20 @@
       state.messages.pop();
       visitorElement.remove();
       updateMode();
-      turn.putBack();
+      var swap = turn.putBack();
       var hookMessage = hookError && hookError.message ? String(hookError.message) : "";
-      setStatus(hookError ? (hookMessage || "The " + turn.name + " wasn't sent.") + " Your " + turn.name + " is still in the box."
-        : failureMessage(response, body, turn.name), "error");
+      setStatus(hookError ? (hookMessage || "The " + turn.name + " wasn't sent.") + (swap ? "" : " Your " + turn.name + " is still in the box.")
+        : failureMessage(response, body, turn.name, !swap), "error");
+      if (swap) {
+        offerSwap("There is other text in the box, and the " + turn.name + " you sent is kept too.", swap);
+      }
     }
 
-    function failureMessage(response, body, what) {
+    function failureMessage(response, body, what, inBox) {
       var fromServer = body && typeof body.answer === "string" && body.answer ? body.answer + " " : "";
       if (!response) {
-        return "The chat can't be reached right now. Your " + what + " is still in the box; please try again in a few minutes. The overview and full resume still work.";
+        return "The chat can't be reached right now. " + (inBox ? "Your " + what + " is still in the box; please" : "Please")
+          + " try again in a few minutes. The overview and full resume still work.";
       }
       if (response.status === 429) {
         return (fromServer || "You've reached the question limit for now. ") + "The overview and full resume still work.";
@@ -652,7 +677,44 @@
       if ((response.ok || response.status === 400 || response.status === 401) && fromServer) {
         return fromServer.trim();
       }
-      return (fromServer || "The chat can't answer right now. ") + "Your " + what + " is still in the box. The overview and full resume still work.";
+      return (fromServer || "The chat can't answer right now. ") + (inBox ? "Your " + what + " is still in the box. " : "")
+        + "The overview and full resume still work.";
+    }
+
+    // Adds to the status line that a text is kept, which had no place in a box because of what else is there, and a button that swaps them.
+    function offerSwap(words, swap) {
+      if (!status) {
+        return;
+      }
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "onrecord-text-button";
+      button.setAttribute("data-swap", "");
+      button.textContent = "Swap them";
+      button.addEventListener("click", function () {
+        setStatus("");
+        swap();
+      });
+      status.append((status.textContent ? " " : "") + words + " ", button);
+    }
+
+    function swapQuestion(other) {
+      var text = question.value;
+      showPasteBox(false);
+      question.value = other;
+      updateCounter();
+      question.focus();
+      offerSwap("Your other question is kept too.", function () { swapQuestion(text); });
+    }
+
+    function swapPosting() {
+      openPasteBox({ text: kept.pop() });
+    }
+
+    function offerKeptPosting() {
+      if (kept.length && pasteBox.value.trim()) {
+        offerSwap("Your other posting is kept too.", swapPosting);
+      }
     }
 
     // Swaps the ask box for the paste box, or back. What is in each stays there. from is what the focus goes back to afterwards.
@@ -680,9 +742,12 @@
     function openPasteBox(options) {
       showPasteBox(true, options.from);
       if (options.text) {
+        if (pasteBox.value.trim() && pasteBox.value.trim() !== options.text.trim()) {
+          kept.push(pasteBox.value);
+        }
         pasteBox.value = options.text;
       }
-      updatePosting();
+      takeKeptPosting();
       if (tooLong) {
         sayTooLong();
       } else if (options.why) {
@@ -690,6 +755,7 @@
       } else {
         clearStatus();
       }
+      offerKeptPosting();
       scrollTo(jobForm, motionTime(app) > 0);
       pasteBox.focus({ preventScroll: true });
       if (options.text) {
@@ -697,6 +763,13 @@
         pasteBox.setSelectionRange(0, 0);
         pasteBox.scrollTop = 0;
       }
+    }
+
+    function takeKeptPosting() {
+      if (kept.length && !pasteBox.value.trim()) {
+        pasteBox.value = kept.pop();
+      }
+      updatePosting();
     }
 
     // "Back to chat": the page and the focus go back to where they were.
@@ -712,20 +785,21 @@
     }
 
     // The ask box would cut what it has no room for without a word. So the paste box takes a posting, or a part of one, whole, and a few
-    // words stay out with a line that says why. When those are typed, the browser stops at the limit, and the counter shows it.
+    // words stay out with a line that says why. A single character is typed: there the browser stops at the limit, and the counter shows it.
+    // Text that a keyboard is still putting together, or corrects, takes the place of some that is there, but an event doesn't say how much.
     function takeLongText(event) {
       var data = event.clipboardData || event.dataTransfer;
       var text = (data ? data.getData("text/plain") : event.data || "").replace(/\r\n?/g, "\n").trimEnd();
-      if (maxLength <= 0 || event.isComposing || lengthWith(text, event) <= maxLength) {
+      if (maxLength <= 0 || event.isComposing || event.inputType === "insertReplacementText" || Array.from(text).length < 2
+        || lengthWith(text, event) <= maxLength) {
         return;
       }
 
+      event.preventDefault();
       text = text.trim();
       if (text.length > 200 || text.indexOf("\n") >= 0) {
-        event.preventDefault();
         openPasteBox({ text: text, why: "That was too long for a chat question, so it's ready to match as a job posting." });
-      } else if (event.type === "paste" || /^insertFrom(Drop|Paste|Yank)$/.test(event.inputType)) {
-        event.preventDefault();
+      } else {
         noRoom = true;
         sayTooLongToAsk();
       }
@@ -753,6 +827,10 @@
       }
       if (matchButton) {
         matchButton.disabled = busy || tooLong;
+      }
+      // The way back to a posting that isn't sent yet. The chat may have no other button for it.
+      if (draftButton) {
+        draftButton.hidden = !length && !kept.length;
       }
     }
 
@@ -1450,7 +1528,7 @@
 
     function result(match) {
       var part = copyOf("match");
-      var project = topProject(match.requirements);
+      var project = topProject(match.requirements, projectsShown);
       var skipped = match.skipped.length;
       only(part, "[data-match-top]", project);
       only(part, "[data-match-skipped]", skipped);
@@ -1473,6 +1551,11 @@
       return part;
     }
 
+    // How many of a line's projects are in view before a click. Without the button that opens the rest, all of them.
+    function projectsShown(line) {
+      return templates["match-row"].querySelector("[data-match-more] button") ? projectsToShow(line) : line.sources.length;
+    }
+
     function row(line) {
       var part = copyOf("match-row");
       var words = matchedWords(line);
@@ -1481,8 +1564,7 @@
       only(part, "[data-match-optional]", line.niceToHave);
       only(part, "[data-match-words]", words.length);
       only(part, "[data-match-shown]", line.sources.length);
-      // Without the button that opens the rest, every project shows.
-      var visible = part.querySelector("[data-match-more] button") ? projectsToShow(line, evidenced) : line.sources.length;
+      var visible = projectsShown(line);
       var addProject = repeater(part, "[data-match-project]");
       var addMore = repeater(part, "[data-match-more]");
       var addNote = repeater(part, "[data-match-note]");
@@ -1586,8 +1668,8 @@
   }
 
   // Three projects, more when it takes more to show every skill that has one, and never "1 more".
-  function projectsToShow(line, skills) {
-    var missing = skills.map(function (skill) { return skill.skill; });
+  function projectsToShow(line) {
+    var missing = skillsIn(line).filter(isEvidenced).map(function (skill) { return skill.skill; });
     var needed = 0;
     line.sources.forEach(function (source, index) {
       var left = missing.filter(function (skill) { return source.skills.indexOf(skill) === -1; });
@@ -1600,11 +1682,11 @@
     return line.sources.length - shown > 1 ? shown : line.sources.length;
   }
 
-  // The title of the project that is beside the most lines, the first of them when there are several. Null when there is none.
-  function topProject(lines) {
+  // The title of the project that is in view beside the most lines, the first of them when there are several. Null when there is none.
+  function topProject(lines, projectsShown) {
     var times = new Map();
     lines.forEach(function (line) {
-      line.sources.slice(0, PROJECTS_SHOWN).forEach(function (source) {
+      line.sources.slice(0, projectsShown(line)).forEach(function (source) {
         times.set(source.title, (times.get(source.title) || 0) + 1);
       });
     });

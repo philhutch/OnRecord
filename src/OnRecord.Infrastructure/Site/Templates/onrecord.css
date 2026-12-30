@@ -637,7 +637,8 @@ body.onrecord-chat-page {
 
 .onrecord-send:disabled { opacity: 0.55; cursor: progress; }
 
-.onrecord-composer-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 4px; }
+.onrecord-composer-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 8px; margin-top: 4px; }
+.onrecord-composer-actions .onrecord-text-button { white-space: nowrap; }
 
 .onrecord-text-button {
   min-height: 44px;
