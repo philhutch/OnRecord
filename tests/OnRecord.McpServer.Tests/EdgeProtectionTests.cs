@@ -302,6 +302,25 @@ public sealed class EdgeProtectionTests
     }
 
     [Fact]
+    public async Task Cors_normalizes_idn_and_ipv6_origins()
+    {
+        using var server = new RecordToolsTests.ExampleServer(settings: new()
+        {
+            ["Mcp:AllowedOrigins:0"] = "https://bücher.example",
+            ["Mcp:AllowedOrigins:1"] = "http://[::1]:6274",
+        });
+        var http = server.CreateClient();
+
+        var idn = await PostMcpAsync(http, headers: [("Origin", "https://xn--bcher-kva.example")]);
+        Assert.Equal(HttpStatusCode.OK, idn.StatusCode);
+        Assert.Equal("https://xn--bcher-kva.example", Assert.Single(idn.Headers.GetValues("Access-Control-Allow-Origin")));
+
+        var ipv6 = await PostMcpAsync(http, headers: [("Origin", "http://[::1]:6274")]);
+        Assert.Equal(HttpStatusCode.OK, ipv6.StatusCode);
+        Assert.Equal("http://[::1]:6274", Assert.Single(ipv6.Headers.GetValues("Access-Control-Allow-Origin")));
+    }
+
+    [Fact]
     public async Task Cors_supports_wildcard_origin_and_still_rejects_malformed_origins()
     {
         using var server = new RecordToolsTests.ExampleServer(settings: new() { ["Mcp:AllowedOrigins:0"] = "*" });

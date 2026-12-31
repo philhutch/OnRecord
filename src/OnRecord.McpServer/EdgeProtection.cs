@@ -333,7 +333,17 @@ public static class EdgeProtection
             return false;
         }
 
-        normalized = uri.GetLeftPart(UriPartial.Authority);
+        string host;
+        try
+        {
+            host = uri.HostNameType == UriHostNameType.Dns ? uri.IdnHost : uri.Host;
+        }
+        catch (Exception ex) when (ex is UriFormatException or ArgumentException)
+        {
+            return false;
+        }
+
+        normalized = uri.IsDefaultPort ? $"{uri.Scheme}://{host}" : $"{uri.Scheme}://{host}:{uri.Port}";
         return true;
     }
 
