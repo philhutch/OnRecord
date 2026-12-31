@@ -30,6 +30,10 @@ public sealed class FileKnowledgeStoreTests : IDisposable
         Assert.Contains("hi", knowledge.Policy.SmallTalk[0].Phrases);
         Assert.Equal(["ramblers"], Assert.Single(knowledge.Faq, f => f.Triggers.Count > 0).Triggers);
         Assert.Equal("images/jordan-placeholder.png", knowledge.Profile.Photo?.Path);
+
+        var rest = Assert.Single(knowledge.Skills, s => s.Name == "REST APIs");
+        Assert.Equal(["rest api", "restful"], rest.Aliases);
+        Assert.Equal(["REST"], rest.MatchCase);
     }
 
     [Fact]

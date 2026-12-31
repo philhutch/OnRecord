@@ -81,6 +81,23 @@ public class PostingEvaluationTests
     }
 
     [Fact]
+    public void A_sentence_fit_respects_matchCase_on_the_lines_skill()
+    {
+        var knowledge = RelatedWorkTests.Knowledge();
+        knowledge = knowledge with
+        {
+            Skills = [.. knowledge.Skills, new OnRecord.Domain.Knowledge.Skill("REST APIs", "Architecture", ["rest api"], ["reports"], null) { MatchCase = ["REST"] }],
+        };
+        var score = new PostingScore(knowledge);
+        var line = new EvalPostingLine("HTTP endpoints for partners", EvalLineKind.OtherWords, ["REST APIs"]);
+
+        Assert.Null(score.Check(line, [Row(RelatedLink.Related, ["REST APIs"], "Built a REST endpoint for partners.")]).Failure);
+        Assert.Equal(
+            "the sentence isn't listed as fitting",
+            score.Check(line, [Row(RelatedLink.Related, ["REST APIs"], "Worked with the rest of the team.")]).Failure);
+    }
+
+    [Fact]
     public void Something_similar_passes_as_closest_only()
     {
         var closest = _score.Check(Database, [Row(RelatedLink.Closest, ["SQL Server"])]);

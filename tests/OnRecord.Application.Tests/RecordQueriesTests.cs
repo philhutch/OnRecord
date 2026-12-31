@@ -322,6 +322,87 @@ public class RecordQueriesTests
     }
 
     [Fact]
+    public void MatchCase_skills_match_exact_case_in_postings_and_ignore_case_in_direct_lookups()
+    {
+        var knowledge = Knowledge();
+        knowledge = knowledge with
+        {
+            Skills =
+            [
+                .. knowledge.Skills,
+                new Skill("React", "Frontend", ["react.js"], ["platform"], null) { MatchCase = ["React"] },
+                new Skill("Authorization", "Security", [], ["platform"], null) { MatchCase = ["Authorization"] },
+                new Skill("REST APIs", "Architecture", ["rest api", "restful"], ["reports"], null) { MatchCase = ["REST"] },
+            ],
+        };
+        var queries = new RecordQueries(knowledge);
+
+        var matched = queries.MatchRequirements(
+        [
+            "Ability to react quickly when something breaks",
+            "Valid work authorization",
+            "Work with the rest of the team",
+            "Rest of the team is remote",
+            "react or vue",
+            "React or Vue",
+            "React experience",
+            "React hooks",
+            "SOAP and REST",
+            "REST, GraphQL or gRPC",
+            "Experience with react.js",
+            "Build a REST API",
+            "Authentication and Authorization",
+        ]);
+
+        Assert.Equal(
+            [
+                EvidenceStatus.NotOnRecord,
+                EvidenceStatus.NotOnRecord,
+                EvidenceStatus.NotOnRecord,
+                EvidenceStatus.NotOnRecord,
+                EvidenceStatus.NotOnRecord,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+            ],
+            matched.Requirements.Select(r => r.Status));
+
+        Assert.Equal(("React", (string?)null), (matched.Requirements[5].Skills[0].Name, matched.Requirements[5].Skills[0].MatchedTerm));
+        Assert.Equal(("React", (string?)null), (matched.Requirements[6].Skills[0].Name, matched.Requirements[6].Skills[0].MatchedTerm));
+        Assert.Equal(("REST APIs", "REST"), (matched.Requirements[8].Skills[0].Name, matched.Requirements[8].Skills[0].MatchedTerm));
+        Assert.Equal(("REST APIs", "REST"), (matched.Requirements[9].Skills[0].Name, matched.Requirements[9].Skills[0].MatchedTerm));
+        Assert.Equal(("React", "react.js"), (matched.Requirements[10].Skills[0].Name, matched.Requirements[10].Skills[0].MatchedTerm));
+        Assert.Equal(("REST APIs", "REST API"), (matched.Requirements[11].Skills[0].Name, matched.Requirements[11].Skills[0].MatchedTerm));
+        Assert.Equal(("Authorization", (string?)null), (matched.Requirements[12].Skills[0].Name, matched.Requirements[12].Skills[0].MatchedTerm));
+
+        Assert.Empty(queries.MatchLine("Ability to react quickly when something breaks").Places);
+        Assert.Empty(queries.MatchLine("Valid work authorization").Places);
+        Assert.Equal("REST APIs", Assert.Single(queries.MatchLine("SOAP and REST").Places).Skill);
+
+        // Direct lookups and lowercase chat questions still find them.
+        Assert.Equal(("React", EvidenceStatus.Evidenced), (queries.FindEvidence("react").Skill!.Name, queries.FindEvidence("react").Status));
+        Assert.Equal(("REST APIs", EvidenceStatus.Evidenced), (queries.FindEvidence("rest").Skill!.Name, queries.FindEvidence("rest").Status));
+        Assert.Equal(("Authorization", EvidenceStatus.Evidenced), (queries.FindEvidence("authorization").Skill!.Name, queries.FindEvidence("authorization").Status));
+
+        Assert.Empty(queries.SkillsNamedIn("Ability to react quickly when something breaks"));
+        Assert.Empty(queries.SkillsNamedIn("Work with the rest of the team"));
+        Assert.Equal(["REST"], queries.SkillsNamedIn("SOAP and REST"));
+        Assert.Equal(["react"], queries.SkillsNamedIn("what react work has Jordan done?", ignoreCase: true));
+        Assert.Equal(["rest"], queries.SkillsNamedIn("has Jordan built rest services?", ignoreCase: true));
+
+        // ListSkills includes extra matchCase names as aliases without repeating a skill's own name.
+        var listings = queries.ListSkills().SelectMany(c => c.Skills).ToDictionary(s => s.Name);
+        Assert.Equal(["react.js"], listings["React"].Aliases);
+        Assert.Null(listings["Authorization"].Aliases);
+        Assert.Equal(["rest api", "restful", "REST"], listings["REST APIs"].Aliases);
+    }
+
+    [Fact]
     public void MatchRequirements_says_which_term_matched_and_passes_on_the_skill_note()
     {
         var match = Assert.Single(_queries.MatchRequirements(["Azure Cosmos DB"]).Requirements);

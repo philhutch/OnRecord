@@ -33,4 +33,37 @@ public class TermMatcherTests
     {
         Assert.False(TermMatcher.ContainsTerm(text, term));
     }
+
+    [Theory]
+    [InlineData("SOAP and REST", "REST")]
+    [InlineData("REST, GraphQL or gRPC", "REST")]
+    [InlineData("REST services in C#", "REST")]
+    [InlineData("Experience with React", "React")]
+    [InlineData("Expérience avec React", "React")]
+    [InlineData("React or Vue", "React")]
+    [InlineData("React experience", "React")]
+    [InlineData("React\u00A0experience", "React")]
+    [InlineData("React hooks", "React")]
+    [InlineData("React family of libraries", "React")]
+    [InlineData("Authentication and Authorization", "Authorization")]
+    public void Matches_case_sensitive_terms_when_casing_matches(string text, string term)
+    {
+        Assert.True(TermMatcher.ContainsTerm(text, term, matchCase: true));
+    }
+
+    [Theory]
+    [InlineData("Valid work authorization", "Authorization")]
+    [InlineData("Ability to react quickly when something breaks", "React")]
+    [InlineData("Work with the rest of the team", "REST")]
+    [InlineData("Rest of the team works remotely", "REST")]
+    [InlineData("react or vue", "React")]
+    [InlineData("Experience with react", "React")]
+    [InlineData("REACT or Vue", "React")]
+    [InlineData("go-to-market strategy", "Go")]
+    [InlineData("une vue d'ensemble", "Vue")]
+    [InlineData("RESTful services", "REST")]
+    public void Does_not_match_case_sensitive_terms_when_casing_differs_or_inside_words(string text, string term)
+    {
+        Assert.False(TermMatcher.ContainsTerm(text, term, matchCase: true));
+    }
 }

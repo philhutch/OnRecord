@@ -421,6 +421,32 @@ public class RecordSearchTests
     }
 
     [Fact]
+    public async Task A_chat_question_naming_a_matchCase_skill_in_lowercase_still_gets_a_lookup_hint()
+    {
+        const string question = "what react work has Jordan done?";
+        var knowledge = Knowledge();
+        knowledge = knowledge with
+        {
+            Skills = [.. knowledge.Skills, new Skill("React", "Frontend", [], ["platform"], null) { MatchCase = ["React"] }],
+        };
+        var model = new ScriptedModel(
+            ScriptedModel.CheckAnd(question, "find_evidence", new { skill = "react" }),
+            ScriptedModel.Say("Jordan used React on the tenant platform."));
+        var chat = new AnswerVisitorQuestion(
+            model, new RecordToolbox(new RecordQueries(knowledge), knowledge), _guard, _log, knowledge, new ChatOptions(),
+            search: Search(knowledge, new TopicEmbedder("nothing here")));
+
+        var answer = await chat.AskAsync(new VisitorQuestion(question, null, "client"));
+
+        Assert.Equal("Jordan used React on the tenant platform.", answer.Answer);
+        var note = model.Requests[0].Messages[^1].Content.Cast<TextContent>().Last().Text;
+        Assert.EndsWith("\n- find_evidence with \"react\"", note);
+        var result = model.Requests[1].Messages[^1].Content.OfType<ToolResultContent>().Single(r => r.CallId == "lookup");
+        Assert.Contains("\"Evidenced\"", result.Result);
+        Assert.Contains("\"React\"", result.Result);
+    }
+
+    [Fact]
     public void A_question_that_names_no_skill_gets_no_line_about_skills()
     {
         var note = new HintNote(Knowledge(), [new SearchHint(SearchHintKind.Project, "platform")], []);

@@ -44,6 +44,11 @@ skills:
     category: Languages
     aliases: [transact-sql]
     evidence: [reporting-api]
+  - name: REST APIs
+    category: Architecture
+    aliases: [rest api, restful]
+    matchCase: [REST]
+    evidence: [reporting-api]
   - name: Kubernetes
     category: Platform
     note: Used occasionally; no project on record.

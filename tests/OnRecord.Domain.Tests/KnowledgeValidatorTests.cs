@@ -273,4 +273,64 @@ public class KnowledgeValidatorTests
         Assert.Contains(issues, i => i.Location == "profile.coreSkills");
         Assert.Contains(issues, i => i.Location == "policy.smallTalk[greeting].phrases");
     }
+
+    [Fact]
+    public void Accepts_matchCase_names_including_the_skills_own_name()
+    {
+        var knowledge = Sample.Knowledge();
+        knowledge = knowledge with
+        {
+            Skills =
+            [
+                .. knowledge.Skills,
+                new Skill("React", "Frontend", ["react.js"], [], null) { MatchCase = ["React"] },
+                new Skill("REST APIs", "Architecture", ["rest api"], [], null) { MatchCase = ["REST"] },
+            ],
+        };
+
+        Assert.Empty(KnowledgeValidator.Validate(knowledge));
+    }
+
+    [Fact]
+    public void Reports_blank_and_duplicate_matchCase_entries()
+    {
+        var knowledge = Sample.Knowledge();
+        knowledge = knowledge with
+        {
+            Skills =
+            [
+                .. knowledge.Skills,
+                new Skill("React", "Frontend", [], [], null) { MatchCase = ["React", " "] },
+                new Skill("REST APIs", "Architecture", ["rest api"], [], null) { MatchCase = ["REST", " rest "] },
+            ],
+        };
+
+        var issues = KnowledgeValidator.Validate(knowledge);
+
+        Assert.Equal(2, issues.Count);
+        Assert.Equal("skills[React].matchCase", issues[0].Location);
+        Assert.Equal("Blank entries are not allowed.", issues[0].Message);
+        Assert.Equal("skills[REST APIs].matchCase", issues[1].Location);
+        Assert.Contains("REST", issues[1].Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Reports_matchCase_name_duplicated_in_aliases_or_another_skill()
+    {
+        var knowledge = Sample.Knowledge();
+        knowledge = knowledge with
+        {
+            Skills =
+            [
+                .. knowledge.Skills,
+                new Skill("REST APIs", "Architecture", ["rest"], [], null) { MatchCase = ["REST"] },
+                new Skill("Go", "Languages", [], [], null) { MatchCase = ["Go", "C#"] },
+            ],
+        };
+
+        var issues = KnowledgeValidator.Validate(knowledge);
+
+        Assert.Contains(issues, i => i.Location == "skills" && i.Message.Contains("rest", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(issues, i => i.Location == "skills" && i.Message.Contains("C#", StringComparison.OrdinalIgnoreCase));
+    }
 }

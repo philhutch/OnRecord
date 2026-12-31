@@ -70,6 +70,39 @@ public class MatchJobPostingTests
         Assert.Equal("migration", Assert.Single(result.Requirements[2].Projects).Id);
     }
 
+    [Fact]
+    public async Task A_posting_respects_matchCase_on_ordinary_words()
+    {
+        var knowledge = RecordQueriesTests.Knowledge();
+        knowledge = knowledge with
+        {
+            Skills =
+            [
+                .. knowledge.Skills,
+                new Skill("React", "Frontend", [], ["platform"], null) { MatchCase = ["React"] },
+                new Skill("Authorization", "Security", [], ["platform"], null) { MatchCase = ["Authorization"] },
+                new Skill("REST APIs", "Architecture", ["rest api"], ["reports"], null) { MatchCase = ["REST"] },
+            ],
+        };
+        const string text = """
+            Requirements
+            - Ability to react quickly when something breaks
+            - Valid work authorization
+            - React or Vue
+            - SOAP and REST
+            - REST, GraphQL or gRPC
+            - Work with the rest of the team
+            """;
+
+        var result = await Match(knowledge: knowledge).MatchAsync(Paste(text));
+
+        Assert.Equal(JobMatchOutcome.Matched, result.Outcome);
+        Assert.Equal(
+            [[], [], ["React"], ["REST APIs"], ["REST APIs"], []],
+            result.Requirements.Select(r => r.Places.Select(p => p.Skill).ToArray()));
+        Assert.Equal("Skills on record that the posting names: React, REST APIs.", LoggedTurn(result).HistoryNote);
+    }
+
     [Theory]
     [InlineData("  \n ", "Please paste a job posting.")]
     [InlineData("https://contoso.example/jobs/12", "Please paste the posting's text. I can't open links.")]

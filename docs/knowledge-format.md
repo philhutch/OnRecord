@@ -40,11 +40,11 @@ The `get_overview` lookup (and MCP tool) gives a quick, fixed overview built onl
 
 ## skills.yaml
 
-Each skill has `name`, `category`, optional `aliases` (other names for it, such as `ef core`; see [Aliases](#aliases)), `evidence` (project ids) and an optional `note`.
+Each skill has `name`, `category`, optional `aliases` (other names for it, such as `ef core`; see [Aliases](#aliases)), optional `matchCase` (names that count in free text only when written like a name with the same letter casing, such as `React` or `REST`), `evidence` (project ids) and an optional `note`.
 
 `evidence` and the projects' own `skills` lists must agree both ways: a project in a skill's evidence names that skill, and a skill a project names lists that project. The order of `evidence` doesn't matter, because answers list projects newest first.
 
-A skill with no evidence is allowed. OnRecord reports it as "listed, no project on record" instead of overstating it. Names and aliases must be unique, ignoring case and surrounding spaces, and can't be blank.
+A skill with no evidence is allowed. OnRecord reports it as "listed, no project on record" instead of overstating it. Names, aliases and `matchCase` entries must be unique across skills, ignoring case and surrounding spaces, and can't be blank. A skill's own `name` may appear in its `matchCase` list to require case-sensitive matching for that name; don't put the same alias in both `aliases` and `matchCase`.
 
 Use `note` for caveats a recruiter should hear with the skill, such as "design work, not day-to-day code" or which services a broad skill covers. Lookups return the note with every match.
 
@@ -54,7 +54,22 @@ An alias is another name for the same thing, such as `oidc` for OpenID Connect. 
 
 - **Another product, language or practice** becomes a skill of its own when a project shows it. The example person has T-SQL next to SQL Server, and .NET next to C#. When no project shows it, leave it out: the chatbot looks for the closest skill by itself.
 - **A broader name** matches the other products under it too. `entity framework` would count Entity Framework 6 as Entity Framework Core, so the example person has only `ef core`.
-- **An ordinary word** also matches where nobody means the skill. `rest` matches "the rest of the team", so use `rest api` and `restful` instead.
+- **An ordinary word** also matches where nobody means the skill — and a skill's own `name` can be an ordinary word too. "Authorization" matches "Valid work authorization", "React" matches "ability to react quickly", and `rest` matches "the rest of the team". Where a longer name works (such as "Resource-based authorization" instead of "Authorization"), use it. Where people use the short word itself (`React`, `REST`, `Go`), list it under `matchCase` instead of `aliases` (or list the skill's own `name` under `matchCase`):
+
+```yaml
+  - name: React
+    category: Frameworks
+    aliases: [react.js]
+    matchCase: [React]
+    evidence: [storefront-redesign]
+  - name: REST APIs
+    category: Architecture
+    aliases: [rest api, restful]
+    matchCase: [REST]
+    evidence: [reporting-api]
+```
+
+In a job posting or `match_requirements` call, a `matchCase` name counts only when written with the exact same letter casing: `REST` matches "SOAP and REST" and "REST, GraphQL or gRPC", not "the rest of the team" or "Rest of the team", and `Authorization` doesn't match "Valid work authorization". Matching checks only letter casing (no language-specific sentence rules), so a sentence-case word capitalized at the start of a sentence still matches; prefer a longer skill name where one fits. Direct lookups (`find_evidence`) and chat questions ("what react work has Jordan done?") still ignore case; in chat that can occasionally trigger an extra search hint on an ordinary word (such as "the rest of Jordan's career"), which is only a lookup hint and never evidence.
 
 ## faq.yaml
 
@@ -120,6 +135,7 @@ Requirements and questions are matched against skill names and aliases as whole 
 - A longer name wins over a shorter one inside it: "Azure SQL" matches the Azure SQL skill, not also an `azure` or `sql` alias.
 - Each matched skill has its own status, because one requirement can name a skill that a project shows and one that none does. "Azure SQL on Kubernetes" is `Evidenced` as a whole, through Azure SQL, while Kubernetes in it is `ListedWithoutEvidence`.
 - A broad alias matches any phrase that contains it: `azure` matches "Azure Kubernetes Service". Each match says which words matched and carries the skill's `note`, so the caller can tell that only "Azure" did. Keep broad aliases when people really use them (a plain "Azure" requirement should still find your Azure work), and use `note` to say what they cover.
+- Names listed in a skill's `matchCase` field match in postings and requirements only with the exact same letter casing, while `find_evidence` and chat questions still ignore case.
 
 ## What never goes in this folder
 

@@ -79,6 +79,7 @@ internal sealed class SkillFile
     public string? Name { get; set; }
     public string? Category { get; set; }
     public List<string>? Aliases { get; set; }
+    public List<string>? MatchCase { get; set; }
     public List<string>? Evidence { get; set; }
     public string? Note { get; set; }
 }

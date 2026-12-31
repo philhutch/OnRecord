@@ -1,7 +1,7 @@
 namespace OnRecord.Application.Text;
 
 /// <summary>
-/// Case-insensitive whole-term matching for technology names such as "C#", "C++", ".NET" and "Node.js",
+/// Whole-term matching for technology names such as "C#", "C++", ".NET" and "Node.js",
 /// where regular-expression word boundaries don't work.
 /// </summary>
 /// <remarks>
@@ -13,10 +13,14 @@ namespace OnRecord.Application.Text;
 /// </remarks>
 public static class TermMatcher
 {
-    public static bool ContainsTerm(string text, string term) => IndexesOfTerm(text, term).Any();
+    public static bool ContainsTerm(string text, string term, bool matchCase = false) =>
+        IndexesOfTerm(text, term, matchCase).Any();
 
-    /// <summary>Every position where <paramref name="term"/> appears as a whole term.</summary>
-    public static IEnumerable<int> IndexesOfTerm(string text, string term)
+    /// <summary>
+    /// Every position where <paramref name="term"/> appears as a whole term. When <paramref name="matchCase"/> is
+    /// true, letter casing must match (<see cref="StringComparison.Ordinal"/>).
+    /// </summary>
+    public static IEnumerable<int> IndexesOfTerm(string text, string term, bool matchCase = false)
     {
         ArgumentNullException.ThrowIfNull(text);
         if (string.IsNullOrWhiteSpace(term))
@@ -25,15 +29,17 @@ public static class TermMatcher
         }
 
         term = term.Trim();
-        var index = text.IndexOf(term, StringComparison.OrdinalIgnoreCase);
+        var comparison = matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        var index = text.IndexOf(term, comparison);
         while (index >= 0)
         {
-            if (StartsCleanly(text, index, term) && EndsCleanly(text, index + term.Length, term))
+            var end = index + term.Length;
+            if (StartsCleanly(text, index, term) && EndsCleanly(text, end, term))
             {
                 yield return index;
             }
 
-            index = text.IndexOf(term, index + 1, StringComparison.OrdinalIgnoreCase);
+            index = text.IndexOf(term, index + 1, comparison);
         }
     }
 
