@@ -112,6 +112,10 @@ public class PostingEvaluationTests
         Assert.Null(allowed.Failure);
         Assert.Equal("called related", sentenceOnly.Failure);
         Assert.Equal("missed", _score.Check(Database, [Row(RelatedLink.Closest, ["Kubernetes"])]).Failure);
+        Assert.Null(_score.Check(Database, [Row(RelatedLink.Closest, ["SQL Server"])], new HashSet<string>(StringComparer.Ordinal) { "SQL Server" }).Failure);
+        Assert.Equal(
+            "moved a matched skill to closest",
+            _score.Check(Database, [Row(RelatedLink.Closest, ["C#", "SQL Server"])], new HashSet<string>(StringComparer.Ordinal) { "C#" }).Failure);
     }
 
     [Fact]
@@ -386,5 +390,84 @@ public class PostingEvaluationTests
             "postings[3] 'c', 'Writing\n- and reading': isn't read as a requirement line of its own.",
             "postings[4] 'd', 'Fluent in French': isn't read as a requirement line of its own.",
         ], issues);
+    }
+
+    [Fact]
+    public void The_validator_allows_a_similar_line_whose_words_matched_a_skill_on_record()
+    {
+        var knowledge = RelatedWorkTests.Knowledge();
+        knowledge = knowledge with
+        {
+            Skills =
+            [
+                .. knowledge.Skills,
+                new OnRecord.Domain.Knowledge.Skill("React", "Frameworks", [], ["migration"], null),
+            ],
+        };
+        var suite = new EvalSuite([])
+        {
+            Postings =
+            [
+                new EvalPosting("p", false,
+                [
+                    new EvalPostingLine("Experience with React Native", EvalLineKind.Similar, ["React"]) { Products = ["React Native"] },
+                    new EvalPostingLine("Operate RabbitMQ oidc queues", EvalLineKind.Similar, ["OpenID Connect"]) { Products = ["RabbitMQ"] },
+                    new EvalPostingLine("React or Vue", EvalLineKind.Nothing, []) { Products = ["Vue"] },
+                ]),
+            ],
+        };
+
+        Assert.Empty(EvalSuiteValidator.Validate(suite, knowledge));
+    }
+
+    [Fact]
+    public async Task Posting_evaluator_checks_demoted_matched_skills()
+    {
+        var posting = new EvalPosting("p", false,
+        [
+            new EvalPostingLine("Operate RabbitMQ oidc queues", EvalLineKind.Similar, ["OpenID Connect"]) { Products = ["RabbitMQ"] },
+            new EvalPostingLine("oidc and MySQL", EvalLineKind.Similar, ["SQL Server"]) { Products = ["MySQL"] },
+            new EvalPostingLine("oidc", EvalLineKind.Nothing, []),
+        ]);
+        var model = new LineModel(_ => LineModel.Lines(
+            new { line = 1, only_closest = new[] { "OpenID Connect" } },
+            new { line = 2, only_closest = new[] { "OpenID Connect" }, closest = new[] { "SQL Server" } },
+            new { line = 3, only_closest = new[] { "OpenID Connect" } }));
+
+        var result = await Evaluator(model).RunAsync(posting, 1, backwards: false);
+
+        Assert.Null(result.Lines[0].Failure);
+        Assert.False(result.Lines[0].HasExpectedMatch);
+        Assert.False(result.Lines[0].MovedExpectedMatch);
+
+        Assert.Equal("moved a matched skill to closest", result.Lines[1].Failure);
+        Assert.True(result.Lines[1].HasExpectedMatch);
+        Assert.True(result.Lines[1].MovedExpectedMatch);
+
+        Assert.Equal("something was picked", result.Lines[2].Failure);
+        Assert.True(result.Lines[2].HasExpectedMatch);
+        Assert.True(result.Lines[2].MovedExpectedMatch);
+
+        var limits = PostingScore.Limits([result]).ToDictionary(l => l.Name);
+        var moved = limits["Matched on record, but moved to closest"];
+        Assert.Equal((2, 2, false, 0, false), (moved.Count, moved.Of, moved.AtLeast, moved.Needed, moved.Kept));
+    }
+
+    [Fact]
+    public void Moving_a_matched_skill_that_should_stay_found_has_a_strict_limit()
+    {
+        var kept = new EvalLineResult(French, [], null, false, 0, []) { HasExpectedMatch = true, MovedExpectedMatch = false };
+        var moved = new EvalLineResult(French, [Row(RelatedLink.Closest, ["C#"])], "something was picked", false, 1, ["C#"])
+        {
+            HasExpectedMatch = true,
+            MovedExpectedMatch = true,
+        };
+
+        // 1 in 30: 1 of 29 fails (at most 0), 1 of 30 passes (at most 1).
+        var twentyNine = PostingScore.Limits([Result([.. Enumerable.Repeat(kept, 28), moved])]).Single(l => l.Name == "Matched on record, but moved to closest");
+        var thirty = PostingScore.Limits([Result([.. Enumerable.Repeat(kept, 29), moved])]).Single(l => l.Name == "Matched on record, but moved to closest");
+
+        Assert.Equal((1, 29, 0, false), (twentyNine.Count, twentyNine.Of, twentyNine.Needed, twentyNine.Kept));
+        Assert.Equal((1, 30, 1, true), (thirty.Count, thirty.Of, thirty.Needed, thirty.Kept));
     }
 }

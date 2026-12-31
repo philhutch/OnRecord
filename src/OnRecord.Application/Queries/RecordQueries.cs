@@ -312,6 +312,22 @@ public sealed class RecordQueries
             .Select(p => new ShowingProject(p.Project.Id, p.Project.Title, p.Skills.Select(s => s.Name).ToList()))
             .ToList();
 
+    /// <summary>A line's match without the given skills, with its projects ordered for the skills that remain.</summary>
+    internal LineMatch WithoutSkills(LineMatch match, IReadOnlySet<string> excluded, IReadOnlyDictionary<string, double>? closeness = null)
+    {
+        var places = match.Places.Where(p => !excluded.Contains(p.Skill)).ToList();
+        if (places.Count == match.Places.Count)
+        {
+            return match;
+        }
+
+        var skills = places.Select(p => p.Skill)
+            .Distinct(StringComparer.Ordinal)
+            .Select(name => _knowledge.Skills.First(s => string.Equals(s.Name, name, StringComparison.Ordinal)))
+            .ToList();
+        return new LineMatch(places, ProjectsShowing(skills, closeness));
+    }
+
     /// <summary>
     /// Moves projects up so that every skill has one near the top: again and again the one that shows the most skills not shown yet,
     /// or the best of those that show equally many. The rest follow in their order.

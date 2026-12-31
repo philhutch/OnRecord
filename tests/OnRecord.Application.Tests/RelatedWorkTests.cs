@@ -463,6 +463,130 @@ public class RelatedWorkTests
     }
 
     [Fact]
+    public async Task The_request_names_the_matched_words_when_a_skill_matched_by_an_alias()
+    {
+        var model = new LineModel();
+
+        await Match(model).MatchAsync(Paste("Operate RabbitMQ oidc queues", "C# and csharp"));
+
+        var asked = Assert.IsType<TextContent>(Assert.Single(Assert.Single(model.Requests).Messages).Content[2]).Text;
+        Assert.Contains("1. Operate RabbitMQ oidc queues [on the page already: OpenID Connect (from \"oidc\")]", asked);
+        Assert.Contains("2. C# and csharp [on the page already: C#]", asked);
+    }
+
+    [Fact]
+    public async Task A_matched_skill_flagged_in_only_closest_moves_from_found_to_closest()
+    {
+        var knowledge = Knowledge();
+        knowledge = knowledge with
+        {
+            Skills =
+            [
+                .. knowledge.Skills,
+                new Skill("Azure Service Bus", "Messaging", ["message queues"], ["migration"], null),
+            ],
+        };
+        var model = new LineModel(_ => LineModel.Lines(new
+        {
+            line = 1,
+            only_closest = new[] { "Azure Service Bus" },
+            closest_sentence = 3,
+            closest_starts = "Moved the order domain",
+        }));
+
+        var result = await Match(model, knowledge).MatchAsync(Paste("Operate RabbitMQ message queues"));
+        var line = Assert.Single(result.Requirements);
+
+        Assert.Empty(line.Places);
+        Assert.Empty(line.Projects);
+        var row = Assert.Single(line.Related!);
+        Assert.Equal(RelatedLink.Closest, row.Link);
+        Assert.Equal(["Azure Service Bus"], row.Skills);
+        Assert.Equal("Moved the order domain to Azure SQL over six months while customers kept using the product.", row.Quote);
+        AssertSources(row, ("project-migration", "Order platform migration", ["Azure Service Bus"]));
+
+        var turn = Assert.Single(_log.Conversations[result.ConversationId!.Value].Turns);
+        Assert.Null(turn.HistoryNote);
+        Assert.Contains("Related on record\n- Operate RabbitMQ message queues\n  Closest on record, picked by AI: Azure Service Bus: Order platform migration", turn.Answer);
+    }
+
+    [Fact]
+    public async Task Only_closest_demotes_only_the_flagged_skill_and_keeps_other_matched_skills_found()
+    {
+        var knowledge = Knowledge();
+        knowledge = knowledge with
+        {
+            Projects =
+            [
+                .. knowledge.Projects,
+                new Project("web", "Storefront", "contoso", new MonthYear(2022, 1), new MonthYear(2022, 6), ["React"], "Built pages.", "Shared React components."),
+            ],
+            Skills =
+            [
+                .. knowledge.Skills,
+                new Skill("React", "Frameworks", [], ["web", "sign-in"], "Web components."),
+            ],
+        };
+        var model = new LineModel(_ => LineModel.Lines(new { line = 1, only_closest = new[] { "React" } }));
+
+        var result = await Match(model, knowledge).MatchAsync(Paste("C# and React Native"));
+        var line = Assert.Single(result.Requirements);
+
+        Assert.Equal(["C#"], line.Places.Select(p => p.Skill));
+        Assert.DoesNotContain(line.Projects, p => p.Id == "web");
+        Assert.All(line.Projects, p => Assert.Equal(["C#"], p.Skills));
+        var row = Assert.Single(line.Related!);
+        Assert.Equal(RelatedLink.Closest, row.Link);
+        Assert.Equal(["React"], row.Skills);
+        AssertSources(row, ("project-web", "Storefront", ["React"]));
+        Assert.Equal([new SkillNote("React", "Web components.")], row.Notes);
+        Assert.Equal("Skills on record that the posting names: C#.", Assert.Single(_log.Conversations[result.ConversationId!.Value].Turns).HistoryNote);
+    }
+
+    [Fact]
+    public async Task Moving_a_matched_skill_to_closest_keeps_remaining_skills_in_the_lines_order()
+    {
+        var knowledge = Knowledge();
+        knowledge = knowledge with
+        {
+            Skills =
+            [
+                .. knowledge.Skills,
+                new Skill("React", "Frameworks", [], ["migration"], null),
+            ],
+        };
+        var model = new LineModel(_ => LineModel.Lines(new { line = 1, only_closest = new[] { "React" } }));
+
+        // Azure SQL appears before C# on the line, though C# appears before Azure SQL in the record.
+        var line = Assert.Single((await Match(model, knowledge).MatchAsync(Paste("Azure SQL, C# and React Native"))).Requirements);
+
+        Assert.Equal(["Azure SQL", "C#"], line.Projects.Single(p => p.Id == "migration").Skills);
+    }
+
+    [Fact]
+    public async Task Only_closest_ignores_skills_that_the_line_did_not_match_and_combines_with_closest()
+    {
+        var lines = await Answer(
+            ["C# and Java with Okta"],
+            new { line = 1, only_closest = new[] { "C#", "SQL Server" }, closest = new[] { "OpenID Connect" } });
+
+        var line = Assert.Single(lines);
+        Assert.Empty(line.Places);
+        var row = Assert.Single(line.Related!);
+        Assert.Equal(RelatedLink.Closest, row.Link);
+        Assert.Equal(["C#", "OpenID Connect"], row.Skills);
+    }
+
+    [Fact]
+    public async Task Malformed_only_closest_leaves_the_line_unread_and_keeps_its_word_matches()
+    {
+        var line = Assert.Single(await Answer(["C#"], new { line = 1, only_closest = 5 }));
+
+        Assert.Null(line.Related);
+        Assert.Equal(["C#"], line.Places.Select(p => p.Skill));
+    }
+
+    [Fact]
     public async Task What_is_named_both_ways_is_only_close()
     {
         var row = Assert.Single((await Rows("Sign-in", new

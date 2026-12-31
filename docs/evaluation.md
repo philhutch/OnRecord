@@ -144,8 +144,8 @@ postings:
 | --- | --- | --- |
 | `otherWords` | A skill that covers the line, in other words | One of `skills` is picked, as related or closest |
 | `description` | Only a sentence about it | A sentence that fits is picked |
-| `similar` | Something similar, but not what the line names | One of `skills` is picked as closest, and nothing is called related |
-| `nothing` | Nothing sensible | Nothing is picked |
+| `similar` | Something similar, but not what the line names (including when a general alias or part of another product's name matched a skill on record) | One of `skills` is picked as closest, nothing is called related, and no other matched skill on the line is moved to closest |
+| `nothing` | Nothing sensible (or the matched words already cover the line, such as a general alias on its own or "this skill or another") | Nothing is picked, and no matched skill is moved to closest |
 | `years` | One or more jobs | All of `roles` are shown, or three of them, because one job of several would look like too few years. For a line that also asks for a part of a job, such as "10 years in software, two as a lead", list the skill for that part. Then that skill, or a sentence that fits, passes instead |
 
 | Field | On | What it holds |
@@ -168,6 +168,7 @@ Each posting runs three times, once with its lines backwards, because the same p
 | `similar` lines where something is called related | At most 1 in 10 |
 | `nothing` lines where something is picked | At most 2 in 10 |
 | `nothing` lines where something is called related | At most 1 in 30 |
+| Lines whose words matched a skill that should stay found, where it was moved to closest | At most 1 in 30 |
 | `years` lines that pass | 8 in 10 |
 | Skills, sentences and roles shown that fit their line | 8 in 10 |
 | Postings with every line looked at within the time limit | 19 in 20 |
@@ -184,7 +185,7 @@ The scorecard prints every pick, passed or not:
 
 **A pick that isn't listed counts as not fitting.** Nobody can list everything beforehand. Before you add one, judge it from the line and the pick alone. It fits when it is the work that the line asks for, or similar work for a line that asks for something similar. Sharing a word or a broad field isn't enough.
 
-[`examples/evals/jordan-large.yaml`](../examples/evals/jordan-large.yaml) has twelve postings with 124 lines, for a made-up record with 20 projects. It is there to test the engine's prompt. For your own site, write two or three postings for the kind of jobs you want, with lines of every kind, against your own folder.
+[`examples/evals/jordan-large.yaml`](../examples/evals/jordan-large.yaml) has fourteen postings with 140 lines, for a made-up record with 20 projects. It is there to test the engine's prompt, including lines where a general alias or a skill's own name sits inside another product's name. For your own site, write two or three postings for the kind of jobs you want, with lines of every kind, against your own folder.
 
 ## Writing a good suite
 

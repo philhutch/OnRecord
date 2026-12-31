@@ -41,7 +41,7 @@ skills:
     aliases: [react.js]
     matchCase: [React]
     evidence: [storefront-redesign, freight-map]
-    note: Shared components and pages; not React Native.
+    note: Shared components and pages for web apps.
   - name: SignalR
     category: Frameworks
     evidence: [freight-map]
@@ -80,7 +80,7 @@ skills:
     evidence: [finance-reports]
   - name: Azure Service Bus
     category: Messaging
-    aliases: [service bus]
+    aliases: [service bus, message queues]
     evidence: [carrier-messages]
   - name: Azure Event Grid
     category: Messaging
@@ -98,6 +98,7 @@ skills:
     evidence: [checkout-rollouts, fraud-screening, shared-platform, carrier-messages, freight-map, partner-updates, customs-papers, cloud-move]
   - name: Azure Functions
     category: Cloud
+    aliases: [serverless]
     evidence: [fraud-screening, partner-updates, shipping-mail]
   - name: Azure App Service
     category: Cloud
@@ -146,6 +147,7 @@ skills:
     evidence: [checkout-rollouts, cloud-move]
   - name: Git
     category: Delivery
+    aliases: [source control]
     evidence: [cloud-move, leasing-upgrade]
   - name: CI/CD
     category: Delivery

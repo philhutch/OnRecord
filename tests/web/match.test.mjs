@@ -379,6 +379,43 @@ describe("what is on record for a posting", () => {
     await context.close();
   });
 
+  test("shows the skill's own name when another name matched, also without a note", async () => {
+    const { context, page } = await start([matched([
+      line("Serverless on AWS Lambda", { Serverless: ["Azure Functions"] }, [by("migration", "Azure Functions")]),
+      line("OAuth or OpenID Connect", { OAuth: ["OAuth 2.0 / OpenID Connect"], "OpenID Connect": ["OAuth 2.0 / OpenID Connect"] }, [by("signIn", "OAuth 2.0 / OpenID Connect")]),
+      line("OAuth 2.0 / OpenID Connect (OIDC)", { "OAuth 2.0 / OpenID Connect": ["OAuth 2.0 / OpenID Connect"], OIDC: ["OAuth 2.0 / OpenID Connect"] }, [by("signIn", "OAuth 2.0 / OpenID Connect")]),
+      line("Experience with k8s", { k8s: ["Kubernetes", null, LISTED] }),
+      line("Experience with c#", { "c#": ["C#"] }, [by("migration", "C#")]),
+    ])], { permissions: ["clipboard-read", "clipboard-write"] });
+    await match(page);
+    await result(page).waitFor();
+    const row = (text) => page.locator("[data-match-rows] > li").filter({ hasText: text });
+
+    assert.deepEqual(await words(row("Serverless").locator("[data-match-as]")), ["Serverless: Azure Functions"]);
+    assert.deepEqual(await words(row("OAuth or OpenID Connect").locator("[data-match-as]")), ["OAuth and OpenID Connect: OAuth 2.0 / OpenID Connect"]);
+    assert.equal(await row("OAuth 2.0 / OpenID Connect (OIDC)").locator("[data-match-as]").count(), 0);
+    assert.deepEqual(await words(row("k8s").locator("[data-match-as]")), ["k8s: Kubernetes"]);
+    assert.equal(await row("Experience with c#").locator("[data-match-as]").count(), 0);
+
+    await page.click("[data-copy-chat]");
+    await page.waitForFunction(() => document.querySelector("[data-status]").textContent === "Chat copied.");
+    const copied = (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n");
+    assert.match(copied, /- Serverless on AWS Lambda\n  Matched: Serverless\.\n  Serverless: Azure Functions\n  Shown by: Order platform migration/);
+    assert.match(copied, /- Experience with k8s\n  Matched: k8s\.\n  k8s: Kubernetes/);
+    await context.close();
+  });
+
+  test("escapes markup and template placeholders in alias skill labels", async () => {
+    const { context, page } = await start([matched([
+      line("Use {skill} <b>ops</b>", { "{skill} <b>ops</b>": ["<i>{words}</i>"] }, [by("migration", "<i>{words}</i>")]),
+    ])]);
+    await match(page);
+    await result(page).waitFor();
+    assert.deepEqual(await words(page.locator("[data-match-as]")), ["{skill} <b>ops</b>: <i>{words}</i>"]);
+    assert.equal(await page.locator("[data-match-as] :is(b, i)").count(), 0);
+    await context.close();
+  });
+
   test("says nothing about the skills of a project that comes without any", async () => {
     const { context, page } = await start([matched([line("C# and .NET", { "C#": ["C#"], ".NET": [".NET"] }, [by("migration", "C#", ".NET"), by("signIn")])])]);
     await match(page);

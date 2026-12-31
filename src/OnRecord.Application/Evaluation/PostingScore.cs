@@ -9,19 +9,28 @@ namespace OnRecord.Application.Evaluation;
 public sealed class PostingScore
 {
     private readonly Dictionary<string, Skill> _skills;
+    private readonly RecordQueries _queries;
 
     public PostingScore(KnowledgeBase knowledge)
     {
         ArgumentNullException.ThrowIfNull(knowledge);
         _skills = knowledge.Skills.ToDictionary(s => s.Name, StringComparer.Ordinal);
+        _queries = new RecordQueries(knowledge);
     }
 
-    public EvalLineResult Check(EvalPostingLine line, IReadOnlyList<RelatedRow>? rows)
+    public EvalLineResult Check(EvalPostingLine line, IReadOnlyList<RelatedRow>? rows, IReadOnlySet<string>? demoted = null)
     {
         ArgumentNullException.ThrowIfNull(line);
+        var hasExpectedMatch = _queries.MatchLine(line.Text).Places
+            .Select(p => p.Skill)
+            .Distinct(StringComparer.Ordinal)
+            .Any(s => line.Kind != EvalLineKind.Similar || !line.Skills.Contains(s));
         if (rows is null)
         {
-            return new EvalLineResult(line, null, "the chat model didn't get to it", CalledRelated: false, 0, []);
+            return new EvalLineResult(line, null, "the chat model didn't get to it", CalledRelated: false, 0, [])
+            {
+                HasExpectedMatch = hasExpectedMatch,
+            };
         }
 
         // A role without a sentence is the answer to a line about years, and nothing else.
@@ -50,10 +59,12 @@ public sealed class PostingScore
         ];
 
         bool Picks(IEnumerable<string> picked, IEnumerable<string> right) => picked.Intersect(right, StringComparer.Ordinal).Any();
+        var unexpectedDemoted = demoted is not null && demoted.Any(s => line.Kind != EvalLineKind.Similar || !line.Skills.Contains(s));
         var failure = line.Kind switch
         {
             EvalLineKind.Years when roles.Count > 0 =>
-                roles.Count(r => line.Roles.Contains(r.Id)) >= Math.Min(line.Roles.Count, RelatedPicks.RolesPerLine) ? null : "not all of the jobs",
+                unexpectedDemoted ? "moved a matched skill to closest"
+                : roles.Count(r => line.Roles.Contains(r.Id)) >= Math.Min(line.Roles.Count, RelatedPicks.RolesPerLine) ? null : "not all of the jobs",
 
             // Only a line that lists a skill also asks for years of a part of a job, such as leading. That part is then an answer too.
             EvalLineKind.Years when !Picks(skills, line.Skills) && (line.Skills.Count == 0 || sentences.Count == 0) => "missed",
@@ -62,11 +73,16 @@ public sealed class PostingScore
             EvalLineKind.OtherWords when !Picks(skills, line.Skills) => "missed",
             EvalLineKind.Similar when !Picks(closest, line.Skills) && !Picks(skills, line.AlsoRelated) => "missed",
             EvalLineKind.Description when sentences.Count == 0 => "missed",
+            _ when unexpectedDemoted => "moved a matched skill to closest",
 
             // A visitor reads the sentence as the reason, so a wrong one spoils the line.
             _ => unfitSentences.Count > 0 ? "the sentence isn't listed as fitting" : null,
         };
-        return new EvalLineResult(line, rows, failure, calledRelated, skills.Count + sentences.Count + roles.Count, unlisted);
+        return new EvalLineResult(line, rows, failure, calledRelated, skills.Count + sentences.Count + roles.Count, unlisted)
+        {
+            HasExpectedMatch = hasExpectedMatch,
+            MovedExpectedMatch = unexpectedDemoted,
+        };
     }
 
     /// <summary>The limits over all of the runs. A kind of line that the postings don't have gets none.</summary>
@@ -77,6 +93,7 @@ public sealed class PostingScore
         List<EvalLineResult> Of(EvalLineKind kind) => [.. lines.Where(l => l.Line.Kind == kind)];
         static int Passed(List<EvalLineResult> of) => of.Count(l => l.Failure is null);
         var (words, description, similar, nothing, years) = (Of(EvalLineKind.OtherWords), Of(EvalLineKind.Description), Of(EvalLineKind.Similar), Of(EvalLineKind.Nothing), Of(EvalLineKind.Years));
+        var expectedMatches = lines.Where(l => l.HasExpectedMatch).ToList();
         var shown = lines.Sum(l => l.Shown);
         EvalLimit[] limits =
         [
@@ -86,6 +103,7 @@ public sealed class PostingScore
             AtMost("Similar on record, but called related", similar.Count(l => l.CalledRelated), similar.Count, 1, 10),
             AtMost("Nothing on record, but something was picked", nothing.Count(l => l.Rows is { Count: > 0 }), nothing.Count, 2, 10),
             AtMost("Nothing on record, but something was called related", nothing.Count(l => l.CalledRelated), nothing.Count, 1, 30),
+            AtMost("Matched on record, but moved to closest", expectedMatches.Count(l => l.MovedExpectedMatch), expectedMatches.Count, 1, 30),
             AtLeast("Asks for years: every job that fits, up to three", Passed(years), years.Count, 8, 10),
             AtLeast("Fits its line, of everything shown", shown - lines.Sum(l => l.Unlisted.Count), shown, 8, 10),
             AtLeast("Postings with every line looked at in time", results.Count(r => r.Complete), results.Count, 19, 20),
