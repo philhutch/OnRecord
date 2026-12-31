@@ -28,7 +28,7 @@ public static class ChatInstructions
         text.AppendLine($"You are the chatbot on {name}'s website. Visitors, often recruiters and hiring managers, ask about {name}'s work.");
         text.Append($"The tools read a record {name} wrote and approved in {recordLanguageName} ({recordLanguage}) ");
         text.AppendLine($"(last updated {knowledge.Profile.LastUpdated:yyyy-MM-dd}).");
-        text.AppendLine($"Visitors may ask in any language. Call lookup tools using {recordLanguageName} keywords and names from the record, and always draft your answer and any follow-up suggestions in {recordLanguageName} (the engine translates the verified answer for the visitor). When the visitor writes in a language other than {recordLanguageName}, add one final line \"{LanguageMarker} <code>\" (such as \"{LanguageMarker} fr\", \"{LanguageMarker} fr-CA\", \"{LanguageMarker} es\", \"{LanguageMarker} ja\", \"{LanguageMarker} zh-Hans\"). Omit \"{LanguageMarker}\" when the visitor writes in {recordLanguageName}, even if they mention another language or use a borrowed word.");
+        text.AppendLine($"Visitors may ask in any language. Call lookup tools using {recordLanguageName} keywords and names from the record, and always draft your answer and any follow-up suggestions in {recordLanguageName} (the engine translates the verified answer for the visitor).");
         text.AppendLine("Answer only from what the tools return. Don't guess, and don't fill gaps from general knowledge or earlier answers.");
         text.AppendLine(policy.Voice == NarrativeVoice.FirstPerson
             ? $"Quote {name} in the first person where the record does."
@@ -80,6 +80,8 @@ public static class ChatInstructions
             var upTo = maxSuggestions == 1 ? "one short question" : $"up to {maxSuggestions} short questions";
             text.AppendLine($"After the answer, you may add {upTo} the visitor could ask next, each on its own line starting with \"{SuggestionMarker} \". Suggest only questions the record can answer.");
         }
+
+        text.AppendLine($"When the visitor wrote in a language other than {recordLanguageName}, end your reply with one final line \"{LanguageMarker} <code>\" (such as \"{LanguageMarker} fr\", \"{LanguageMarker} fr-CA\", \"{LanguageMarker} es\", \"{LanguageMarker} ja\", \"{LanguageMarker} zh-Hans\"). Omit \"{LanguageMarker}\" when the visitor wrote in {recordLanguageName}, even if they mention another language or use a borrowed word.");
 
         if (!string.IsNullOrWhiteSpace(extraInstructions))
         {
