@@ -10,10 +10,11 @@
   var THEME_KEY = "onrecord-theme";
   var CHAT_KEY = "onrecord-chat";
   var DAY_MS = 24 * 60 * 60 * 1000;
-  // Answer Markdown (see paragraphs()). Set here, before start() can run and restore a saved chat.
+  // Answer Markdown (see paragraphs()) and language tag check. Set here, before start() can run and restore a saved chat.
   var BULLET = /^\s*(?:[-*]|\u2022)\s+/;
   var NUMBERED = /^\s*(\d{1,3})[.)]\s+/;
   var HEADING = /^\s{0,3}(#{1,6})\s+(.+)$/;
+  var LANGUAGE_TAG = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
   // Groups: 1 `code`, 2 **bold**, 3 *italic*, 4 and 5 [text](address), 6 a bare web address, 7 an email address.
   var INLINE = new RegExp([
     "`([^`]+)`",
@@ -505,13 +506,21 @@
           return hasOther ? function () { swapQuestion(text); } : null;
         },
         read: function (body) {
-          return typeof body.answer !== "string" ? null : {
+          if (typeof body.answer !== "string") {
+            return null;
+          }
+          var language = validLanguage(body.language);
+          var reply = {
             kind: "answer",
             text: body.answer,
             outcome: typeof body.outcome === "string" ? body.outcome : "Answered",
             suggestions: Array.isArray(body.suggestions) ? body.suggestions.filter(isText) : [],
             sources: validSources(body.sources),
           };
+          if (language) {
+            reply.language = language;
+          }
+          return reply;
         },
       });
     }
@@ -654,7 +663,7 @@
         var element = render(reply);
         markLatest(element);
         element.setAttribute("data-new", "");
-        announce("Answer: " + (reply.kind === "match" ? jobMatch.spoken(element) : plainText(reply.text)));
+        announce("Answer: ", reply.kind === "match" ? jobMatch.spoken(element) : plainText(reply.text), reply.kind === "match" ? null : reply.language);
         hooks.afterAnswer.forEach(function (hook) {
           try { hook(element, body); } catch (error) { console.error(error); }
         });
@@ -871,7 +880,7 @@
         showTurn(visitorElement, element);
         var card = element.querySelector("[data-overview]");
         if (card) {
-          announce("Overview: " + visibleText(card));
+          announce("Overview: ", visibleText(card));
         }
       });
     }
@@ -945,10 +954,12 @@
         }
         element.append(chipList(startersExcept("overview")));
       } else {
+        var answerLang = validLanguage(message.language);
         element.setAttribute("data-from", "answer");
         element.setAttribute("data-outcome", message.outcome || "Answered");
         element.append(hiddenLabel("Answer:"));
         paragraphs(message.text).forEach(function (paragraph) {
+          applyLanguage(paragraph, answerLang);
           element.append(paragraph);
         });
         element.append(sourceList(message.sources));
@@ -961,6 +972,7 @@
             chip.className = "onrecord-chip";
             chip.setAttribute("data-ask", suggestion);
             chip.textContent = suggestion;
+            applyLanguage(chip, answerLang);
             return chip;
           })));
         }
@@ -1049,10 +1061,18 @@
     }
 
     // Empties the line first and fills it a moment later, so the same words twice are still read twice.
-    function announce(text) {
+    function announce(prefix, text, language) {
       clearAnnouncement();
       announceTimer = setTimeout(function () {
-        announcer.textContent = text;
+        var lang = validLanguage(language);
+        if (lang && !samePageLanguage(lang)) {
+          var body = document.createElement("span");
+          applyLanguage(body, lang);
+          body.textContent = text;
+          announcer.replaceChildren(prefix, body);
+        } else {
+          announcer.textContent = prefix + text;
+        }
       }, 100);
     }
 
@@ -1060,7 +1080,7 @@
     function clearAnnouncement() {
       clearTimeout(announceTimer);
       announceTimer = null;
-      announcer.textContent = "";
+      announcer.replaceChildren();
     }
 
     function focusThread() {
@@ -1441,6 +1461,47 @@
 
   function isText(value) {
     return typeof value === "string" && value.length > 0;
+  }
+
+  function validLanguage(value) {
+    return typeof value === "string" && LANGUAGE_TAG.test(value.trim()) ? value.trim() : null;
+  }
+
+  function textDirection(tag) {
+    try {
+      var locale = new Intl.Locale(tag);
+      var info = typeof locale.getTextInfo === "function" ? locale.getTextInfo() : locale.textInfo;
+      if (info && (info.direction === "rtl" || info.direction === "ltr")) {
+        return info.direction;
+      }
+    } catch (error) { /* fall back to HTML dir="auto" when Intl.Locale textInfo is unavailable */ }
+    return null;
+  }
+
+  function samePageLanguage(tag) {
+    var page = html.lang || "en";
+    try {
+      var a = new Intl.Locale(page).maximize();
+      var b = new Intl.Locale(tag).maximize();
+      return a.language === b.language && a.script === b.script;
+    } catch (error) {
+      return page.toLowerCase() === tag.toLowerCase();
+    }
+  }
+
+  // Marks an answer block or suggestion chip when its language differs from the page's own language (WCAG 3.1.2).
+  function applyLanguage(element, language) {
+    if (!language || samePageLanguage(language)) {
+      return;
+    }
+    element.setAttribute("lang", language);
+    var dir = textDirection(language);
+    var pageDir = textDirection(html.lang || "en") || "ltr";
+    if (dir === "rtl" || (dir === "ltr" && pageDir === "rtl")) {
+      element.setAttribute("dir", dir);
+    } else if (!dir) {
+      element.setAttribute("dir", "auto");
+    }
   }
 
   // Points a link at the resume section that a source names.

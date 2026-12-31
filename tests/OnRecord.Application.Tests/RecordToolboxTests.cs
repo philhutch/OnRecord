@@ -108,6 +108,18 @@ public class RecordToolboxTests
     }
 
     [Fact]
+    public void Check_question_requires_a_non_blank_visitor_language()
+    {
+        var missing = Run("check_question", new { question = "Who is Jordan?" });
+        var blank = Run("check_question", new { question = "Who is Jordan?", visitorLanguage = "  " });
+        var ok = Run("check_question", new { question = "Who is Jordan?", visitorLanguage = "fr" });
+
+        Assert.True(missing.IsError);
+        Assert.True(blank.IsError);
+        Assert.False(ok.IsError);
+    }
+
+    [Fact]
     public void An_unknown_tool_is_an_error_for_the_model()
     {
         var result = Run("delete_everything", new { });

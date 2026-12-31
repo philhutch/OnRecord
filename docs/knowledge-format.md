@@ -18,6 +18,7 @@ All files are UTF-8. Dates are `YYYY-MM` (year and month), except `profile.lastU
 | Field | Required | Notes |
 | --- | --- | --- |
 | `name`, `headline`, `location`, `summary` | yes | Shown as written. |
+| `language` | no | BCP-47 language tag the record is written in, such as `en` (default), `fr`, `fr-CA`, `es`, `de`, `ja`, `zh-Hans`, `zh-Hant`, `ar`. Used by the chatbot and MCP server when answering visitors in other languages, and by the static site to mark non-English record content with `lang` (and `dir="rtl"` for right-to-left languages). |
 | `workPreferences.targetRoles` | no | List of role titles. |
 | `workPreferences.workSetup`, `workPreferences.availability` | yes | Plain sentences, e.g. "Hybrid in the Seattle area". |
 | `contact.email` | yes | The address the assistant points people to. |

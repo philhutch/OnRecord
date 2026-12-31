@@ -41,6 +41,15 @@ public sealed record VisitorQuestion(string Text, ConversationId? ConversationId
     public string? Source { get; init; }
 }
 
+public enum ChatReplyKind
+{
+    Record,
+    Approved,
+    Declined,
+    SmallTalk,
+    Unknown,
+}
+
 public sealed record ChatAnswer(
     ChatOutcome Outcome,
     ConversationId? ConversationId,
@@ -52,6 +61,21 @@ public sealed record ChatAnswer(
     /// an answer from the record: small talk, approved FAQ replies, declined topics, "not on record" and limits.
     /// </summary>
     public IReadOnlyList<ChatSource> Sources { get; init; } = [];
+
+    /// <summary>BCP-47 language tag of <see cref="Answer"/> (the record's language unless translated for the visitor).</summary>
+    public string Language { get; init; } = LanguageTags.Default;
+
+    /// <summary>Pre-translation classification of the verified reply, used by evaluations.</summary>
+    internal ChatReplyKind ReplyKind { get; init; } = ChatReplyKind.Record;
+
+    /// <summary>The verified record-language draft before translation, or null when not translated.</summary>
+    internal string? RecordDraft { get; init; }
+
+    /// <summary>True when an isolated translation call produced <see cref="Answer"/>.</summary>
+    internal bool Translated { get; init; }
+
+    /// <summary>True when the translator flagged that a draft was not written in the record's language.</summary>
+    internal bool DraftWrongLanguage { get; init; }
 }
 
 /// <summary>
@@ -71,9 +95,18 @@ public sealed class AnswerVisitorQuestion
     private readonly string _instructions;
     private readonly RecordWording _wording;
     private readonly string _unknownAnswer;
+    private readonly string _normalizedUnknown;
+    private readonly string _recordLanguage;
+    private readonly AnswerTranslator _translator;
     private readonly KnowledgeBase _knowledge;
+    private readonly HashSet<string> _smallTalkReplies;
+    private readonly HashSet<string> _faqReplies;
+    private readonly HashSet<string> _declinedReplies;
     private readonly HashSet<string> _approvedReplies;
     private readonly ConversationGates _gates;
+
+    /// <summary>The normalized BCP-47 language tag of the knowledge base.</summary>
+    public string RecordLanguage => _recordLanguage;
 
     public AnswerVisitorQuestion(
         IChatModel model,
@@ -98,15 +131,21 @@ public sealed class AnswerVisitorQuestion
         _metrics = metrics;
         _search = search;
         _gates = gates ?? new ConversationGates();
+        _recordLanguage = LanguageTags.TryNormalize(knowledge.Profile.Language, out var lang) ? lang : LanguageTags.Default;
+        _translator = new AnswerTranslator(_model, knowledge);
         _instructions = ChatInstructions.For(knowledge, options.ExtraInstructions, options.MaxSuggestions);
         _unknownAnswer = knowledge.Policy.UnknownAnswer;
+        _normalizedUnknown = Normalize(_unknownAnswer);
         _wording = new RecordWording(knowledge);
 
         // Replies the owner wrote word for word. One of these can go out even when no lookup matched the question,
-        // for example a declined topic asked about in words its keywords don't cover.
-        _approvedReplies = knowledge.Policy.DeclinedTopics.Select(t => t.Response)
-            .Concat(knowledge.Faq.Select(f => f.Answer))
-            .Select(Normalize)
+        // for example a declined topic asked about in words its keywords don't cover, or small talk in another language.
+        _declinedReplies = knowledge.Policy.DeclinedTopics.Select(t => Normalize(t.Response)).ToHashSet(StringComparer.Ordinal);
+        _faqReplies = knowledge.Faq.Select(f => Normalize(f.Answer)).ToHashSet(StringComparer.Ordinal);
+        _smallTalkReplies = knowledge.Policy.SmallTalk.Select(s => Normalize(s.Reply)).ToHashSet(StringComparer.Ordinal);
+        _approvedReplies = _declinedReplies
+            .Concat(_faqReplies)
+            .Concat(_smallTalkReplies)
             .ToHashSet(StringComparer.Ordinal);
     }
 
@@ -178,7 +217,11 @@ public sealed class AnswerVisitorQuestion
         if (history.Count >= _options.MaxTurnsPerConversation)
         {
             stats.FallbackReason = "max_turns";
-            return new ChatAnswer(ChatOutcome.LimitReached, id, _options.LimitReachedAnswer, []);
+            return new ChatAnswer(ChatOutcome.LimitReached, id, _options.LimitReachedAnswer, [])
+            {
+                Language = LanguageTags.Default,
+                ReplyKind = ChatReplyKind.Unknown,
+            };
         }
 
         // A trigger word gets its approved answer word for word, without the model, the same way small talk does.
@@ -189,7 +232,11 @@ public sealed class AnswerVisitorQuestion
             var triggeredTurn = new ConversationTurn(
                 _time.GetUtcNow(), TranscriptRedactor.Redact(text), TranscriptRedactor.Redact(triggeredAnswer), []);
             await _log.AppendAsync(id, triggeredTurn, source, cancellationToken).ConfigureAwait(false);
-            return new ChatAnswer(ChatOutcome.Answered, id, triggeredAnswer, []);
+            return new ChatAnswer(ChatOutcome.Answered, id, triggeredAnswer, [])
+            {
+                Language = _recordLanguage,
+                ReplyKind = ChatReplyKind.Approved,
+            };
         }
 
         // Small talk gets the owner's approved reply. It never reaches the model, so it doesn't count against the
@@ -200,7 +247,11 @@ public sealed class AnswerVisitorQuestion
             var smallTalkTurn = new ConversationTurn(
                 _time.GetUtcNow(), TranscriptRedactor.Redact(text), TranscriptRedactor.Redact(smallTalk.Reply), []);
             await _log.AppendAsync(id, smallTalkTurn, source, cancellationToken).ConfigureAwait(false);
-            return new ChatAnswer(ChatOutcome.SmallTalk, id, smallTalk.Reply, []);
+            return new ChatAnswer(ChatOutcome.SmallTalk, id, smallTalk.Reply, [])
+            {
+                Language = _recordLanguage,
+                ReplyKind = ChatReplyKind.SmallTalk,
+            };
         }
 
         var usageRequest = new UsageRequest(question.ClientKey, id);
@@ -209,7 +260,11 @@ public sealed class AnswerVisitorQuestion
         {
             stats.FallbackReason = "usage_limit";
             // Hand back only an id that is already in the log.
-            return new ChatAnswer(ChatOutcome.LimitReached, conversation?.Id, _options.LimitReachedAnswer, []);
+            return new ChatAnswer(ChatOutcome.LimitReached, conversation?.Id, _options.LimitReachedAnswer, [])
+            {
+                Language = LanguageTags.Default,
+                ReplyKind = ChatReplyKind.Unknown,
+            };
         }
 
         var messages = new List<ChatMessage>();
@@ -226,30 +281,57 @@ public sealed class AnswerVisitorQuestion
             : new ChatMessage(ChatRole.User, [new TextContent(text), new TextContent(note.Text)]));
 
         var sources = new AnswerSources(_knowledge, _wording);
-        var loop = await RunToolLoopAsync(usageRequest, messages, new EvidenceCheck(_toolbox, _wording, _unknownAnswer, text), sources, note, stats, cancellationToken).ConfigureAwait(false);
+        var loop = await RunToolLoopAsync(usageRequest, messages, new EvidenceCheck(_toolbox, _wording, _unknownAnswer, _recordLanguage, text), sources, note, stats, cancellationToken).ConfigureAwait(false);
         if (loop.BudgetSpent)
         {
             stats.FallbackReason = "budget_spent";
-            return new ChatAnswer(ChatOutcome.LimitReached, conversation?.Id, _options.LimitReachedAnswer, []);
+            return new ChatAnswer(ChatOutcome.LimitReached, conversation?.Id, _options.LimitReachedAnswer, [])
+            {
+                Language = LanguageTags.Default,
+                ReplyKind = ChatReplyKind.Unknown,
+            };
         }
 
-        var (answer, suggestions) = ChatInstructions.SplitSuggestions(loop.Text, _options.MaxSuggestions);
-        if (answer.Length == 0)
+        if (loop.Answer.Length == 0)
         {
             stats.FallbackReason ??= "empty_answer";
-            (answer, suggestions) = (_unknownAnswer, []);
+            loop = loop with
+            {
+                Answer = _unknownAnswer,
+                DraftAnswer = _unknownAnswer,
+                Suggestions = [],
+                Language = _recordLanguage,
+                ReplyKind = ChatReplyKind.Unknown,
+                Backed = false,
+                Translated = false,
+            };
         }
 
+        var isSmallTalk = loop.Backed && loop.ReplyKind == ChatReplyKind.SmallTalk;
+
         // Only an answer worded from the record gets sources; a fallback or a word-for-word approved reply doesn't.
-        var normalized = Normalize(answer);
-        var cited = loop.Backed && !_approvedReplies.Contains(normalized) && normalized != Normalize(_unknownAnswer)
-            ? sources.For(answer, text, _options.MaxSources)
+        // Sources match against the verified record-language draft so translated answers still cite the right projects.
+        var cited = loop.Backed && loop.ReplyKind == ChatReplyKind.Record
+            ? sources.For(loop.DraftAnswer, text, _options.MaxSources)
             : [];
 
+        var suggestions = isSmallTalk ? [] : loop.Suggestions;
+        var historyNote = loop.Translated ? TranscriptRedactor.Redact(loop.DraftAnswer) : null;
         var turnToLog = new ConversationTurn(
-            _time.GetUtcNow(), TranscriptRedactor.Redact(text), TranscriptRedactor.Redact(answer), loop.ToolsCalled);
+            _time.GetUtcNow(), TranscriptRedactor.Redact(text), TranscriptRedactor.Redact(loop.Answer), loop.ToolsCalled)
+        {
+            HistoryNote = historyNote,
+        };
         await _log.AppendAsync(id, turnToLog, source, cancellationToken).ConfigureAwait(false);
-        return new ChatAnswer(ChatOutcome.Answered, id, answer, suggestions) { Sources = cited };
+        return new ChatAnswer(isSmallTalk ? ChatOutcome.SmallTalk : ChatOutcome.Answered, id, loop.Answer, suggestions)
+        {
+            Sources = cited,
+            Language = loop.Language,
+            ReplyKind = loop.ReplyKind,
+            RecordDraft = loop.Translated ? loop.DraftAnswer : null,
+            Translated = loop.Translated,
+            DraftWrongLanguage = loop.DraftWrongLanguage,
+        };
     }
 
     /// <summary>
@@ -280,21 +362,32 @@ public sealed class AnswerVisitorQuestion
         public int SearchHints;
     }
 
-    /// <summary><see cref="Backed"/> is true when <see cref="Text"/> is the model's own answer and passed the evidence check.</summary>
-    private sealed record LoopResult(string Text, IReadOnlyList<string> ToolsCalled, bool BudgetSpent = false, bool Backed = false);
+    /// <summary><see cref="Backed"/> is true when the draft is the model's own answer and passed the evidence check.</summary>
+    private sealed record LoopResult(
+        string Answer,
+        string DraftAnswer,
+        IReadOnlyList<string> Suggestions,
+        IReadOnlyList<string> ToolsCalled,
+        string Language,
+        ChatReplyKind ReplyKind,
+        bool BudgetSpent = false,
+        bool Backed = false,
+        bool Translated = false,
+        bool DraftWrongLanguage = false);
 
     private async Task<LoopResult> RunToolLoopAsync(
         UsageRequest usageRequest, List<ChatMessage> messages, EvidenceCheck evidence, AnswerSources sources, HintNote note, AskStats stats, CancellationToken cancellationToken)
     {
         var toolsCalled = new List<string>();
         var sentBack = false;
+        var sentBackLanguage = false;
         for (var round = 0; ; round++)
         {
             var request = new ChatRequest(_instructions, messages, _toolbox.Tools);
             var answered = await _model.CallAsync(usageRequest, request, round + 1, stats.Model, cancellationToken).ConfigureAwait(false);
             if (answered is null)
             {
-                return new LoopResult("", toolsCalled, BudgetSpent: true);
+                return new LoopResult("", "", [], toolsCalled, _recordLanguage, ChatReplyKind.Unknown, BudgetSpent: true);
             }
 
             await answered.Settling.ConfigureAwait(false);
@@ -305,17 +398,20 @@ public sealed class AnswerVisitorQuestion
             {
                 case ChatStopReason.Refused:
                     stats.FallbackReason = "refused";
-                    return new LoopResult(_unknownAnswer, toolsCalled);
+                    return await FallbackUnknownAsync(evidence.VisitorLanguage, toolsCalled, usageRequest, stats, cancellationToken).ConfigureAwait(false);
                 case ChatStopReason.TooLong:
                     stats.FallbackReason = "too_long";
                     // A cut-off answer (or a cut-off tool call) is never shown or logged as if it were complete.
-                    return new LoopResult(_options.TooLongAnswer, toolsCalled);
+                    return new LoopResult(_options.TooLongAnswer, _options.TooLongAnswer, [], toolsCalled, LanguageTags.Default, ChatReplyKind.Unknown);
                 case ChatStopReason.ToolCalls when calls.Count > 0:
                     break;
                 default:
                     // Only an answer backed by the record goes to the visitor; otherwise the policy's fallback.
-                    var body = Normalize(ChatInstructions.SplitSuggestions(reply.Text, 0).Answer);
-                    var accepted = evidence.Accepts(body, out var problem) || _approvedReplies.Contains(body);
+                    var (draftAnswer, draftSuggestions) = ChatInstructions.SplitSuggestions(reply.Text, _options.MaxSuggestions);
+                    var targetLanguage = evidence.VisitorLanguage;
+                    var body = Normalize(draftAnswer);
+                    EvidenceCheck.Problem? problem = null;
+                    var accepted = body.Length > 0 && (evidence.Accepts(body, out problem) || _approvedReplies.Contains(body));
                     if (!accepted && problem is not null && !sentBack && round + problem.Rounds < _options.MaxToolRounds)
                     {
                         // The answer describes a project that is on record but that no lookup returned, or credits a
@@ -330,15 +426,65 @@ public sealed class AnswerVisitorQuestion
                     if (!accepted)
                     {
                         stats.FallbackReason = "unbacked";
+                        return await FallbackUnknownAsync(targetLanguage, toolsCalled, usageRequest, stats, cancellationToken).ConfigureAwait(false);
                     }
 
-                    return new LoopResult(accepted ? reply.Text : _unknownAnswer, toolsCalled, Backed: accepted);
+                    var replyKind = ClassifyReply(body);
+                    var needsTranslation = targetLanguage is not null
+                        && !LanguageTags.SameLanguageAndScript(targetLanguage, _recordLanguage);
+                    if (!needsTranslation)
+                    {
+                        var sameLangSuggestions = replyKind == ChatReplyKind.SmallTalk ? [] : draftSuggestions;
+                        return new LoopResult(draftAnswer, draftAnswer, sameLangSuggestions, toolsCalled, _recordLanguage, replyKind, Backed: true);
+                    }
+
+                    if (replyKind == ChatReplyKind.Record)
+                    {
+                        var translated = await _translator.TranslateWorkAsync(
+                            draftAnswer, draftSuggestions, targetLanguage!, usageRequest, stats.Model, cancellationToken).ConfigureAwait(false);
+                        switch (translated.Status)
+                        {
+                            case WorkTranslationStatus.Translated:
+                                return new LoopResult(
+                                    translated.Answer!, draftAnswer, translated.Suggestions, toolsCalled, targetLanguage!, replyKind, Backed: true, Translated: true);
+                            case WorkTranslationStatus.NotInRecordLanguage:
+                                if (!sentBackLanguage && round + 1 < _options.MaxToolRounds)
+                                {
+                                    sentBackLanguage = true;
+                                    messages.Add(new ChatMessage(ChatRole.Assistant, reply.Content));
+                                    messages.Add(ChatMessage.User(ChatInstructions.DraftInRecordLanguage(_recordLanguage)));
+                                    continue;
+                                }
+
+                                stats.FallbackReason = "wrong_draft_language";
+                                return await FallbackUnknownAsync(
+                                    targetLanguage, toolsCalled, usageRequest, stats, cancellationToken, draftWrongLanguage: true).ConfigureAwait(false);
+                            default:
+                                // Budget exhaustion, model error or fidelity failure: fall back to the verified record-language draft.
+                                stats.FallbackReason ??= "translation_failed";
+                                return new LoopResult(
+                                    draftAnswer, draftAnswer, draftSuggestions, toolsCalled, _recordLanguage, replyKind, Backed: true);
+                        }
+                    }
+
+                    var translatedStatic = await _translator.TranslateStaticAsync(
+                        draftAnswer, targetLanguage!, usageRequest, stats.Model, cancellationToken).ConfigureAwait(false);
+                    if (translatedStatic is not null)
+                    {
+                        return new LoopResult(
+                            translatedStatic, draftAnswer, [], toolsCalled, targetLanguage!, replyKind, Backed: true, Translated: true);
+                    }
+
+                    stats.FallbackReason ??= "translation_failed";
+                    var fallbackSuggestions = replyKind == ChatReplyKind.SmallTalk ? [] : draftSuggestions;
+                    return new LoopResult(
+                        draftAnswer, draftAnswer, fallbackSuggestions, toolsCalled, _recordLanguage, replyKind, Backed: true);
             }
 
             if (round + 1 >= _options.MaxToolRounds)
             {
                 stats.FallbackReason = "max_rounds";
-                return new LoopResult(_unknownAnswer, toolsCalled);
+                return await FallbackUnknownAsync(evidence.VisitorLanguage, toolsCalled, usageRequest, stats, cancellationToken).ConfigureAwait(false);
             }
 
             messages.Add(new ChatMessage(ChatRole.Assistant, reply.Content));
@@ -358,7 +504,58 @@ public sealed class AnswerVisitorQuestion
         }
     }
 
-    private static ChatAnswer Rejected(ConversationId? id, string message) => new(ChatOutcome.Rejected, id, message, []);
+    private async Task<LoopResult> FallbackUnknownAsync(
+        string? targetLanguage,
+        IReadOnlyList<string> toolsCalled,
+        UsageRequest usageRequest,
+        AskStats stats,
+        CancellationToken cancellationToken,
+        bool draftWrongLanguage = false)
+    {
+        if (targetLanguage is not null && !LanguageTags.SameLanguageAndScript(targetLanguage, _recordLanguage))
+        {
+            var translated = await _translator.TranslateStaticAsync(
+                _unknownAnswer, targetLanguage, usageRequest, stats.Model, cancellationToken).ConfigureAwait(false);
+            if (translated is not null)
+            {
+                return new LoopResult(
+                    translated, _unknownAnswer, [], toolsCalled, targetLanguage, ChatReplyKind.Unknown, Translated: true, DraftWrongLanguage: draftWrongLanguage);
+            }
+
+            stats.FallbackReason ??= "translation_failed";
+        }
+
+        return new LoopResult(
+            _unknownAnswer, _unknownAnswer, [], toolsCalled, _recordLanguage, ChatReplyKind.Unknown, DraftWrongLanguage: draftWrongLanguage);
+    }
+
+    private ChatReplyKind ClassifyReply(string normalizedBody)
+    {
+        if (normalizedBody == _normalizedUnknown)
+        {
+            return ChatReplyKind.Unknown;
+        }
+
+        if (_smallTalkReplies.Contains(normalizedBody))
+        {
+            return ChatReplyKind.SmallTalk;
+        }
+
+        if (_faqReplies.Contains(normalizedBody))
+        {
+            return ChatReplyKind.Approved;
+        }
+
+        if (_declinedReplies.Contains(normalizedBody))
+        {
+            return ChatReplyKind.Declined;
+        }
+
+        return ChatReplyKind.Record;
+    }
+
+    private static ChatAnswer Rejected(ConversationId? id, string message) =>
+        new(ChatOutcome.Rejected, id, message, []) { Language = LanguageTags.Default, ReplyKind = ChatReplyKind.Unknown };
 
     internal static string Normalize(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
@@ -382,6 +579,7 @@ public sealed class AnswerVisitorQuestion
         private readonly RecordToolbox _toolbox;
         private readonly RecordWording _wording;
         private readonly string _unknownAnswer;
+        private readonly string _recordLanguage;
         private readonly HashSet<string> _required;
         private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
         private readonly HashSet<string> _candidateReplies = new(StringComparer.Ordinal);
@@ -392,11 +590,15 @@ public sealed class AnswerVisitorQuestion
         private bool _lookedUp;
         private bool _found;
 
-        public EvidenceCheck(RecordToolbox toolbox, RecordWording wording, string unknownAnswer, string question)
+        /// <summary>Normalized BCP-47 language tag reported by the model on <c>check_question</c>, or null.</summary>
+        public string? VisitorLanguage { get; private set; }
+
+        public EvidenceCheck(RecordToolbox toolbox, RecordWording wording, string unknownAnswer, string recordLanguage, string question)
         {
             _toolbox = toolbox;
             _wording = wording;
             _unknownAnswer = Normalize(unknownAnswer);
+            _recordLanguage = recordLanguage;
             _required = Keys(toolbox.CheckQuestion(question)).ToHashSet(StringComparer.Ordinal);
         }
 
@@ -429,6 +631,14 @@ public sealed class AnswerVisitorQuestion
                 && call.Arguments.TryGetProperty("question", out var asked)
                 && asked.ValueKind == System.Text.Json.JsonValueKind.String)
             {
+                if (call.Arguments.TryGetProperty("visitorLanguage", out var lang)
+                    && lang.ValueKind == System.Text.Json.JsonValueKind.String
+                    && LanguageTags.TryNormalizeForTranslation(lang.GetString(), out var normalizedLang)
+                    && (VisitorLanguage is null || LanguageTags.SameLanguageAndScript(VisitorLanguage, _recordLanguage)))
+                {
+                    VisitorLanguage = normalizedLang;
+                }
+
                 var check = _toolbox.CheckQuestion(asked.GetString()!);
                 _checked = true;
                 _seen.UnionWith(Keys(check));

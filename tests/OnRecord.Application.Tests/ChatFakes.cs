@@ -34,9 +34,13 @@ internal sealed class ScriptedModel(params ChatModelReply[] replies) : IChatMode
         new(calls.Select(c => (ChatContent)new ToolCallContent(c.Id, c.Tool, JsonSerializer.SerializeToElement(c.Arguments))).ToList(),
             ChatStopReason.ToolCalls, new ChatUsage(100, 10));
 
+    /// <summary>check_question on its own, with the visitor's language (defaults to English).</summary>
+    public static ChatModelReply Check(string question, string visitorLanguage = "en") =>
+        Call("check", "check_question", new { question, visitorLanguage });
+
     /// <summary>check_question plus one lookup, the usual first round.</summary>
-    public static ChatModelReply CheckAnd(string question, string tool, object arguments) =>
-        Calls(("check", "check_question", new { question }), ("lookup", tool, arguments));
+    public static ChatModelReply CheckAnd(string question, string tool, object arguments, string visitorLanguage = "en") =>
+        Calls(("check", "check_question", new { question, visitorLanguage }), ("lookup", tool, arguments));
 
     public static ChatModelReply Say(string text) =>
         new([new TextContent(text)], ChatStopReason.Finished, new ChatUsage(100, 20));

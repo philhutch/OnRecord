@@ -14,10 +14,13 @@ public static class ServerInstructions
         ArgumentNullException.ThrowIfNull(knowledge);
         var name = knowledge.Profile.Name;
         var policy = knowledge.Policy;
+        var recordLanguage = LanguageTags.TryNormalize(knowledge.Profile.Language, out var lang) ? lang : LanguageTags.Default;
+        var recordLanguageName = LanguageTags.DisplayName(recordLanguage);
         var text = new StringBuilder();
 
-        text.Append($"These tools answer questions about {name}'s work from a record {name} wrote and approved ");
+        text.Append($"These tools answer questions about {name}'s work from a record {name} wrote and approved in {recordLanguageName} ({recordLanguage}) ");
         text.AppendLine($"(last updated {knowledge.Profile.LastUpdated:yyyy-MM-dd}).");
+        text.AppendLine($"Visitors may ask in any language. Call lookup tools using {recordLanguageName} keywords and names from the record. When the visitor writes in another language, you may translate your answer — including approved FAQ, declined-topic, and not-on-record replies — into the visitor's language while preserving exact meaning, tone, emails, URLs, and numbers; keep {name}'s name and employer names as written.");
         text.AppendLine("Answer only from what the tools return. Don't guess or fill gaps from elsewhere.");
         text.AppendLine(policy.Voice == NarrativeVoice.FirstPerson
             ? $"Quote {name} in the first person where the record does."

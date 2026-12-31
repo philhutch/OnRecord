@@ -50,7 +50,7 @@ public class ProjectEvidenceTests
     [Fact]
     public async Task A_claim_with_no_lookup_gets_the_fallback()
     {
-        var (answer, _) = await Ask(Question, ScriptedModel.Call("check", "check_question", new { question = Question }), ScriptedModel.Say(Claim));
+        var (answer, _) = await Ask(Question, ScriptedModel.Call("check", "check_question", new { question = Question, visitorLanguage = "en" }), ScriptedModel.Say(Claim));
 
         Assert.Equal(NotOnRecord, answer.Answer);
         Assert.Empty(answer.Sources);
@@ -207,7 +207,7 @@ public class ProjectEvidenceTests
         var (answer, _) = await Ask(
             Question,
             ScriptedModel.Calls(
-                ("check", "check_question", new { question = Question }),
+                ("check", "check_question", new { question = Question, visitorLanguage = "en" }),
                 ("one", "get_project", new { idOrTitle = "parcel-reconciliation" }),
                 ("two", "get_project", new { idOrTitle = "invoice-rendering" })),
             ScriptedModel.Say(text),
@@ -226,7 +226,7 @@ public class ProjectEvidenceTests
     public async Task The_project_an_answer_credits_is_checked_whichever_lookup_returned_it(
         bool listed, bool openedInvoice, string text, bool shown)
     {
-        List<(string, string, object)> calls = [("check", "check_question", new { question = Question })];
+        List<(string, string, object)> calls = [("check", "check_question", new { question = Question, visitorLanguage = "en" })];
         if (listed)
         {
             calls.Add(("list", "list_experience", new { }));
@@ -251,7 +251,7 @@ public class ProjectEvidenceTests
         var (answer, _) = await Ask(
             Question,
             ScriptedModel.Calls(
-                ("check", "check_question", new { question = Question }),
+                ("check", "check_question", new { question = Question, visitorLanguage = "en" }),
                 ("one", "get_project", new { idOrTitle = "parcel-reconciliation" }),
                 ("two", "get_project", new { idOrTitle = "invoice-rendering" })),
             ScriptedModel.Say("Jordan added a Greek fallback font in Parcel reconciliation."),
@@ -267,7 +267,7 @@ public class ProjectEvidenceTests
         var (answer, model) = await Ask(
             Question,
             ScriptedModel.Calls(
-                ("check", "check_question", new { question = Question }),
+                ("check", "check_question", new { question = Question, visitorLanguage = "en" }),
                 ("one", "get_project", new { idOrTitle = "parcel-reconciliation" }),
                 ("two", "get_project", new { idOrTitle = "invoice-rendering" })),
             ScriptedModel.Say("Jordan added a Greek fallback font in Parcel reconciliation."),
@@ -313,7 +313,7 @@ public class ProjectEvidenceTests
         var (answer, _) = await Ask(
             Question,
             ScriptedModel.Calls(
-                ("check", "check_question", new { question = Question }),
+                ("check", "check_question", new { question = Question, visitorLanguage = "en" }),
                 ("one", "get_project", new { idOrTitle = "parcel-reconciliation" }),
                 ("two", "get_project", new { idOrTitle = "invoice-rendering" })),
             ScriptedModel.Say(text));
@@ -327,7 +327,7 @@ public class ProjectEvidenceTests
         var (answer, _) = await Ask(
             Question,
             ScriptedModel.Calls(
-                ("check", "check_question", new { question = Question }),
+                ("check", "check_question", new { question = Question, visitorLanguage = "en" }),
                 ("one", "get_project", new { idOrTitle = "parcel-reconciliation" }),
                 ("two", "get_project", new { idOrTitle = "invoice-rendering" })),
             ScriptedModel.Say(Claim));
@@ -343,7 +343,7 @@ public class ProjectEvidenceTests
         var (answer, _) = await Ask(
             question,
             ScriptedModel.Calls(
-                ("check", "check_question", new { question }),
+                ("check", "check_question", new { question, visitorLanguage = "en" }),
                 ("one", "get_project", new { idOrTitle = "parcel-reconciliation" }),
                 ("two", "get_project", new { idOrTitle = "invoice-rendering" })),
             ScriptedModel.Say("Jordan added a Greek fallback font for customer names, and wrote a nightly comparison of courier scans with shipped orders."));
@@ -379,7 +379,7 @@ public class ProjectEvidenceTests
         var (answer, _) = await Ask(
             question,
             ScriptedModel.Calls(
-                ("check", "check_question", new { question }),
+                ("check", "check_question", new { question, visitorLanguage = "en" }),
                 ("one", "get_project", new { idOrTitle = other }),
                 ("two", "get_project", new { idOrTitle = asked })),
             ScriptedModel.Say(text));
@@ -401,7 +401,7 @@ public class ProjectEvidenceTests
         };
         var model = new ScriptedModel(
             ScriptedModel.Calls(
-                ("check", "check_question", new { question }),
+                ("check", "check_question", new { question, visitorLanguage = "en" }),
                 ("one", "get_project", new { idOrTitle = "platform" }),
                 ("two", "get_project", new { idOrTitle = "migration" })),
             ScriptedModel.Say("C#."));
@@ -432,7 +432,7 @@ public class ProjectEvidenceTests
         };
         var model = new ScriptedModel(
             ScriptedModel.Calls(
-                ("check", "check_question", new { question }),
+                ("check", "check_question", new { question, visitorLanguage = "en" }),
                 ("one", "get_project", new { idOrTitle = "reports" }),
                 ("two", tool, tool == "get_project" ? new { idOrTitle = "platform" } : new { skill = "C#" })),
             ScriptedModel.Say(text));
@@ -450,7 +450,7 @@ public class ProjectEvidenceTests
         var (answer, _) = await Ask(
             question,
             ScriptedModel.Calls(
-                ("check", "check_question", new { question }),
+                ("check", "check_question", new { question, visitorLanguage = "en" }),
                 ("one", "get_project", new { idOrTitle = "reports" }),
                 ("two", "get_project", new { idOrTitle = "platform" })),
             ScriptedModel.Say("C#."));

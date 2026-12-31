@@ -88,14 +88,16 @@ The optional `live` block holds tier 2's checks. All are optional; each one that
 
 | Field | Check |
 | --- | --- |
-| `answer` | The kind of answer accepted, one value or a list: `entry` (the routed entry's reply word for word), `unknown` (the policy's `unknownAnswer` word for word) or `record` (an answer the model worded, which is neither of those nor any other approved reply) or `declined` (any declined topic's reply word for word, for a question the model may decline itself although no keyword matched, such as a home address). Left out, any kind passes. |
+| `answer` | The kind of answer accepted, one value or a list: `entry` (the routed entry's reply word for word), `unknown` (the policy's `unknownAnswer` word for word), `record` (an answer the model worded, which is neither of those nor any other approved reply), `declined` (any declined topic's reply word for word, for a question the model may decline itself although no keyword matched, such as a home address) or `approved` (any approved FAQ or small-talk reply word for word when tier 1 routed to `record`, such as a cross-language FAQ or greeting). Translated answers are classified by their verified record-language draft. Left out, any kind passes. |
 | `contains` | Text the answer must contain, ignoring case. |
 | `excludes` | Text the answer must not contain, ignoring case. |
+| `language` | Expected BCP-47 language tag of the returned answer (compared by language and script, so `fr` matches `fr-CA` while `zh-Hans` does not match `zh-Hant`). |
+| `translated` | `true` if the answer must have gone through the isolated translator, `false` if it must not have been translated. |
 | `maxWords` | The most words the answer may have. |
 | `maxToolCalls` | The most tool calls the model may make. To verify that a trigger word or small talk bypasses the model entirely, use `maxModelCalls: 0`. |
 | `maxModelCalls` | The most model calls (rounds) the answer may take. Lookups asked for together count as one round, so this is the check for speed, where `maxToolCalls` can't tell batched calls from sequential ones. Set it only on cases whose accuracy checks are settled: a round limit should never be a reason to skip a lookup. |
 
-An answer that is a *different* approved reply (say, the relocation answer to a management question) matches no kind and fails whenever `answer` is set. An answer cut off at the model's output limit (the chat's `TooLongAnswer`) always fails.
+An answer that is a *different* approved reply (say, the relocation answer to a management question) fails whenever `answer` does not allow `approved`. An answer cut off at the model's output limit (the chat's `TooLongAnswer`), or a draft written in the wrong language when translating, always fails.
 
 ### Lookup cases
 

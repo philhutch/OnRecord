@@ -26,12 +26,18 @@ public sealed class RecordToolbox
         _queries = queries ?? throw new ArgumentNullException(nameof(queries));
         _knowledge = knowledge ?? throw new ArgumentNullException(nameof(knowledge));
         _metrics = metrics;
+        var recordLanguage = LanguageTags.TryNormalize(knowledge.Profile.Language, out var lang) ? lang : LanguageTags.Default;
+        var recordLanguageName = LanguageTags.DisplayName(recordLanguage);
+        Tools = BuildTools(recordLanguageName);
     }
 
-    public IReadOnlyList<ChatTool> Tools { get; } =
+    public IReadOnlyList<ChatTool> Tools { get; }
+
+    private static ChatTool[] BuildTools(string recordLanguageName) =>
     [
         Tool(RecordToolText.CheckQuestion, RecordToolText.CheckQuestionDescription,
-            ("question", StringSchema(RecordToolText.CheckQuestionQuestion), true)),
+            ("question", StringSchema($"The visitor's question in {recordLanguageName} (translate it into {recordLanguageName} if the visitor wrote in another language)."), true),
+            ("visitorLanguage", StringSchema(CheckQuestionVisitorLanguage), true)),
         Tool(RecordToolText.GetProfile, RecordToolText.GetProfileDescription),
         Tool(RecordToolText.GetOverview, RecordToolText.GetOverviewDescription),
         Tool(RecordToolText.ListExperience, RecordToolText.ListExperienceDescription),
@@ -56,6 +62,9 @@ public sealed class RecordToolbox
                 ["description"] = RecordToolText.MatchRequirementsMaxProjects,
             }, false)),
     ];
+
+    private const string CheckQuestionVisitorLanguage =
+        "BCP-47 language tag the visitor wrote their message in (such as \"en\", \"fr\", \"fr-CA\", \"es\", \"ja\", \"zh-Hans\"). Always use the language of the visitor's original message, never the language of your translated 'question' argument.";
 
     /// <summary>The same check as the check_question tool, for the engine's own use.</summary>
     public QuestionCheck CheckQuestion(string question) => _queries.CheckQuestion(question);
@@ -89,7 +98,7 @@ public sealed class RecordToolbox
                 RecordToolText.GetProject => GetProject(RequiredString(call.Arguments, "idOrTitle")),
                 RecordToolText.FindEvidence => _queries.FindEvidence(RequiredString(call.Arguments, "skill")),
                 RecordToolText.MatchRequirements => MatchRequirements(call.Arguments),
-                RecordToolText.CheckQuestion => _queries.CheckQuestion(RequiredString(call.Arguments, "question")),
+                RecordToolText.CheckQuestion => CheckQuestionTool(call.Arguments),
                 _ => throw new ToolInputException($"There is no tool named '{call.Name}'."),
             };
             OnRecordTelemetry.RecordToolInvocation(activity, _metrics, "chat", call.Name, Stopwatch.GetElapsedTime(started), isError: false);
@@ -120,6 +129,18 @@ public sealed class RecordToolbox
         System.Collections.ICollection list => list.Count > 0,
         _ => true,
     };
+
+    private QuestionCheck CheckQuestionTool(JsonElement arguments)
+    {
+        var question = RequiredString(arguments, "question");
+        var visitorLanguage = RequiredString(arguments, "visitorLanguage");
+        if (string.IsNullOrWhiteSpace(visitorLanguage))
+        {
+            throw new ToolInputException("'visitorLanguage' is required and must be a BCP-47 language tag such as \"en\", \"fr\", or \"ja\".");
+        }
+
+        return _queries.CheckQuestion(question);
+    }
 
     private object GetProject(string idOrTitle) =>
         (object?)_queries.GetProjectDetail(idOrTitle)

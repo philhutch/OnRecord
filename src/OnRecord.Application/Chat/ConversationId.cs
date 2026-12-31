@@ -34,8 +34,9 @@ public readonly record struct ConversationId
 public sealed record ConversationTurn(DateTimeOffset At, string Question, string Answer, IReadOnlyList<string> ToolsCalled)
 {
     /// <summary>
-    /// What the chat model gets of a job posting's turn, in place of its text: one line made from the record. Null for a question,
-    /// and for a posting that names no skill on record.
+    /// What the chat model gets in history in place of <see cref="Answer"/>: for a job posting, one line naming the
+    /// matched skills from the record; for a translated answer, the redacted record-language draft so follow-up turns
+    /// stay grounded in the record's language. Null otherwise.
     /// </summary>
     public string? HistoryNote { get; init; }
 }

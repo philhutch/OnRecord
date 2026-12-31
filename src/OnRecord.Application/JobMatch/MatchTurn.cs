@@ -22,11 +22,14 @@ internal static class MatchTurn
         new(at, Masked(posting), Masked(result.Answer ?? TextOf(result.Requirements)), [ToolName]) { HistoryNote = NoteOn(result.Requirements) };
 
     /// <summary>
-    /// A turn as the chat model may see it. A question stays as it is. A posting becomes its note, or null when it has none: also from a
-    /// store that doesn't keep notes, so that the posting's text can never go in its place.
+    /// A turn as the chat model may see it. A translated chat turn keeps the visitor's question and uses its
+    /// record-language draft (<see cref="ConversationTurn.HistoryNote"/>, including its language tag) as the answer so
+    /// later turns keep drafting in the record's language. A posting becomes its note, or null when it has none: also
+    /// from a store that doesn't keep notes, so that the posting's text can never go in its place.
     /// </summary>
     public static ConversationTurn? ForHistory(ConversationTurn turn) =>
-        !turn.ToolsCalled.Contains(ToolName) ? turn
+        !turn.ToolsCalled.Contains(ToolName)
+            ? string.IsNullOrWhiteSpace(turn.HistoryNote) ? turn : turn with { Answer = turn.HistoryNote }
         : string.IsNullOrWhiteSpace(turn.HistoryNote) ? null
         : turn with { Question = QuestionInHistory, Answer = turn.HistoryNote };
 

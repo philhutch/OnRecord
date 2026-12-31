@@ -81,6 +81,11 @@ public static class EvalSuiteValidator
                 {
                     Add("maxWords must be at least 1, and maxToolCalls and maxModelCalls at least 0.");
                 }
+
+                if (live.Language is not null && !LanguageTags.TryNormalize(live.Language, out _))
+                {
+                    Add($"live.language '{live.Language}' is not a supported language tag.");
+                }
             }
 
             if (c.Skill is { } s)

@@ -243,7 +243,7 @@ public sealed class ChatClientChatModelTests
         var stub = new StubChatClient();
         stub.Enqueue(new ChatResponse(new MeaiChatMessage(MeaiChatRole.Assistant,
         [
-            new FunctionCallContent("c0", RecordToolText.CheckQuestion, new Dictionary<string, object?> { ["question"] = "Has Jordan used Azure SQL?" }),
+            new FunctionCallContent("c0", RecordToolText.CheckQuestion, new Dictionary<string, object?> { ["question"] = "Has Jordan used Azure SQL?", ["visitorLanguage"] = "en" }),
             new FunctionCallContent("c1", RecordToolText.FindEvidence, new Dictionary<string, object?> { ["skill"] = "Azure SQL" }),
         ]))
         {

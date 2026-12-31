@@ -315,7 +315,7 @@ public class AnswerSourcesTests
     {
         var answer = await Ask(
             "Is Jordan open to relocating?",
-            ScriptedModel.Calls(("check", "check_question", new { question = "Is Jordan open to relocating?" }), ("lookup", "list_experience", new { })),
+            ScriptedModel.Calls(("check", "check_question", new { question = "Is Jordan open to relocating?", visitorLanguage = "en" }), ("lookup", "list_experience", new { })),
             ScriptedModel.Say("Jordan prefers hybrid work in the Seattle area."));
 
         Assert.Equal(ChatOutcome.Answered, answer.Outcome);

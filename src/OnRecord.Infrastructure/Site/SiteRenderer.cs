@@ -26,6 +26,7 @@ public sealed class SiteRenderer
     private readonly Dictionary<string, Project> _projectsById;
     private readonly Dictionary<string, Role> _rolesById;
     private readonly Profile _profile;
+    private readonly string _contentLangAttrs;
 
     public SiteRenderer(KnowledgeBase knowledge)
     {
@@ -34,6 +35,12 @@ public sealed class SiteRenderer
         _projectsById = knowledge.Projects.ToDictionary(p => p.Id, StringComparer.Ordinal);
         _rolesById = knowledge.Roles.ToDictionary(r => r.Id, StringComparer.Ordinal);
         _profile = knowledge.Profile;
+        var lang = LanguageTags.TryNormalize(_profile.Language, out var normalized) ? normalized : LanguageTags.Default;
+        _contentLangAttrs = LanguageTags.SameLanguageAndScript(lang, LanguageTags.Default)
+            ? ""
+            : LanguageTags.IsRightToLeft(lang)
+                ? $" lang=\"{E(lang)}\" dir=\"rtl\""
+                : $" lang=\"{E(lang)}\"";
     }
 
     /// <summary>The overview from the <c>get_overview</c> lookup, as indented JSON for a front end to fetch.</summary>
@@ -52,21 +59,21 @@ public sealed class SiteRenderer
         AppendPhoto(html, "    ", overview.Photo, root);
         html.Append("    <div>\n");
         html.Append("      <h2 data-field=\"name\">").Append(E(overview.Name)).Append("</h2>\n");
-        html.Append("      <p data-field=\"headline\">").Append(E(overview.Headline)).Append("</p>\n");
-        html.Append("      <p class=\"onrecord-meta\">");
+        html.Append("      <p data-field=\"headline\"").Append(_contentLangAttrs).Append('>').Append(E(overview.Headline)).Append("</p>\n");
+        html.Append("      <p class=\"onrecord-meta\"").Append(_contentLangAttrs).Append('>');
         html.Append("<span data-field=\"location\">").Append(E(overview.Location)).Append("</span> ");
         html.Append("<span data-field=\"workSetup\">").Append(E(overview.WorkSetup)).Append("</span> ");
         html.Append("<span data-field=\"availability\">").Append(E(overview.Availability)).Append("</span></p>\n");
         html.Append("    </div>\n");
         html.Append("  </header>\n");
-        html.Append("  <p data-field=\"summary\">").Append(E(overview.Summary)).Append("</p>\n");
+        html.Append("  <p data-field=\"summary\"").Append(_contentLangAttrs).Append('>').Append(E(overview.Summary)).Append("</p>\n");
 
         if (overview.Highlights.Count > 0)
         {
             html.Append("  <ul class=\"onrecord-highlights\" data-field=\"highlights\" aria-label=\"Highlights\">\n");
             foreach (var project in overview.Highlights)
             {
-                html.Append("    <li data-project=\"").Append(E(project.Id)).Append("\">");
+                html.Append("    <li data-project=\"").Append(E(project.Id)).Append('"').Append(_contentLangAttrs).Append('>');
                 html.Append("<a href=\"").Append(E(root)).Append("resume/#").Append(E(RecordAnchors.Project(project.Id))).Append("\">").Append(E(project.Title)).Append("</a> ");
                 html.Append("<span class=\"onrecord-employer\">").Append(E(project.Employer)).Append("</span> ");
                 html.Append("<span class=\"onrecord-summary\">").Append(E(project.Summary)).Append("</span></li>\n");
@@ -79,7 +86,7 @@ public sealed class SiteRenderer
         {
             html.Append("  <section data-field=\"coreSkills\">\n");
             html.Append("    <h3>Core skills</h3>\n");
-            AppendList(html, "    ", "onrecord-skill-list", overview.CoreSkills.Select(E));
+            AppendList(html, "    ", "onrecord-skill-list", overview.CoreSkills.Select(E), _contentLangAttrs);
             html.Append("  </section>\n");
         }
 
@@ -94,7 +101,8 @@ public sealed class SiteRenderer
                 "onrecord-role-list",
                 experience.Select(r =>
                     $"<span class=\"onrecord-title\">{E(r.Title)}</span>, <span class=\"onrecord-employer\">{E(r.Employer)}</span>, "
-                    + $"<span class=\"onrecord-period\">{E(YearSpan(_rolesById[r.RoleId].Start, _rolesById[r.RoleId].End))}</span>"));
+                    + $"<span class=\"onrecord-period\">{E(YearSpan(_rolesById[r.RoleId].Start, _rolesById[r.RoleId].End))}</span>"),
+                _contentLangAttrs);
             html.Append("  </section>\n");
         }
 
@@ -122,8 +130,8 @@ public sealed class SiteRenderer
         AppendPhoto(html, "  ", profile.Photo, root);
         html.Append("  <div>\n");
         html.Append("    <h1 data-field=\"name\">").Append(E(profile.Name)).Append("</h1>\n");
-        html.Append("    <p class=\"resume-headline\" data-field=\"headline\">").Append(E(profile.Headline)).Append("</p>\n");
-        html.Append("    <p class=\"onrecord-meta\">");
+        html.Append("    <p class=\"resume-headline\" data-field=\"headline\"").Append(_contentLangAttrs).Append('>').Append(E(profile.Headline)).Append("</p>\n");
+        html.Append("    <p class=\"onrecord-meta\"").Append(_contentLangAttrs).Append('>');
         html.Append("<span data-field=\"location\">").Append(E(profile.Location)).Append("</span> ");
         html.Append("<span data-field=\"workSetup\">").Append(E(profile.WorkPreferences.WorkSetup)).Append("</span> ");
         html.Append("<span data-field=\"availability\">").Append(E(profile.WorkPreferences.Availability)).Append("</span></p>\n");
@@ -137,7 +145,7 @@ public sealed class SiteRenderer
         html.Append("</p>\n");
         if (!string.IsNullOrWhiteSpace(profile.Contact.Note))
         {
-            html.Append("    <p class=\"resume-contact-note\" data-field=\"contactNote\">").Append(E(profile.Contact.Note)).Append("</p>\n");
+            html.Append("    <p class=\"resume-contact-note\" data-field=\"contactNote\"").Append(_contentLangAttrs).Append('>').Append(E(profile.Contact.Note)).Append("</p>\n");
         }
 
         html.Append("  </div>\n");
@@ -153,11 +161,21 @@ public sealed class SiteRenderer
 
         html.Append("<section class=\"resume-section\" aria-labelledby=\"summary\">\n");
         html.Append("  <h2 id=\"summary\">Summary</h2>\n");
-        html.Append("  <p>").Append(E(profile.Summary)).Append("</p>\n");
+        html.Append("  <p").Append(_contentLangAttrs).Append('>').Append(E(profile.Summary)).Append("</p>\n");
         if (profile.WorkPreferences.TargetRoles.Count > 0)
         {
-            html.Append("  <p class=\"resume-target-roles\" data-field=\"targetRoles\">Looking for: ")
-                .Append(string.Join(", ", profile.WorkPreferences.TargetRoles.Select(E))).Append("</p>\n");
+            var rolesText = string.Join(", ", profile.WorkPreferences.TargetRoles.Select(E));
+            html.Append("  <p class=\"resume-target-roles\" data-field=\"targetRoles\">Looking for: ");
+            if (_contentLangAttrs.Length > 0)
+            {
+                html.Append("<span").Append(_contentLangAttrs).Append('>').Append(rolesText).Append("</span>");
+            }
+            else
+            {
+                html.Append(rolesText);
+            }
+
+            html.Append("</p>\n");
         }
 
         html.Append("</section>\n\n");
@@ -187,16 +205,16 @@ public sealed class SiteRenderer
         {
             var role = _rolesById[entry.RoleId];
             html.Append("  <article class=\"resume-role\" id=\"").Append(E(RecordAnchors.Role(entry.RoleId))).Append("\">\n");
-            html.Append("    <h3><span class=\"resume-title\">").Append(E(entry.Title)).Append("</span> <span class=\"resume-employer\">")
+            html.Append("    <h3").Append(_contentLangAttrs).Append("><span class=\"resume-title\">").Append(E(entry.Title)).Append("</span> <span class=\"resume-employer\">")
                 .Append(E(entry.Employer)).Append("</span></h3>\n");
             html.Append("    <p class=\"resume-when\"><span class=\"resume-period\">").Append(E(MonthSpan(role.Start, role.End))).Append("</span>");
             if (!string.IsNullOrWhiteSpace(entry.Location))
             {
-                html.Append(" <span class=\"resume-location\">").Append(E(entry.Location)).Append("</span>");
+                html.Append(" <span class=\"resume-location\"").Append(_contentLangAttrs).Append('>').Append(E(entry.Location)).Append("</span>");
             }
 
             html.Append("</p>\n");
-            html.Append("    <p>").Append(E(entry.Summary)).Append("</p>\n");
+            html.Append("    <p").Append(_contentLangAttrs).Append('>').Append(E(entry.Summary)).Append("</p>\n");
 
             if (entry.Projects.Count > 0)
             {
@@ -205,17 +223,27 @@ public sealed class SiteRenderer
                 {
                     var project = _projectsById[summary.Id];
                     html.Append("      <li class=\"resume-project\" id=\"").Append(E(RecordAnchors.Project(project.Id))).Append("\">\n");
-                    html.Append("        <h4>").Append(E(project.Title)).Append("</h4>\n");
+                    html.Append("        <h4").Append(_contentLangAttrs).Append('>').Append(E(project.Title)).Append("</h4>\n");
                     if (project.Start is { } start)
                     {
                         html.Append("        <p class=\"resume-period\">").Append(E(MonthSpan(start, project.End))).Append("</p>\n");
                     }
 
-                    html.Append("        <p>").Append(E(project.Summary)).Append("</p>\n");
+                    html.Append("        <p").Append(_contentLangAttrs).Append('>').Append(E(project.Summary)).Append("</p>\n");
                     if (project.Skills.Count > 0)
                     {
-                        html.Append("        <p class=\"resume-project-skills\"><span class=\"resume-label\">Skills:</span> ")
-                            .Append(string.Join(", ", project.Skills.Select(s => E(s.Trim())))).Append("</p>\n");
+                        var skillsText = string.Join(", ", project.Skills.Select(s => E(s.Trim())));
+                        html.Append("        <p class=\"resume-project-skills\"><span class=\"resume-label\">Skills:</span> ");
+                        if (_contentLangAttrs.Length > 0)
+                        {
+                            html.Append("<span").Append(_contentLangAttrs).Append('>').Append(skillsText).Append("</span>");
+                        }
+                        else
+                        {
+                            html.Append(skillsText);
+                        }
+
+                        html.Append("</p>\n");
                     }
 
                     html.Append("      </li>\n");
@@ -240,7 +268,7 @@ public sealed class SiteRenderer
 
         html.Append("<section class=\"resume-section\" aria-labelledby=\"skills\">\n");
         html.Append("  <h2 id=\"skills\">Skills</h2>\n");
-        html.Append("  <dl class=\"resume-skills\">\n");
+        html.Append("  <dl class=\"resume-skills\"").Append(_contentLangAttrs).Append(">\n");
         foreach (var category in categories)
         {
             html.Append("    <dt>").Append(E(category.Category)).Append("</dt>\n");
@@ -267,7 +295,7 @@ public sealed class SiteRenderer
 
         html.Append("<section class=\"resume-section\" aria-labelledby=\"education\">\n");
         html.Append("  <h2 id=\"education\">Education</h2>\n");
-        html.Append("  <ul class=\"resume-education\">\n");
+        html.Append("  <ul class=\"resume-education\"").Append(_contentLangAttrs).Append(">\n");
         foreach (var entry in education)
         {
             html.Append("    <li><span class=\"resume-credential\">").Append(E(entry.Credential)).Append("</span>, ")
@@ -295,9 +323,9 @@ public sealed class SiteRenderer
             .Append("\" alt=\"").Append(E(photo.Alt)).Append("\" width=\"96\" height=\"96\">\n");
     }
 
-    private static void AppendList(StringBuilder html, string indent, string cssClass, IEnumerable<string> itemsHtml)
+    private static void AppendList(StringBuilder html, string indent, string cssClass, IEnumerable<string> itemsHtml, string extraAttrs = "")
     {
-        html.Append(indent).Append("<ul class=\"").Append(cssClass).Append("\">");
+        html.Append(indent).Append("<ul class=\"").Append(cssClass).Append('"').Append(extraAttrs).Append('>');
         foreach (var item in itemsHtml)
         {
             html.Append("<li>").Append(item).Append("</li>");
