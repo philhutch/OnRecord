@@ -200,7 +200,7 @@ public class EvalSuiteFileTests
         [
             "cases[0] 'a': expect.route must be smallTalk, trigger, approved, declined or record.",
             "cases[1] 'b': expect needs either id (the project it finds) or found: false.",
-            "cases[2] 'c': live.answer 'maybe' must be entry, unknown, record or declined.",
+            "cases[2] 'c': live.answer 'maybe' must be entry, unknown, record, declined or approved.",
             "cases[3] 'd': expect.id doesn't apply to this kind of case; use status, name, projects.",
             "cases[2] 'c': no FAQ entry named 'Will Jordan move?'.",
         ], ex.Issues);
@@ -247,5 +247,33 @@ public class EvalSuiteFileTests
             """, knowledge, "jordan.yaml"));
 
         Assert.StartsWith("jordan.yaml (line 4)", ex.Message);
+    }
+
+    [Fact]
+    public async Task Reads_live_language_translated_and_approved_and_rejects_bad_language()
+    {
+        var knowledge = await Jordan();
+        var suite = EvalSuiteFile.Parse("""
+            cases:
+              - name: french greeting
+                group: cross-language
+                question: Bonjour !
+                expect: { route: record }
+                live: { answer: approved, language: fr-ca, translated: true }
+            """, knowledge);
+
+        var live = suite.Cases[0].Live!;
+        Assert.Equal([AnswerKind.Approved], live.Answer);
+        Assert.Equal("fr-CA", live.Language);
+        Assert.True(live.Translated);
+
+        var bad = Assert.Throws<EvalSuiteException>(() => EvalSuiteFile.Parse("""
+            cases:
+              - name: bad lang
+                question: Bonjour !
+                expect: { route: record }
+                live: { language: pirate }
+            """, knowledge));
+        Assert.Contains("cases[0] 'bad lang': live.language 'pirate' is not a supported language tag.", bad.Issues);
     }
 }

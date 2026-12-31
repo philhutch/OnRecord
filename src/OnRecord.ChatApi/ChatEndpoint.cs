@@ -16,6 +16,9 @@ public sealed record ChatResponseBody(string? ConversationId, string Answer, IRe
 {
     /// <summary>The resume roles and projects behind the answer, best first. Empty unless the answer came from the record.</summary>
     public IReadOnlyList<ChatSourceBody> Sources { get; init; } = [];
+
+    /// <summary>BCP-47 language tag of <see cref="Answer"/>.</summary>
+    public string? Language { get; init; }
 }
 
 /// <summary>
@@ -53,13 +56,17 @@ public static class ChatEndpoint
         {
             loggers.CreateLogger(typeof(ChatEndpoint)).LogError(ex, "The chat model call failed.");
             return Results.Json(
-                new ChatResponseBody(conversationId?.Value, UnavailableAnswer, [], ChatOutcome.Unavailable),
+                new ChatResponseBody(conversationId?.Value, UnavailableAnswer, [], ChatOutcome.Unavailable)
+                {
+                    Language = chat.RecordLanguage,
+                },
                 statusCode: StatusCodes.Status503ServiceUnavailable);
         }
 
         var response = new ChatResponseBody(answer.ConversationId?.Value, answer.Answer, answer.Suggestions, answer.Outcome)
         {
             Sources = answer.Sources.Select(ChatSourceBody.From).ToList(),
+            Language = answer.Language,
         };
         return answer.Outcome switch
         {

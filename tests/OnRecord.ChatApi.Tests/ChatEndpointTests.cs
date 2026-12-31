@@ -52,6 +52,7 @@ public sealed class ChatEndpointTests : IDisposable
         Assert.Equal("Yes, in the order platform migration.", body.GetProperty("answer").GetString());
         Assert.Equal("What did the migration involve?", body.GetProperty("suggestions")[0].GetString());
         Assert.Equal("Answered", body.GetProperty("outcome").GetString());
+        Assert.Equal("en", body.GetProperty("language").GetString());
         Assert.True(ConversationId.TryParse(body.GetProperty("conversationId").GetString(), out _));
 
         // The project the answer names comes back as a source, linked by its resume page anchor.
@@ -119,6 +120,32 @@ public sealed class ChatEndpointTests : IDisposable
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(ChatEndpoint.UnavailableAnswer, body.GetProperty("answer").GetString());
         Assert.Equal("Unavailable", body.GetProperty("outcome").GetString());
+        Assert.Equal("en", body.GetProperty("language").GetString());
+    }
+
+    [Fact]
+    public async Task Returns_the_translated_language_tag_for_a_cross_language_answer()
+    {
+        _server.Model.Enqueue(new ChatModelReply(
+            [
+                new ToolCallContent("c0", "check_question", JsonSerializer.SerializeToElement(new { question = "Has Jordan used Azure SQL?" })),
+                new ToolCallContent("c1", "find_evidence", JsonSerializer.SerializeToElement(new { skill = "Azure SQL" })),
+            ],
+            ChatStopReason.ToolCalls,
+            new ChatUsage(10, 5)));
+        _server.Model.Enqueue(Say("Yes, in the order platform migration.\nlang: fr"));
+        _server.Model.Enqueue(new ChatModelReply(
+            [new ToolCallContent("t1", "deliver_translation", JsonSerializer.SerializeToElement(new { in_record_language = true, answer = "Oui, dans la migration de la plateforme de commandes." }))],
+            ChatStopReason.ToolCalls,
+            new ChatUsage(10, 10)));
+
+        var response = await _server.CreateClient().PostAsJsonAsync("/chat", new { message = "Jordan a-t-il utilisé Azure SQL ?" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Oui, dans la migration de la plateforme de commandes.", body.GetProperty("answer").GetString());
+        Assert.Equal("fr", body.GetProperty("language").GetString());
+        Assert.Single(body.GetProperty("sources").EnumerateArray());
     }
 
     [Fact]

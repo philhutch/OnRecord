@@ -17,6 +17,7 @@ internal sealed class ProfileFile
     public PhotoFile? Photo { get; set; }
     public List<string>? Highlights { get; set; }
     public List<string>? CoreSkills { get; set; }
+    public string? Language { get; set; }
 }
 
 internal sealed class PhotoFile

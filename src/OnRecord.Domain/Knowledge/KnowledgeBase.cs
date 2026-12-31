@@ -30,6 +30,11 @@ public sealed record Profile(
 
     /// <summary>Skill names to show as core skills on the overview card, in order. Empty means the best-evidenced skills.</summary>
     public IReadOnlyList<string> CoreSkills { get; init; } = [];
+
+    /// <summary>
+    /// Language the knowledge folder is written in, as a supported BCP-47 tag (defaults to <c>en</c>).
+    /// </summary>
+    public string Language { get; init; } = LanguageTags.Default;
 }
 
 /// <summary>A photo of the person. <see cref="Path"/> is relative to the knowledge folder.</summary>

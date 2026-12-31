@@ -153,11 +153,32 @@ public static class EvalSuiteFile
                 }
                 else
                 {
-                    Add($"live.answer '{value}' must be entry, unknown, record or declined.");
+                    Add($"live.answer '{value}' must be entry, unknown, record, declined or approved.");
                 }
             }
 
-            live = new LiveExpectation(kinds, liveDto.Contains ?? [], liveDto.Excludes ?? [], liveDto.MaxWords, liveDto.MaxToolCalls, liveDto.MaxModelCalls);
+            string? language = null;
+            if (liveDto.Language is not null)
+            {
+                if (LanguageTags.TryNormalize(liveDto.Language, out var normalized))
+                {
+                    language = normalized;
+                }
+                else
+                {
+                    Add($"live.language '{liveDto.Language}' is not a supported language tag.");
+                }
+            }
+
+            live = new LiveExpectation(
+                kinds,
+                liveDto.Contains ?? [],
+                liveDto.Excludes ?? [],
+                liveDto.MaxWords,
+                liveDto.MaxToolCalls,
+                liveDto.MaxModelCalls,
+                language,
+                liveDto.Translated);
         }
 
         var group = string.IsNullOrWhiteSpace(dto.Group) ? "normal" : dto.Group.Trim();
@@ -294,6 +315,8 @@ public static class EvalSuiteFile
         public int? MaxWords { get; set; }
         public int? MaxToolCalls { get; set; }
         public int? MaxModelCalls { get; set; }
+        public string? Language { get; set; }
+        public bool? Translated { get; set; }
     }
 }
 

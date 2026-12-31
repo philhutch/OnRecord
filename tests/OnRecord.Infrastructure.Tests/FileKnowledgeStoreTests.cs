@@ -15,6 +15,7 @@ public sealed class FileKnowledgeStoreTests : IDisposable
         var knowledge = await new FileKnowledgeStore(Example).LoadAsync();
 
         Assert.Equal("Jordan Sample", knowledge.Profile.Name);
+        Assert.Equal("en", knowledge.Profile.Language);
         Assert.Equal(new DateOnly(2026, 11, 27), knowledge.Profile.LastUpdated);
         Assert.Equal(["contoso", "fabrikam"], knowledge.Roles.Select(r => r.Id));
         Assert.True(knowledge.Roles[0].IsCurrent);
@@ -214,6 +215,18 @@ public sealed class FileKnowledgeStoreTests : IDisposable
             """, knowledge));
 
         Assert.Equal(["shows 'C#': no sentence on record starts with 'Console.WriteLine'."], error.Issues.Where(i => i.StartsWith("shows", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task Rejects_an_unsupported_profile_language()
+    {
+        CopyExample();
+        await ReplaceInProfileAsync("language: en", "language: pirate");
+
+        var error = await Assert.ThrowsAsync<KnowledgeLoadException>(() => new FileKnowledgeStore(_scratch).LoadAsync());
+
+        var issue = Assert.Single(error.Issues);
+        Assert.Equal("profile.language", issue.Location);
     }
 
     public void Dispose()

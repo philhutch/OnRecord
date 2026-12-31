@@ -171,6 +171,9 @@ public sealed class FileKnowledgeStore : IKnowledgeStore
             Photo = file.Photo is null ? null : new ProfilePhoto(file.Photo.Path?.Trim() ?? "", file.Photo.Alt?.Trim() ?? ""),
             Highlights = file.Highlights ?? [],
             CoreSkills = file.CoreSkills ?? [],
+            Language = file.Language is null
+                ? LanguageTags.Default
+                : LanguageTags.TryNormalize(file.Language, out var language) ? language : file.Language.Trim(),
         };
     }
 

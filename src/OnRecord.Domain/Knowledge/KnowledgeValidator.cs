@@ -49,6 +49,11 @@ public static class KnowledgeValidator
         {
             issues.Add(new("profile.contact.email", "A valid email address is required."));
         }
+
+        if (!LanguageTags.TryNormalize(profile.Language, out _))
+        {
+            issues.Add(new("profile.language", $"'{profile.Language}' is not a supported language tag (for example 'en', 'fr', 'fr-CA', 'zh-Hans')."));
+        }
     }
 
     private static void ValidateRoles(IReadOnlyList<Role> roles, HashSet<string> projectIds, List<ValidationIssue> issues)

@@ -505,13 +505,21 @@
           return hasOther ? function () { swapQuestion(text); } : null;
         },
         read: function (body) {
-          return typeof body.answer !== "string" ? null : {
+          if (typeof body.answer !== "string") {
+            return null;
+          }
+          var language = validLanguage(body.language);
+          var reply = {
             kind: "answer",
             text: body.answer,
             outcome: typeof body.outcome === "string" ? body.outcome : "Answered",
             suggestions: Array.isArray(body.suggestions) ? body.suggestions.filter(isText) : [],
             sources: validSources(body.sources),
           };
+          if (language) {
+            reply.language = language;
+          }
+          return reply;
         },
       });
     }
@@ -945,10 +953,12 @@
         }
         element.append(chipList(startersExcept("overview")));
       } else {
+        var answerLang = validLanguage(message.language);
         element.setAttribute("data-from", "answer");
         element.setAttribute("data-outcome", message.outcome || "Answered");
         element.append(hiddenLabel("Answer:"));
         paragraphs(message.text).forEach(function (paragraph) {
+          applyLanguage(paragraph, answerLang);
           element.append(paragraph);
         });
         element.append(sourceList(message.sources));
@@ -961,6 +971,7 @@
             chip.className = "onrecord-chip";
             chip.setAttribute("data-ask", suggestion);
             chip.textContent = suggestion;
+            applyLanguage(chip, answerLang);
             return chip;
           })));
         }
@@ -1441,6 +1452,46 @@
 
   function isText(value) {
     return typeof value === "string" && value.length > 0;
+  }
+
+  var RTL_LANGUAGES = { ar: true, fa: true, he: true, ur: true };
+  var LANGUAGE_TAG = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+
+  function validLanguage(value) {
+    return typeof value === "string" && LANGUAGE_TAG.test(value.trim()) ? value.trim() : null;
+  }
+
+  function isRightToLeft(tag) {
+    return !!RTL_LANGUAGES[String(tag || "en").toLowerCase().split("-")[0]];
+  }
+
+  function samePageLanguage(tag) {
+    var page = (html.lang || "en").toLowerCase();
+    var target = tag.toLowerCase();
+    if (page === target) {
+      return true;
+    }
+    var p = page.split("-");
+    var t = target.split("-");
+    if (p[0] !== t[0]) {
+      return false;
+    }
+    var pScript = p[1] && p[1].length === 4 ? p[1] : "";
+    var tScript = t[1] && t[1].length === 4 ? t[1] : "";
+    return pScript === tScript;
+  }
+
+  // Marks an answer block or suggestion chip when its language differs from the page's own language (WCAG 3.1.2).
+  function applyLanguage(element, language) {
+    if (!language || samePageLanguage(language)) {
+      return;
+    }
+    element.setAttribute("lang", language);
+    if (isRightToLeft(language)) {
+      element.setAttribute("dir", "rtl");
+    } else if (isRightToLeft(html.lang || "en")) {
+      element.setAttribute("dir", "ltr");
+    }
   }
 
   // Points a link at the resume section that a source names.

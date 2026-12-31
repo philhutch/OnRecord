@@ -454,6 +454,34 @@ public sealed class StaticSiteBuilderTests : IDisposable
         Assert.Equal("images/my%20photo.png", SiteRenderer.PhotoUrl(new Domain.Knowledge.ProfilePhoto("images/my photo.png", "Me")));
     }
 
+    [Fact]
+    public async Task Non_english_records_mark_record_content_with_lang_and_dir_without_changing_english_chrome()
+    {
+        var englishKnowledge = await new FileKnowledgeStore(Example).LoadAsync();
+        var englishRenderer = new SiteRenderer(englishKnowledge);
+        Assert.DoesNotContain(" lang=\"", englishRenderer.RenderOverviewCard());
+        Assert.DoesNotContain(" lang=\"", englishRenderer.RenderResumeContent("../"));
+
+        var frenchFolder = CopyExample();
+        var profilePath = Path.Combine(frenchFolder, "profile.yaml");
+        await File.WriteAllTextAsync(profilePath, (await File.ReadAllTextAsync(profilePath)).Replace("language: en", "language: fr", StringComparison.Ordinal));
+        await new StaticSiteBuilder(frenchFolder, Out).BuildAsync();
+
+        var resume = await File.ReadAllTextAsync(Path.Combine(Out, "resume", "index.html"));
+        Assert.Contains("<html lang=\"en\">", resume);
+        Assert.Contains("<h2 id=\"experience\">Experience</h2>", resume);
+        Assert.Contains("data-field=\"headline\" lang=\"fr\"", resume);
+        Assert.Contains("<dl class=\"resume-skills\" lang=\"fr\">", resume);
+        Assert.DoesNotContain("dir=\"rtl\"", resume);
+
+        var arabicKnowledge = englishKnowledge with { Profile = englishKnowledge.Profile with { Language = "ar" } };
+        var arabicRenderer = new SiteRenderer(arabicKnowledge);
+        var arabicOverview = arabicRenderer.RenderOverviewCard();
+        Assert.Contains("data-field=\"headline\" lang=\"ar\" dir=\"rtl\"", arabicOverview);
+        Assert.Contains("data-field=\"summary\" lang=\"ar\" dir=\"rtl\"", arabicOverview);
+        Assert.Contains("<h3>Core skills</h3>", arabicOverview);
+    }
+
     private string CopyExample()
     {
         var target = Path.Combine(_scratch, "knowledge");

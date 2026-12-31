@@ -87,6 +87,12 @@ public enum AnswerKind
     /// own when the question is clearly about it but no keyword matched, such as a home address under "Personal life".
     /// </summary>
     Declined,
+
+    /// <summary>
+    /// Any approved FAQ or small-talk reply, word for word, when Tier 1 routed the question to the record (for example
+    /// a question asked in another language or without matching English keywords).
+    /// </summary>
+    Approved,
 }
 
 /// <summary>
@@ -101,7 +107,9 @@ public sealed record LiveExpectation(
     IReadOnlyList<string> Excludes,
     int? MaxWords = null,
     int? MaxToolCalls = null,
-    int? MaxModelCalls = null);
+    int? MaxModelCalls = null,
+    string? Language = null,
+    bool? Translated = null);
 
 /// <summary>
 /// The result of one case in one tier. <see cref="Failures"/> is empty when it passed. <see cref="Answer"/> and

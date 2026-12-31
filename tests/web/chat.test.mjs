@@ -690,3 +690,85 @@ describe("link source tag", () => {
     }
   });
 });
+
+describe("answer language and text direction", () => {
+  test("marks foreign-language answers and suggestions with lang, preserves it on reload, and keeps paragraphs direct children", async () => {
+    const { context, page } = await open(browser, (route, request) =>
+      new URL(request.url()).pathname === "/chat"
+        ? json(route, 200, answer("Oui, Jordan a utilisé Azure SQL.", {
+          language: "fr",
+          suggestions: ["En quoi consistait la migration ?"],
+        }))
+        : undefined);
+
+    await ask(page, "Jordan a-t-il utilisé Azure SQL ?");
+    const message = page.locator("[data-from=answer]");
+    await message.waitFor();
+
+    const inspect = () => message.evaluate((el) => {
+      const label = el.querySelector(".onrecord-visually-hidden");
+      const p = el.querySelector(":scope > p");
+      const chip = el.querySelector("[data-suggestions] button");
+      return {
+        labelLang: label?.getAttribute("lang"),
+        pLang: p?.getAttribute("lang"),
+        pDir: p?.getAttribute("dir"),
+        chipLang: chip?.getAttribute("lang"),
+        chipDir: chip?.getAttribute("dir"),
+      };
+    });
+
+    assert.deepEqual(await inspect(), {
+      labelLang: null,
+      pLang: "fr",
+      pDir: null,
+      chipLang: "fr",
+      chipDir: null,
+    });
+
+    await page.reload();
+    await message.waitFor();
+    assert.deepEqual(await inspect(), {
+      labelLang: null,
+      pLang: "fr",
+      pDir: null,
+      chipLang: "fr",
+      chipDir: null,
+    });
+    await context.close();
+  });
+
+  test("sets dir=rtl for right-to-left answers and omits lang/dir for same-language answers", async () => {
+    let posts = 0;
+    const { context, page } = await open(browser, (route, request) => {
+      if (new URL(request.url()).pathname === "/chat") {
+        posts++;
+        return json(route, 200, posts === 1
+          ? answer("نعم، عمل جوردان مع Azure SQL.", { language: "ar", suggestions: ["ما تفاصيل المشروع؟"] })
+          : answer("Yes, Jordan worked with Azure SQL.", { language: "en", suggestions: ["Tell me more?"] }));
+      }
+      return undefined;
+    });
+
+    await ask(page, "هل عمل جوردان مع Azure SQL؟");
+    await page.locator("[data-from=answer]").first().waitFor();
+    const rtl = await page.locator("[data-from=answer]").first().evaluate((el) => ({
+      pLang: el.querySelector(":scope > p")?.getAttribute("lang"),
+      pDir: el.querySelector(":scope > p")?.getAttribute("dir"),
+      chipLang: el.querySelector("[data-suggestions] button")?.getAttribute("lang"),
+      chipDir: el.querySelector("[data-suggestions] button")?.getAttribute("dir"),
+    }));
+    assert.deepEqual(rtl, { pLang: "ar", pDir: "rtl", chipLang: "ar", chipDir: "rtl" });
+
+    await ask(page, "Has Jordan used Azure SQL?");
+    await page.locator("[data-from=answer]").nth(1).waitFor();
+    const same = await page.locator("[data-from=answer]").nth(1).evaluate((el) => ({
+      pLang: el.querySelector(":scope > p")?.getAttribute("lang"),
+      pDir: el.querySelector(":scope > p")?.getAttribute("dir"),
+      chipLang: el.querySelector("[data-suggestions] button")?.getAttribute("lang"),
+      chipDir: el.querySelector("[data-suggestions] button")?.getAttribute("dir"),
+    }));
+    assert.deepEqual(same, { pLang: null, pDir: null, chipLang: null, chipDir: null });
+    await context.close();
+  });
+});

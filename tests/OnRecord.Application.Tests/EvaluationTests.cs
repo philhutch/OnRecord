@@ -289,6 +289,68 @@ public class LiveEvaluatorTests
             evaluator.RunAsync(Live("Has Jordan used C#?", QuestionRoute.Record, null, Expect()), cancel.Token));
     }
 
+    [Fact]
+    public async Task Classifies_translated_answers_by_their_record_draft_and_checks_language_and_translated()
+    {
+        var unknown = RecordQueriesTests.Knowledge().Policy.UnknownAnswer;
+        var faq = RecordQueriesTests.Knowledge().Faq.Single(f => f.Question == "Is Jordan open to relocating?").Answer;
+        var model = new ScriptedModel(
+            ScriptedModel.CheckAnd("Does Jordan know COBOL?", "find_evidence", new { skill = "COBOL" }),
+            ScriptedModel.Say($"{unknown}\nlang: fr"),
+            new ChatModelReply(
+                [new ToolCallContent("t1", AnswerTranslator.ToolName, System.Text.Json.JsonSerializer.SerializeToElement(new { answer = "Pas dans le dossier." }))],
+                ChatStopReason.ToolCalls,
+                new ChatUsage(30, 10)),
+            ScriptedModel.Say($"{faq}\nlang: fr"),
+            new ChatModelReply(
+                [new ToolCallContent("t2", AnswerTranslator.ToolName, System.Text.Json.JsonSerializer.SerializeToElement(new { answer = "Jordan préfère le travail hybride." }))],
+                ChatStopReason.ToolCalls,
+                new ChatUsage(30, 10)));
+        var evaluator = Evaluator(model);
+
+        var cobol = await evaluator.RunAsync(Live("Jordan connaît-il COBOL ?", QuestionRoute.Record, null,
+            new LiveExpectation([AnswerKind.Unknown], ["dossier"], [], Language: "fr", Translated: true)));
+        var relocate = await evaluator.RunAsync(Live("Est-ce que Jordan est ouvert à la relocalisation ?", QuestionRoute.Record, null,
+            new LiveExpectation([AnswerKind.Approved], ["hybride"], [], Language: "fr", Translated: true)));
+
+        Assert.True(cobol.Passed, string.Join(" ", cobol.Failures));
+        Assert.True(relocate.Passed, string.Join(" ", relocate.Failures));
+    }
+
+    [Fact]
+    public async Task Reports_language_translated_and_wrong_draft_language_failures()
+    {
+        var model = new ScriptedModel(
+            ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }),
+            ScriptedModel.Say("Yes, in the order platform migration."));
+
+        var mismatch = await Evaluator(model).RunAsync(Live("Has Jordan used Azure SQL?", QuestionRoute.Record, null,
+            new LiveExpectation([AnswerKind.Record], [], [], Language: "fr", Translated: true)));
+
+        Assert.Equal(
+        [
+            "Answer language was 'en', expected 'fr'.",
+            "Answer was not translated, expected a translation.",
+        ], mismatch.Failures);
+
+        var wrongDraftModel = new ScriptedModel(
+            ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }),
+            ScriptedModel.Say("Oui, Azure SQL.\nlang: fr"),
+            new ChatModelReply(
+                [new ToolCallContent("t1", AnswerTranslator.ToolName, System.Text.Json.JsonSerializer.SerializeToElement(new { in_record_language = false }))],
+                ChatStopReason.ToolCalls,
+                new ChatUsage(30, 10)),
+            ScriptedModel.Say("Toujours en français.\nlang: fr"),
+            new ChatModelReply(
+                [new ToolCallContent("t2", AnswerTranslator.ToolName, System.Text.Json.JsonSerializer.SerializeToElement(new { in_record_language = false }))],
+                ChatStopReason.ToolCalls,
+                new ChatUsage(30, 10)));
+
+        var wrongDraft = await Evaluator(wrongDraftModel).RunAsync(Live("Jordan a-t-il utilisé Azure SQL ?", QuestionRoute.Record, null, Expect()));
+
+        Assert.Contains("The draft answer was not written in the record's language.", wrongDraft.Failures);
+    }
+
     private sealed class CancellingModel(CancellationTokenSource cancel) : Ports.IChatModel
     {
         public int MaxOutputTokens => 100;

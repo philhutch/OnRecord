@@ -101,10 +101,28 @@ public sealed class LiveEvaluator
             return new EvalCaseResult(evalCase, failures, answer.Answer, usage);
         }
 
-        var kind = Classify(question, answer.Answer);
+        if (answer.DraftWrongLanguage)
+        {
+            failures.Add("The draft answer was not written in the record's language.");
+        }
+
+        var kind = Classify(question, answer);
         if (expected.Answer.Count > 0 && (kind.Kind is not { } actual || !expected.Answer.Contains(actual)))
         {
             failures.Add($"Answer was {kind.Description}, expected {string.Join(" or ", expected.Answer.Select(Name))}.");
+        }
+
+        if (expected.Language is { } expectedLanguage
+            && !LanguageTags.SameLanguageAndScript(answer.Language, expectedLanguage))
+        {
+            failures.Add($"Answer language was '{answer.Language}', expected '{expectedLanguage}'.");
+        }
+
+        if (expected.Translated is { } expectedTranslated && answer.Translated != expectedTranslated)
+        {
+            failures.Add(expectedTranslated
+                ? "Answer was not translated, expected a translation."
+                : "Answer was translated, expected no translation.");
         }
 
         foreach (var text in expected.Contains.Where(t => !answer.Answer.Contains(t, StringComparison.OrdinalIgnoreCase)))
@@ -138,9 +156,9 @@ public sealed class LiveEvaluator
 
     private LiveUsage Usage(long started) => _model.UsageOver(Stopwatch.GetElapsedTime(started));
 
-    private (AnswerKind? Kind, string Description) Classify(QuestionExpectation question, string answer)
+    private (AnswerKind? Kind, string Description) Classify(QuestionExpectation question, ChatAnswer answer)
     {
-        var text = EvalLookups.Normalize(answer);
+        var text = EvalLookups.Normalize(answer.RecordDraft ?? answer.Answer);
         if (text == EvalLookups.Normalize(_knowledge.Policy.UnknownAnswer))
         {
             return (AnswerKind.Unknown, "the not-on-record reply");
@@ -159,7 +177,7 @@ public sealed class LiveEvaluator
         }
 
         return _approvedReplies.Contains(text)
-            ? (null, "a different approved reply")
+            ? (AnswerKind.Approved, "a different approved reply")
             : (AnswerKind.Record, "an answer from the record");
     }
 
@@ -168,6 +186,7 @@ public sealed class LiveEvaluator
         AnswerKind.Entry => "the entry's reply",
         AnswerKind.Unknown => "the not-on-record reply",
         AnswerKind.Declined => "a declined-topic reply",
+        AnswerKind.Approved => "an approved reply",
         _ => "an answer from the record",
     };
 }

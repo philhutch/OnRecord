@@ -36,9 +36,22 @@ public sealed class ServerInstructionsTests
         Assert.Throws<ArgumentNullException>(() => ServerInstructions.For(null!));
     }
 
+    [Fact]
+    public void Includes_record_language_and_cross_language_translation_guidance()
+    {
+        var english = ServerInstructions.For(SampleKnowledge(NarrativeVoice.ThirdPerson));
+        var french = ServerInstructions.For(SampleKnowledge(NarrativeVoice.ThirdPerson, language: "fr"));
+
+        Assert.Contains("English (en)", english);
+        Assert.Contains("Visitors may ask in any language.", english);
+        Assert.Contains("translate your answer", english);
+        Assert.Contains("French (fr)", french);
+    }
+
     private static KnowledgeBase SampleKnowledge(
         NarrativeVoice voice,
-        IReadOnlyList<DeclinedTopic>? declinedTopics = null)
+        IReadOnlyList<DeclinedTopic>? declinedTopics = null,
+        string language = "en")
     {
         var profile = new Profile(
             Name: "Jordan Sample",
@@ -48,7 +61,10 @@ public sealed class ServerInstructionsTests
             WorkPreferences: new WorkPreferences(["Senior Backend Developer"], "Hybrid", "Open to work"),
             Contact: new ContactInfo("jordan@example.com", null),
             Links: [],
-            LastUpdated: new DateOnly(2026, 11, 27));
+            LastUpdated: new DateOnly(2026, 11, 27))
+        {
+            Language = language,
+        };
         var policy = new DisclosurePolicy(
             Voice: voice,
             UnknownAnswer: "That isn't on Jordan's public record. Ask jordan@example.com.",
