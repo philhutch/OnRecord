@@ -10,11 +10,15 @@ public class LanguageTagsTests
     [InlineData("en-gb", "en-GB")]
     [InlineData("en_gb", "en-GB")]
     [InlineData("fr-ca", "fr-CA")]
+    [InlineData("de-de", "de-DE")]
+    [InlineData("ja-jp", "ja-JP")]
     [InlineData("es-419", "es-419")]
     [InlineData("zh-hans", "zh-Hans")]
     [InlineData("ZH-HANT", "zh-Hant")]
+    [InlineData("zh-hant-tw", "zh-Hant-TW")]
+    [InlineData("cy", "cy")]
     [InlineData("  ja  ", "ja")]
-    public void Normalizes_supported_tags(string input, string expected)
+    public void Normalizes_real_bcp47_tags_from_icu_catalog(string input, string expected)
     {
         Assert.True(LanguageTags.TryNormalize(input, out var normalized));
         Assert.Equal(expected, normalized);
@@ -26,11 +30,39 @@ public class LanguageTagsTests
     [InlineData("   ")]
     [InlineData("pirate")]
     [InlineData("english")]
-    [InlineData("en-ZZ")]
     [InlineData("xx")]
-    public void Rejects_unsupported_tags(string? input)
+    [InlineData("xx-YY")]
+    [InlineData("en-pirate")]
+    [InlineData("fr-evil")]
+    public void Rejects_unsupported_and_invented_tags(string? input)
     {
         Assert.False(LanguageTags.TryNormalize(input, out _));
+        Assert.False(LanguageTags.TryNormalizeForTranslation(input, out _));
+    }
+
+    [Fact]
+    public void Rejects_unlisted_region_in_profile_normalization_while_falling_back_for_translation()
+    {
+        Assert.False(LanguageTags.TryNormalize("en-ZZ", out _));
+        Assert.True(LanguageTags.TryNormalizeForTranslation("en-ZZ", out var fallback));
+        Assert.Equal("en", fallback);
+    }
+
+    [Theory]
+    [InlineData("de-DE", "de-DE")]
+    [InlineData("fr-BE", "fr-BE")]
+    [InlineData("fr-CH", "fr-CH")]
+    [InlineData("it-IT", "it-IT")]
+    [InlineData("ja-JP", "ja-JP")]
+    [InlineData("ko-KR", "ko-KR")]
+    [InlineData("nl-BE", "nl-BE")]
+    [InlineData("es-AR", "es-AR")]
+    [InlineData("zh-Hant-TW", "zh-Hant-TW")]
+    [InlineData("ja-US", "ja")] // Valid region subtag not in CLDR falls back to base language.
+    public void Translation_normalization_keeps_real_locales_and_falls_back_for_unlisted_regions(string input, string expected)
+    {
+        Assert.True(LanguageTags.TryNormalizeForTranslation(input, out var normalized));
+        Assert.Equal(expected, normalized);
     }
 
     [Theory]
@@ -42,6 +74,7 @@ public class LanguageTagsTests
     [InlineData("zh-Hant", "zh-HK", true)]
     [InlineData("zh-Hans", "zh-Hant", false)]
     [InlineData("zh-CN", "zh-TW", false)]
+    [InlineData("zh-Hans", "zh-Hant-TW", false)]
     [InlineData("en", "fr", false)]
     public void Compares_by_language_and_script(string a, string b, bool same)
     {
@@ -53,49 +86,13 @@ public class LanguageTagsTests
     [InlineData("fa", true)]
     [InlineData("he", true)]
     [InlineData("ur", true)]
+    [InlineData("ps", true)]
     [InlineData("en", false)]
     [InlineData("fr-CA", false)]
     [InlineData("zh-Hans", false)]
-    public void Identifies_right_to_left_languages(string tag, bool rtl)
+    public void Identifies_right_to_left_languages_via_culture_info(string tag, bool rtl)
     {
         Assert.Equal(rtl, LanguageTags.IsRightToLeft(tag));
-    }
-
-    [Theory]
-    [InlineData("de-DE", "de")]
-    [InlineData("fr-BE", "fr")]
-    [InlineData("fr-CH", "fr")]
-    [InlineData("it-IT", "it")]
-    [InlineData("ja-JP", "ja")]
-    [InlineData("ko-KR", "ko")]
-    [InlineData("nl-BE", "nl")]
-    [InlineData("es-AR", "es")]
-    [InlineData("zh-Hant-TW", "zh-Hant")]
-    [InlineData("zh-Hans-SG", "zh-Hans")]
-    [InlineData("fr-CA", "fr-CA")]
-    public void Translation_normalization_falls_back_from_unlisted_region_to_supported_prefix(string input, string expected)
-    {
-        Assert.True(LanguageTags.TryNormalizeForTranslation(input, out var normalized));
-        Assert.Equal(expected, normalized);
-    }
-
-    [Theory]
-    [InlineData("de-DE")]
-    [InlineData("ja-JP")]
-    [InlineData("zh-Hant-TW")]
-    public void Profile_normalization_stays_strict_for_unlisted_regions(string input)
-    {
-        Assert.False(LanguageTags.TryNormalize(input, out _));
-    }
-
-    [Theory]
-    [InlineData("en-pirate")]
-    [InlineData("fr-evil")]
-    [InlineData("xx-YY")]
-    [InlineData("pirate")]
-    public void Translation_normalization_rejects_invented_subtags_and_unknown_languages(string input)
-    {
-        Assert.False(LanguageTags.TryNormalizeForTranslation(input, out _));
     }
 
     [Fact]

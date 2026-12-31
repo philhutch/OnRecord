@@ -1454,7 +1454,7 @@
     return typeof value === "string" && value.length > 0;
   }
 
-  var RTL_LANGUAGES = { ar: true, fa: true, he: true, ur: true };
+  var RTL_FALLBACK = { ar: true, fa: true, he: true, ur: true };
   var LANGUAGE_TAG = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 
   function validLanguage(value) {
@@ -1462,23 +1462,25 @@
   }
 
   function isRightToLeft(tag) {
-    return !!RTL_LANGUAGES[String(tag || "en").toLowerCase().split("-")[0]];
+    try {
+      var locale = new Intl.Locale(tag);
+      var info = typeof locale.getTextInfo === "function" ? locale.getTextInfo() : locale.textInfo;
+      if (info && info.direction) {
+        return info.direction === "rtl";
+      }
+    } catch (error) { /* fall back when Intl.Locale textInfo is unavailable */ }
+    return !!RTL_FALLBACK[String(tag || "en").toLowerCase().split("-")[0]];
   }
 
   function samePageLanguage(tag) {
-    var page = (html.lang || "en").toLowerCase();
-    var target = tag.toLowerCase();
-    if (page === target) {
-      return true;
+    var page = html.lang || "en";
+    try {
+      var a = new Intl.Locale(page).maximize();
+      var b = new Intl.Locale(tag).maximize();
+      return a.language === b.language && a.script === b.script;
+    } catch (error) {
+      return page.toLowerCase() === tag.toLowerCase();
     }
-    var p = page.split("-");
-    var t = target.split("-");
-    if (p[0] !== t[0]) {
-      return false;
-    }
-    var pScript = p[1] && p[1].length === 4 ? p[1] : "";
-    var tScript = t[1] && t[1].length === 4 ? t[1] : "";
-    return pScript === tScript;
   }
 
   // Marks an answer block or suggestion chip when its language differs from the page's own language (WCAG 3.1.2).

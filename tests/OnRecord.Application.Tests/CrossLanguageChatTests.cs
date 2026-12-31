@@ -208,9 +208,10 @@ public class CrossLanguageChatTests
     }
 
     [Theory]
-    [InlineData("de-DE", "de", "Ja, Jordan hat Azure SQL verwendet.")]
-    [InlineData("zh-Hant-TW", "zh-Hant", "是的，Jordan 使用過 Azure SQL。")]
-    public async Task Normalizes_unlisted_regional_tags_from_the_model_instead_of_dropping_translation(
+    [InlineData("de-DE", "de-DE", "Ja, Jordan hat Azure SQL verwendet.")]
+    [InlineData("zh-Hant-TW", "zh-Hant-TW", "是的，Jordan 使用過 Azure SQL。")]
+    [InlineData("ja-US", "ja", "はい、JordanはAzure SQLを使用しました。")]
+    public async Task Normalizes_regional_tags_from_the_model_instead_of_dropping_translation(
         string emittedTag, string expectedTag, string translated)
     {
         var model = new ScriptedModel(
@@ -240,7 +241,7 @@ public class CrossLanguageChatTests
         var model = new ScriptedModel(
             ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }),
             ScriptedModel.Say("Yes, Jordan used Azure SQL in the order platform migration.\nlang: fr"),
-            DeliverWork("Oui, Jordan gagne 150000 dollars.")); // fails TranslationFidelity
+            DeliverWork("Oui, contactez fake@example.com.")); // fails TranslationFidelity (added email)
 
         using var root = new Activity("test.translation_failed").Start();
         var answer = await Chat(model).AskAsync(Ask("Jordan a-t-il utilisé Azure SQL ?"));
@@ -337,8 +338,8 @@ public class CrossLanguageChatTests
         var model = new ScriptedModel(
             ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }),
             ScriptedModel.Say($"{Draft}\nlang: fr"),
-            // Translator hallucinates a 6-digit salary figure -> rejected by TranslationFidelity.
-            DeliverWork("Oui, Jordan a utilisé Azure SQL chez Contoso pour 150000 dollars."));
+            // Translator injects an unverified email -> rejected by TranslationFidelity.
+            DeliverWork("Oui, Jordan a utilisé Azure SQL chez Contoso (fake@example.com)."));
 
         var answer = await Chat(model).AskAsync(Ask("Jordan a-t-il utilisé Azure SQL ?"));
 
