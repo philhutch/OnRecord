@@ -69,7 +69,7 @@ An alias is another name for the same thing, such as `oidc` for OpenID Connect. 
     evidence: [reporting-api]
 ```
 
-In a job posting or `match_requirements` call, a `matchCase` name counts only when written with the same casing: `REST` matches "SOAP and REST" and "REST, GraphQL or gRPC", not "the rest of the team" or "Rest of the team". A single sentence-case word (such as `React` or `Authorization`) at the start of a line or sentence counts only when followed by list or name punctuation (comma, slash, bracket, colon, spaced dash), a version number, "and"/"or", or the end of the line — so "React or Vue" matches, while "React quickly when something breaks" doesn't. Direct lookups (`find_evidence`) and chat questions ("what react work has Jordan done?") still ignore case.
+In a job posting or `match_requirements` call, a `matchCase` name counts only when written with the same casing: `REST` matches "SOAP and REST" and "REST, GraphQL or gRPC", not "the rest of the team" or "Rest of the team". A single sentence-case word (such as `React` or `Authorization`) at the start of a line or sentence counts only when followed by list or name punctuation (comma, slash, bracket, colon, spaced dash), a version number, "and"/"or", common requirement words ("experience", "developer", "skills", "is", and similar), or the end of the line — so "React or Vue", "React experience" and "React is a plus" match, while "React quickly when something breaks" doesn't. Direct lookups (`find_evidence`) and chat questions ("what react work has Jordan done?") still ignore case; in chat that can occasionally trigger an extra search hint on an ordinary word (such as "the rest of Jordan's career"), which is only a lookup hint and never evidence.
 
 ## faq.yaml
 

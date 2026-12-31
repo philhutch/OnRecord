@@ -82,6 +82,20 @@ public static class TermMatcher
     }
 
     /// <summary>
+    /// Words that commonly follow a skill name at the start of a posting requirement ("React experience",
+    /// "React developer", "React is a plus", "React or Vue") rather than starting an ordinary prose sentence.
+    /// </summary>
+    private static readonly HashSet<string> FollowingSkillWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "and", "or",
+        "experience", "developer", "developers", "development", "engineer", "engineers", "engineering",
+        "skill", "skills", "knowledge", "expertise", "proficiency", "background", "familiarity",
+        "required", "preferred", "essential", "mandatory", "recommended",
+        "is", "with", "in",
+        "apps", "applications", "components", "frontend", "framework", "library", "stack", "projects",
+    };
+
+    /// <summary>
     /// A single word whose casing could come from ordinary sentence-start capitalization (such as "React", "Go",
     /// "Authorization"), as opposed to acronyms ("REST") or mixed-case names ("TypeScript", "React.js").
     /// </summary>
@@ -90,56 +104,59 @@ public static class TermMatcher
 
     private static bool IsAtSentenceStart(string text, int index)
     {
-        var pos = index - 1;
-        while (pos >= 0 && text[pos] is ' ' or '\t' or '"' or '\'' or '\u201C' or '\u2018' or '(' or '[')
-        {
-            pos--;
-        }
-
-        if (pos < 0)
+        if (IsAtLineStart(text, index))
         {
             return true;
         }
 
-        // A bullet marker at the start of a line ("- React quickly...", "• React quickly...").
-        if (text[pos] is '-' or '\u2022' or '\u2013' or '\u2014' or '*')
+        var pos = index - 1;
+        while (pos >= 0 && text[pos] is ' ' or '\t' or '"' or '\'' or '\u201C' or '\u2018' or '(' or '[' or '*' or '_' or '`')
         {
-            var beforeBullet = pos - 1;
-            while (beforeBullet >= 0 && text[beforeBullet] is ' ' or '\t')
-            {
-                beforeBullet--;
-            }
-
-            if (beforeBullet < 0 || text[beforeBullet] is '\n' or '\r')
-            {
-                return true;
-            }
+            pos--;
         }
 
-        // A numbered list marker at the start of a line ("1) React quickly...").
-        if (text[pos] == ')')
+        return pos < 0 || text[pos] is '\n' or '\r' or '.' or '!' or '?' or ':';
+    }
+
+    /// <summary>
+    /// Whether nothing before <paramref name="index"/> on the current line is a word: only whitespace, bullets
+    /// or symbols ("●", "▪", "✓", ">"), Markdown formatting ("**"), or an optional numbered list prefix ("1.", "1)").
+    /// </summary>
+    private static bool IsAtLineStart(string text, int index)
+    {
+        var lineStart = index == 0 ? 0 : text.LastIndexOfAny(['\n', '\r'], index - 1) + 1;
+        var pos = lineStart;
+        while (pos < index && text[pos] is ' ' or '\t')
         {
-            var beforeMarker = pos - 1;
-            while (beforeMarker >= 0 && char.IsDigit(text[beforeMarker]))
-            {
-                beforeMarker--;
-            }
-
-            if (beforeMarker < pos - 1)
-            {
-                while (beforeMarker >= 0 && text[beforeMarker] is ' ' or '\t')
-                {
-                    beforeMarker--;
-                }
-
-                if (beforeMarker < 0 || text[beforeMarker] is '\n' or '\r')
-                {
-                    return true;
-                }
-            }
+            pos++;
         }
 
-        return text[pos] is '\n' or '\r' or '.' or '!' or '?' or ':';
+        var digitStart = pos;
+        while (pos < index && char.IsDigit(text[pos]))
+        {
+            pos++;
+        }
+
+        if (pos > digitStart && pos < index && text[pos] is '.' or ')')
+        {
+            pos++;
+        }
+        else
+        {
+            pos = digitStart;
+        }
+
+        while (pos < index)
+        {
+            if (char.IsLetterOrDigit(text[pos]))
+            {
+                return false;
+            }
+
+            pos++;
+        }
+
+        return true;
     }
 
     private static bool FollowedByNameContext(string text, int end)
@@ -150,13 +167,20 @@ public static class TermMatcher
             return true;
         }
 
-        var next = end;
+        // Skip closing inline formatting ("**React**", "`React` experience") attached directly to the word.
+        var afterTerm = end;
+        while (afterTerm < text.Length && text[afterTerm] is '*' or '_' or '`')
+        {
+            afterTerm++;
+        }
+
+        var next = afterTerm;
         while (next < text.Length && text[next] is ' ' or '\t')
         {
             next++;
         }
 
-        var hadSpace = next > end;
+        var hadSpace = next > afterTerm;
         if (next == text.Length || text[next] is '\r' or '\n')
         {
             return true;
@@ -186,19 +210,18 @@ public static class TermMatcher
             return true;
         }
 
-        // Conjunction ("React or Vue", "React and TypeScript", "React and/or Vue").
-        return hadSpace && (StartsWithWord(text, next, "and") || StartsWithWord(text, next, "or"));
-    }
-
-    private static bool StartsWithWord(string text, int index, string word)
-    {
-        if (index + word.Length > text.Length
-            || !text.AsSpan(index, word.Length).Equals(word, StringComparison.OrdinalIgnoreCase))
+        // Conjunction or posting word ("React or Vue", "React experience", "React developer", "React is a plus").
+        if (!hadSpace)
         {
             return false;
         }
 
-        var after = index + word.Length;
-        return after == text.Length || !char.IsLetterOrDigit(text[after]);
+        var wordEnd = next;
+        while (wordEnd < text.Length && char.IsLetterOrDigit(text[wordEnd]))
+        {
+            wordEnd++;
+        }
+
+        return wordEnd > next && FollowingSkillWords.Contains(text[next..wordEnd]);
     }
 }

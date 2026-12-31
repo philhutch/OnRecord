@@ -333,6 +333,7 @@ public class RecordQueriesTests
                 new Skill("React", "Frontend", ["react.js"], ["platform"], null) { MatchCase = ["React"] },
                 new Skill("Authorization", "Security", [], ["platform"], null) { MatchCase = ["Authorization"] },
                 new Skill("REST APIs", "Architecture", ["rest api", "restful"], ["reports"], null) { MatchCase = ["REST"] },
+                new Skill("Go", "Languages", [], ["platform"], null) { MatchCase = ["Go"] },
             ],
         };
         var queries = new RecordQueries(knowledge);
@@ -340,10 +341,19 @@ public class RecordQueriesTests
         var matched = queries.MatchRequirements(
         [
             "React quickly when something breaks",
+            "● React quickly when something breaks",
+            "**React quickly**",
             "Valid work authorization",
+            "Authorization to work in the US",
+            "Go the extra mile",
             "Work with the rest of the team",
             "Rest of the team is remote",
             "React or Vue",
+            "React experience",
+            "React developer",
+            "React skills required",
+            "React is a plus",
+            "Senior React developer",
             "SOAP and REST",
             "REST, GraphQL or gRPC",
             "Experience with react.js",
@@ -357,6 +367,15 @@ public class RecordQueriesTests
                 EvidenceStatus.NotOnRecord,
                 EvidenceStatus.NotOnRecord,
                 EvidenceStatus.NotOnRecord,
+                EvidenceStatus.NotOnRecord,
+                EvidenceStatus.NotOnRecord,
+                EvidenceStatus.NotOnRecord,
+                EvidenceStatus.NotOnRecord,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
                 EvidenceStatus.Evidenced,
                 EvidenceStatus.Evidenced,
                 EvidenceStatus.Evidenced,
@@ -366,12 +385,13 @@ public class RecordQueriesTests
             ],
             matched.Requirements.Select(r => r.Status));
 
-        Assert.Equal(("React", (string?)null), (matched.Requirements[4].Skills[0].Name, matched.Requirements[4].Skills[0].MatchedTerm));
-        Assert.Equal(("REST APIs", "REST"), (matched.Requirements[5].Skills[0].Name, matched.Requirements[5].Skills[0].MatchedTerm));
-        Assert.Equal(("REST APIs", "REST"), (matched.Requirements[6].Skills[0].Name, matched.Requirements[6].Skills[0].MatchedTerm));
-        Assert.Equal(("React", "react.js"), (matched.Requirements[7].Skills[0].Name, matched.Requirements[7].Skills[0].MatchedTerm));
-        Assert.Equal(("REST APIs", "REST API"), (matched.Requirements[8].Skills[0].Name, matched.Requirements[8].Skills[0].MatchedTerm));
-        Assert.Equal(("Authorization", (string?)null), (matched.Requirements[9].Skills[0].Name, matched.Requirements[9].Skills[0].MatchedTerm));
+        Assert.Equal(("React", (string?)null), (matched.Requirements[8].Skills[0].Name, matched.Requirements[8].Skills[0].MatchedTerm));
+        Assert.Equal(("React", (string?)null), (matched.Requirements[9].Skills[0].Name, matched.Requirements[9].Skills[0].MatchedTerm));
+        Assert.Equal(("REST APIs", "REST"), (matched.Requirements[14].Skills[0].Name, matched.Requirements[14].Skills[0].MatchedTerm));
+        Assert.Equal(("REST APIs", "REST"), (matched.Requirements[15].Skills[0].Name, matched.Requirements[15].Skills[0].MatchedTerm));
+        Assert.Equal(("React", "react.js"), (matched.Requirements[16].Skills[0].Name, matched.Requirements[16].Skills[0].MatchedTerm));
+        Assert.Equal(("REST APIs", "REST API"), (matched.Requirements[17].Skills[0].Name, matched.Requirements[17].Skills[0].MatchedTerm));
+        Assert.Equal(("Authorization", (string?)null), (matched.Requirements[18].Skills[0].Name, matched.Requirements[18].Skills[0].MatchedTerm));
 
         Assert.Empty(queries.MatchLine("React quickly when something breaks").Places);
         Assert.Empty(queries.MatchLine("Valid work authorization").Places);
