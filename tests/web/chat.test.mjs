@@ -825,4 +825,22 @@ describe("answer language and text direction", () => {
     assert.deepEqual(errors, []);
     await context.close();
   });
+
+  test("falls back to dir=auto when Intl.Locale direction metadata is unavailable", async () => {
+    const { context, page } = await open(browser, (route, request) =>
+      new URL(request.url()).pathname === "/chat"
+        ? json(route, 200, answer("هو، جوردان له Azure SQL سره کار کړی.", { language: "ps" }))
+        : undefined, {
+      head: "<script>delete Intl.Locale.prototype.getTextInfo; delete Intl.Locale.prototype.textInfo;</script>",
+    });
+
+    await ask(page, "آیا جوردان له Azure SQL سره کار کړی؟");
+    await page.locator("[data-from=answer]").waitFor();
+    const attrs = await page.locator("[data-from=answer]").evaluate((el) => ({
+      lang: el.querySelector(":scope > p")?.getAttribute("lang"),
+      dir: el.querySelector(":scope > p")?.getAttribute("dir"),
+    }));
+    assert.deepEqual(attrs, { lang: "ps", dir: "auto" });
+    await context.close();
+  });
 });

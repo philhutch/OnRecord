@@ -9,9 +9,6 @@ namespace OnRecord.Application.Chat;
 /// </summary>
 internal static partial class TranslationFidelity
 {
-    private static readonly char[] TrailingUrlPunctuation =
-        ['.', ',', ';', ':', '!', '?', ')', ']', '。', '、', '！', '？', '）', '】', '」', '』'];
-
     public static bool IsPreserved(string source, string translated)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -36,7 +33,7 @@ internal static partial class TranslationFidelity
     private static bool UrlsPreserved(string source, string translated)
     {
         var sourceUrls = UrlRegex().Matches(source)
-            .Select(m => m.Value.TrimEnd(TrailingUrlPunctuation))
+            .Select(m => TrimTrailingUrlPunctuation(m.Value))
             .Where(u => u.Length > 0)
             .OrderByDescending(u => u.Length);
 
@@ -51,6 +48,17 @@ internal static partial class TranslationFidelity
 
         return !remaining.Contains("http://", StringComparison.OrdinalIgnoreCase)
             && !remaining.Contains("https://", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string TrimTrailingUrlPunctuation(string value)
+    {
+        var end = value.Length;
+        while (end > 0 && char.IsPunctuation(value[end - 1]) && !IsDirectUrlChar(value[end - 1]))
+        {
+            end--;
+        }
+
+        return value[..end];
     }
 
     private static bool TryRemoveUrlOccurrence(string text, string sourceUrl, out string updated)
@@ -100,8 +108,8 @@ internal static partial class TranslationFidelity
 
     /// <summary>
     /// True when the character at <paramref name="index"/> extends an ASCII URL (for example <c>:8443</c>,
-    /// <c>;other</c>, <c>/workshop</c>, or <c>.html</c>), while allowing trailing sentence punctuation and adjacent CJK
-    /// prose.
+    /// <c>;other</c>, <c>/workshop</c>, <c>?x=1</c>, or <c>.html</c>), while allowing trailing sentence punctuation
+    /// (such as <c>!</c>, <c>?</c>, <c>'</c>, <c>.</c>) and adjacent non-ASCII prose.
     /// </summary>
     private static bool IsUrlContinuation(string text, int index)
     {
@@ -116,13 +124,13 @@ internal static partial class TranslationFidelity
             return true;
         }
 
-        return c is '.' or ',' or ':' or ';'
+        return c is '.' or ',' or ':' or ';' or '!' or '?'
             && index + 1 < text.Length
             && IsDirectUrlChar(text[index + 1]);
     }
 
     private static bool IsDirectUrlChar(char c) =>
-        char.IsAsciiLetterOrDigit(c) || c is '/' or '_' or '~' or '%' or '?' or '&' or '#' or '=' or '-' or '+' or '@' or '!' or '$' or '\'' or '*';
+        char.IsAsciiLetterOrDigit(c) || c is '/' or '_' or '~' or '%' or '&' or '#' or '=' or '-' or '+' or '@' or '$' or '*';
 
     private static bool MatchesMultiset(List<string> left, List<string> right)
     {

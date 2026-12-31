@@ -21,10 +21,14 @@ public class TranslationFidelityTests
     [InlineData("See https://example.com/work for more.", "詳しくはhttps://example.com/workをご覧ください。")]
     [InlineData("See https://example.com/work.", "请参阅 https://example.com/work。")]
     [InlineData("詳しくは https://example.com/work。", "See https://example.com/work.")]
+    [InlineData("هل زرت https://example.com/work؟", "Have you visited https://example.com/work?")]
+    [InlineData("See https://example.com/work!", "See https://example.com/work!")]
+    [InlineData("Have you seen https://example.com/work?", "Have you seen https://example.com/work?")]
+    [InlineData("See 'https://example.com/work'.", "See 'https://example.com/work'.")]
     [InlineData("See https://example.com/履歴.pdf for more.", "詳しくはhttps://example.com/履歴.pdfをご覧ください。")]
     [InlineData("See HTTPS://EXAMPLE.COM/Work for more.", "Voir https://example.com/Work pour plus de détails.")]
     [InlineData("See https://example.com for more.", "Voir https://example.com/ pour plus de détails.")]
-    public void Preserves_ascii_and_unicode_urls_adjacent_to_cjk_text(string source, string target)
+    public void Preserves_ascii_and_unicode_urls_adjacent_to_punctuation_and_cjk_text(string source, string target)
     {
         Assert.True(TranslationFidelity.IsPreserved(source, target));
     }
@@ -36,6 +40,7 @@ public class TranslationFidelityTests
     [InlineData("See https://example.com/work.", "Voir https://example.com/work.html.")]
     [InlineData("See https://example.com.", "Voir https://example.com:8443.")]
     [InlineData("See https://example.com/work.", "Voir https://example.com/work;other.")]
+    [InlineData("See https://example.com/work.", "Voir https://example.com/work?x=1.")]
     [InlineData("See https://example.com/履歴.pdf.", "詳しくはhttps://example.com/別.pdfをご覧ください。")]
     public void Rejects_altered_extended_or_unicode_mismatched_urls(string source, string target)
     {

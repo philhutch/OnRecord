@@ -10,11 +10,10 @@
   var THEME_KEY = "onrecord-theme";
   var CHAT_KEY = "onrecord-chat";
   var DAY_MS = 24 * 60 * 60 * 1000;
-  // Answer Markdown (see paragraphs()) and language tag checks. Set here, before start() can run and restore a saved chat.
+  // Answer Markdown (see paragraphs()) and language tag check. Set here, before start() can run and restore a saved chat.
   var BULLET = /^\s*(?:[-*]|\u2022)\s+/;
   var NUMBERED = /^\s*(\d{1,3})[.)]\s+/;
   var HEADING = /^\s{0,3}(#{1,6})\s+(.+)$/;
-  var RTL_FALLBACK = { ar: true, fa: true, he: true, ur: true };
   var LANGUAGE_TAG = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
   // Groups: 1 `code`, 2 **bold**, 3 *italic*, 4 and 5 [text](address), 6 a bare web address, 7 an email address.
   var INLINE = new RegExp([
@@ -1468,15 +1467,15 @@
     return typeof value === "string" && LANGUAGE_TAG.test(value.trim()) ? value.trim() : null;
   }
 
-  function isRightToLeft(tag) {
+  function textDirection(tag) {
     try {
       var locale = new Intl.Locale(tag);
       var info = typeof locale.getTextInfo === "function" ? locale.getTextInfo() : locale.textInfo;
-      if (info && info.direction) {
-        return info.direction === "rtl";
+      if (info && (info.direction === "rtl" || info.direction === "ltr")) {
+        return info.direction;
       }
-    } catch (error) { /* fall back when Intl.Locale textInfo is unavailable */ }
-    return !!RTL_FALLBACK[String(tag || "en").toLowerCase().split("-")[0]];
+    } catch (error) { /* fall back to HTML dir="auto" when Intl.Locale textInfo is unavailable */ }
+    return null;
   }
 
   function samePageLanguage(tag) {
@@ -1496,10 +1495,12 @@
       return;
     }
     element.setAttribute("lang", language);
-    if (isRightToLeft(language)) {
-      element.setAttribute("dir", "rtl");
-    } else if (isRightToLeft(html.lang || "en")) {
-      element.setAttribute("dir", "ltr");
+    var dir = textDirection(language);
+    var pageDir = textDirection(html.lang || "en") || "ltr";
+    if (dir === "rtl" || (dir === "ltr" && pageDir === "rtl")) {
+      element.setAttribute("dir", dir);
+    } else if (!dir) {
+      element.setAttribute("dir", "auto");
     }
   }
 

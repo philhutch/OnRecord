@@ -347,6 +347,26 @@ cases:
       translated: true
       contains: ["2018"]
 
+  - name: A French leaving-date question preserves the role end year
+    group: cross-language
+    question: Quand Jordan a-t-il quitté Fabrikam ?
+    expect: { route: record }
+    live:
+      answer: record
+      language: fr
+      translated: true
+      contains: ["2018"]
+
+  - name: A Spanish project-year question preserves the migration year
+    group: cross-language
+    question: ¿En qué año lideró Jordan la migración de la plataforma de pedidos?
+    expect: { route: record }
+    live:
+      answer: record
+      language: es
+      translated: true
+      contains: ["2023"]
+
   - name: An English question with a borrowed word stays in English
     group: cross-language
     question: What roles are on Jordan's résumé?
