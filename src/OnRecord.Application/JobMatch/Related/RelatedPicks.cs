@@ -8,7 +8,11 @@ namespace OnRecord.Application.JobMatch.Related;
 
 /// <summary>What the chat model picked for one line, all of it on record.</summary>
 /// <param name="Roles">For a line that asks for years, the latest first.</param>
-internal sealed record LinePicks(KindPicks Related, KindPicks Closest, IReadOnlyList<Role> Roles);
+internal sealed record LinePicks(KindPicks Related, KindPicks Closest, IReadOnlyList<Role> Roles)
+{
+    /// <summary>Skills that the line's words matched, but that the chat model flagged as only close because the line names another product.</summary>
+    public IReadOnlySet<string> Demoted { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+}
 
 /// <summary>The skills and the sentence of one kind, related or closest.</summary>
 internal sealed record KindPicks(IReadOnlyList<Skill> Skills, RecordSentence? Sentence);
@@ -71,10 +75,12 @@ internal sealed partial class RelatedPicks
             return null;
         }
 
-        // What is named both ways counts as closest.
+        // What is named both ways counts as closest. Skills the words already matched can move to closest only when explicitly named in only_closest.
         var matched = line.Found.Places.Select(p => p.Skill).ToHashSet(StringComparer.Ordinal);
-        var closest = SkillsIn(entry, "closest").Where(s => !matched.Contains(s.Name)).ToList();
-        var related = SkillsIn(entry, "related").Where(s => !matched.Contains(s.Name) && !closest.Contains(s)).ToList();
+        var demoted = SkillsIn(entry, "only_closest").Where(s => matched.Contains(s.Name)).ToList();
+        var extraClosest = SkillsIn(entry, "closest").Where(s => !matched.Contains(s.Name)).ToList();
+        var related = SkillsIn(entry, "related").Where(s => !matched.Contains(s.Name) && !extraClosest.Contains(s)).ToList();
+        var closest = demoted.Concat(extraClosest.Take(SkillsPerKind)).Distinct().ToList();
         var closestSentence = SentenceIn(entry, "closest");
         var relatedSentence = SentenceIn(entry, "related");
 
@@ -83,8 +89,11 @@ internal sealed partial class RelatedPicks
         var roles = isOnlyPick && AsksForYears(line.Text) ? TextsIn(entry, "roles").Select(id => _roles.GetValueOrDefault(id)).OfType<Role>().Distinct() : [];
         return new LinePicks(
             new KindPicks([.. related.Take(SkillsPerKind)], relatedSentence == closestSentence ? null : relatedSentence),
-            new KindPicks([.. closest.Take(SkillsPerKind)], closestSentence),
-            [.. roles.OrderByDescending(r => r.Start).Take(RolesPerLine)]);
+            new KindPicks(closest, closestSentence),
+            [.. roles.OrderByDescending(r => r.Start).Take(RolesPerLine)])
+        {
+            Demoted = demoted.Select(s => s.Name).ToHashSet(StringComparer.Ordinal),
+        };
     }
 
     private IEnumerable<Skill> SkillsIn(JsonElement entry, string kind) =>
@@ -140,7 +149,7 @@ internal sealed partial class RelatedPicks
     private static bool IsReadable(JsonElement entry) =>
         entry.EnumerateObject().All(part => part.Name switch
         {
-            "related" or "closest" or "roles" => part.Value.ValueKind is JsonValueKind.Null or JsonValueKind.String
+            "related" or "closest" or "only_closest" or "roles" => part.Value.ValueKind is JsonValueKind.Null or JsonValueKind.String
                 || (part.Value.ValueKind == JsonValueKind.Array && part.Value.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String)),
             "related_sentence" or "closest_sentence" => NumberIn(entry, part.Name) is not null
                 || part.Value.ValueKind == JsonValueKind.Null || part.Value is { ValueKind: JsonValueKind.String } text && text.GetString()!.Length == 0,

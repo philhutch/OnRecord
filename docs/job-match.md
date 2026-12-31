@@ -77,7 +77,7 @@ There are two labels, always in words. The second also has a dashed edge.
 
 Every line has "Ask about this", because part of a matched line can be open too, such as Kafka in "C#, Kafka and Terraform".
 
-When a line matches several skills, each one keeps its own evidence. A project that shows only some of them names which. A skill with no project says so under the line: "Kubernetes: listed, with no project to show it."
+When a line matches a skill by another name than its own (an alias, such as `serverless` for Azure Functions), the page shows the skill's own name beside the matched words ("serverless: Azure Functions"), also without a `note`. When a line matches several skills, each one keeps its own evidence. A project that shows only some of them names which. A skill with no project says so under the line: "Kubernetes: listed, with no project to show it."
 
 4. **Ask about this** sends that one line to the chat as a normal question, for example: `The posting asks for "Kafka or another message broker". Does Jordan Sample have that?` When AI picked something, the question names it, so the chat can start from there. For related work: `The posting asks for "C# and identity and access management". What has Jordan Sample done along those lines, such as OAuth 2.0 / OpenID Connect?` Only when all of it is closest work, the question says so: `The posting asks for "Experience with Okta". What has Jordan Sample done that's close, such as OAuth 2.0 / OpenID Connect?` The first build asked for close work both times, and then the chat said that the sign-in work was something else than identity and access management. When only a sentence was picked, it names the project instead, or the employer when the sentence is about a role. The chat's evidence rules and limits apply. This is where years, soft skills and different wording get a proper answer. Lines over 300 characters don't get the button.
 5. **Next steps.** Chips for the project that is beside the most lines, matched or picked by AI, contacting the person, and matching another posting. "Contact" is an email link until the contact form ([#17](https://github.com/philhutch/OnRecord/issues/17)) exists.
@@ -130,17 +130,19 @@ The small model that already runs inside the chat API ([search.md](search.md)) h
    - every project: title
    - every sentence that describes those roles and projects, numbered
 
-   After each line, it says which skills are on the page for it already, or "none".
+   After each line, it says which skills are on the page for it already (and which words matched when those aren't the skill's own name), or "none".
 
    It gets nothing else from the posting. Skipped lines never go to it, and emails and phone numbers are masked, as in the log. But the reader can take a company name in a bare list, or pay among the requirement bullets, for a requirement, and then that line goes too. So the notice under the paste box doesn't promise otherwise.
-2. **It returns** an entry for every line, for the part that didn't match:
-   - up to two related skills, and up to two that are the closest on record
+2. **It returns** an entry for every line:
+   - any skill from `[on the page already]` that is only close (`only_closest`), because the line actually asks for a different product, framework or tool (such as a general alias beside another product, or a skill's name inside a different product's name) and does not ask for or accept the skill on record
+   - for the rest of the line, up to two related skills, and up to two that are the closest on record
    - for each of those two kinds, the one sentence that shows it best, by its number and its first four words. It can stand alone without a skill
    - up to three roles, for a line that asks for years
 
-   It is told to include work when it isn't sure, and to call it closest rather than related. When two skills fit equally well, it picks the one a project shows. A line that is fully matched, or has nothing sensible on the record, gets nothing. It answers through one tool, `relate_lines`, so the call goes through `IChatModel` like the chat's do.
+   It is told to include work when it isn't sure, and to call it closest rather than related, including the sentence for any different product, language, framework or tool. When two skills fit equally well, it picks the one a project shows. A line that is fully matched, or has nothing sensible on the record, gets nothing. It answers through one tool, `relate_lines`, so the call goes through `IChatModel` like the chat's do.
 3. **The code turns that into rows.**
-   - A name or number that isn't on the list is dropped. So are a skill the line already matched, a role for a line that doesn't ask for years, an answer for a line that wasn't sent, and a second answer for the same line. "5+ yrs" asks for years, and "the fiscal year" doesn't. Everything the page shows is then copied from the record.
+   - A name or number that isn't on the list is dropped. So are a skill the line already matched (unless flagged in `only_closest`), any skill in `only_closest` that wasn't matched by the line's words, a role for a line that doesn't ask for years, an answer for a line that wasn't sent, and a second answer for the same line. "5+ yrs" asks for years, and "the fiscal year" doesn't. Everything the page shows is then copied from the record.
+   - A matched skill flagged in `only_closest` is taken out of the line's highlighted matches and projects and shown in the line's closest row instead, so the page shows it as "Closest on record" rather than as found. The words stay in charge of what is found: the model can only move a matched skill to closest, never add a new found match.
    - An entry with only the line's number means that the chat model looked and found nothing. A line without an entry counts as [one it didn't get to](#when-the-chat-model-cant-be-used).
    - The chat model sometimes gives the number of the sentence next to the one it means. When the number and the first words don't agree, the words decide, if exactly one sentence starts that way. Otherwise the sentence is dropped.
    - The sentence's own project comes first, then others that show the skill, as for a matched skill: up to three in all for related skills, two for the closest ones, and "more".

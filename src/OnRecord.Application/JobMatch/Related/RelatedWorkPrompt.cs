@@ -40,6 +40,7 @@ internal sealed class RelatedWorkPrompt
                         properties = new
                         {
                             line = new { type = "integer", description = "The line's number." },
+                            only_closest = new { type = "array", items = new { type = "string" }, description = "Only for skills listed in [on the page already]: give each skill's name in quotes when the line actually asks for a different product, framework or tool (not the skill on record, and not 'this skill or another'), so the page shows it as closest instead of as found. Leave out when every skill on the page already fits the line." },
                             related = new { type = "array", items = new { type = "string" }, description = "Up to two related skills, each by its name in quotes in the list and nothing else. Leave out when there are none." },
                             related_sentence = new { type = "integer", description = "The number of the one sentence that shows the related work best." },
                             related_starts = new { type = "string", description = "The first four words of that sentence, copied exactly." },
@@ -74,9 +75,9 @@ internal sealed class RelatedWorkPrompt
         for (var i = 0; i < lines.Count; i++)
         {
             // Without "none" there, plain lines sometimes got nothing.
-            var matched = lines[i].Found.Places.Select(p => p.Skill).Distinct(StringComparer.Ordinal).DefaultIfEmpty("none");
+            var matched = DescribeMatched(lines[i]);
             asked.Append(i + 1).Append(". ").Append(TranscriptRedactor.Redact(lines[i].Text))
-                .Append(" [on the page already: ").AppendJoin(", ", matched).Append("]\n");
+                .Append(" [on the page already: ").Append(matched).Append("]\n");
         }
 
         return new ChatRequest(
@@ -91,6 +92,28 @@ internal sealed class RelatedWorkPrompt
         };
     }
 
+    private static string DescribeMatched(AskedLine line)
+    {
+        if (line.Found.Places.Count == 0)
+        {
+            return "none";
+        }
+
+        return string.Join(", ", line.Found.Places
+            .GroupBy(p => p.Skill, StringComparer.Ordinal)
+            .Select(group =>
+            {
+                var terms = group
+                    .Select(p => line.Text.Substring(p.Start, p.Length))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                var ownName = terms.Any(t => string.Equals(t, group.Key, StringComparison.OrdinalIgnoreCase));
+                return ownName
+                    ? group.Key
+                    : $"{group.Key} (from \"{string.Join("\", \"", terms.Select(TranscriptRedactor.Redact))}\")";
+            }));
+    }
+
     internal static string Instructions(string name) =>
         $"""
         You connect the lines of a job posting to the record of one person, {name}. You point to skills, sentences and roles on the record, and a program copies them from the record onto a page. A recruiter then sees work that is on the record in other words than the posting uses.
@@ -98,10 +121,10 @@ internal sealed class RelatedWorkPrompt
         {RelatedWorkText.Rules} The same goes for a sentence: it is related when it tells of the work a line asks for, and close when it tells of similar work. Sharing a word or a topic isn't enough.
 
         Go through the lines one by one:
-        1. After each line, square brackets say which skills are on the page for it already. Look at what else the line asks for. When none is, that is the whole line.
+        1. After each line, square brackets say which skills are on the page for it already (found by matching words). First check whether any of those matched only because the line used a general term alongside another product's name, or because the skill's name sits inside a different product's name: if the line actually asks for a different product, framework or tool — and does not ask for or accept the skill on record (unlike "this or that", or a general term with no other product named) — put that skill under only_closest so the page shows it as closest instead of as found. Then look at what else the line asks for. When none is on the page already, that is the whole line.
         2. Compare that with every skill and every sentence on the record. Much of the work is only in the sentences.
-        3. Under related, give up to two related skills, and the one sentence that shows the work best. When no skill covers the work, give the sentence on its own. When no sentence shows the work by itself, give the skills on their own.
-        4. Under closest, do the same for work that is close. When a line asks for a product, language, framework or method that isn't on the record, look for the ones that do the same job. One programming language does the same job as another that is used for the same kind of software. A different one is always closest, never related. The one exception is a line that says itself that any other of the same kind will do: a skill of that kind is then what the line asks for, so it is related.
+        3. Under related, give up to two related skills, and the one sentence that shows the work best. When no skill covers the work, give the sentence on its own. When no sentence shows the work by itself, give the skills on their own. Never put a skill or a sentence under related for something already covered by the skills on the page, or for a different product, language, framework or tool that isn't on the record.
+        4. Under closest, do the same for work that is close. When a line asks for a product, language, framework or method that isn't on the record, look for the ones that do the same job. One programming language does the same job as another that is used for the same kind of software. A different one is always closest, never related — and so is any sentence that shows the similar work (put that sentence under closest_sentence, never related_sentence). The one exception is a line that says itself that any other of the same kind will do: a skill of that kind is then what the line asks for, so it is related.
         5. When a line asks for a number of years, answer with roles and nothing else. Look at every role and not only at the latest, and give the ids of all of those with this kind of work in them, the latest first, up to three. A recruiter adds up their dates, so one role on its own would look like fewer years than there are. Only when a line also asks for years of something that is just a part of a job, such as leading a team, give the skill or the sentence for that part instead.
         Give a skill by its name in quotes, without its other names. Give a sentence by its number and its first four words, copied exactly.
 

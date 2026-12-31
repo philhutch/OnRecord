@@ -24,6 +24,7 @@ public sealed class PostingEvaluator
 
     private readonly IChatModel _model;
     private readonly PostingScore _score;
+    private readonly RecordQueries _queries;
     private readonly Func<IChatModel, Action<Exception>, MatchJobPosting> _matchWith;
 
     public PostingEvaluator(
@@ -40,9 +41,9 @@ public sealed class PostingEvaluator
         ArgumentNullException.ThrowIfNull(options);
         _model = model;
         _score = new PostingScore(knowledge);
-        var queries = new RecordQueries(knowledge);
+        _queries = new RecordQueries(knowledge);
         _matchWith = (counted, onFailure) => new MatchJobPosting(
-            queries, usageGuard, log, chatOptions, options, search: search, related: new RelatedWork(knowledge, queries, counted, usageGuard, options.RelatedWork, onFailure: onFailure));
+            _queries, usageGuard, log, chatOptions, options, search: search, related: new RelatedWork(knowledge, _queries, counted, usageGuard, options.RelatedWork, onFailure: onFailure));
     }
 
     /// <summary>Runs the postings one at a time, calling <paramref name="progress"/> after each.</summary>
@@ -92,7 +93,19 @@ public sealed class PostingEvaluator
 
         var usage = model.UsageOver(Stopwatch.GetElapsedTime(started));
         return new EvalPostingResult(
-            posting, run, backwards, [.. lines.Select((line, i) => _score.Check(line, matched.ElementAtOrDefault(i)?.Related))], [.. errors], usage);
+            posting, run, backwards, [.. lines.Select((line, i) => Check(line, matched.ElementAtOrDefault(i)))], [.. errors], usage);
+    }
+
+    private EvalLineResult Check(EvalPostingLine line, MatchedRequirement? matched)
+    {
+        if (matched is null)
+        {
+            return _score.Check(line, null);
+        }
+
+        var demoted = _queries.MatchLine(line.Text).Places.Select(p => p.Skill).ToHashSet(StringComparer.Ordinal);
+        demoted.ExceptWith(matched.Places.Select(p => p.Skill));
+        return _score.Check(line, matched.Related, demoted);
     }
 
     /// <summary>The posting's text. <see cref="EvalSuiteValidator"/> checks that each line of it is read as one requirement.</summary>

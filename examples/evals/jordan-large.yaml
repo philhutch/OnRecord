@@ -114,7 +114,7 @@ postings:
       - { kind: description, text: Handling time zones and daylight saving time,
           sentences: [Showed every time in the customer's own time zone] }
       - { kind: similar, text: GraphQL, products: [GraphQL], skills: [REST APIs, OpenAPI, gRPC] }
-      - { kind: otherWords, text: Serverless computing, skills: [Azure Functions, Azure Container Apps] }
+      - { kind: otherWords, text: Event-triggered functions that scale to zero, skills: [Azure Functions, Azure Container Apps] }
       - { kind: description, text: "C# and importing very large files",
           sentences: [Read files of several gigabytes, The old import crashed on the largest lists] }
       - { kind: nothing, text: Salesforce administration }
@@ -171,6 +171,20 @@ postings:
           sentences: ["Drew 6,000 trucks on a map", Customers watch their freight move on a map] }
       - { kind: nothing, text: Own car and a clean driving record }
       - { kind: nothing, text: "3D modelling in AutoCAD" }
+
+  - name: Platform engineer for a logistics start-up
+    lines:
+      - { kind: similar, text: Operate RabbitMQ message queues, products: [RabbitMQ], skills: [Azure Service Bus], alsoFine: [Azure Event Grid, Event-driven architecture],
+          sentences: [Messages that fail wait in a list] }
+      - { kind: similar, text: Serverless on AWS Lambda, products: [AWS Lambda], skills: [Azure Functions], alsoFine: [Azure Container Apps] }
+      - { kind: similar, text: Source control with Subversion, products: [Subversion], skills: [Git] }
+      - { kind: similar, text: Experience with React Native, products: [React Native], skills: [React], alsoFine: [TypeScript] }
+      - { kind: similar, text: Message queues and Terraform, products: [Terraform], skills: [Bicep] }
+      - { kind: nothing, text: Message queues }
+      - { kind: nothing, text: Serverless }
+      - { kind: nothing, text: Source control }
+      - { kind: nothing, text: Azure Service Bus or RabbitMQ, products: [RabbitMQ] }
+      - { kind: nothing, text: React or Vue, products: [Vue] }
 
   # Held back: don't read these while working on the prompt. --tuning leaves them out.
   - name: Reliability engineer for a phone company
@@ -243,3 +257,14 @@ postings:
       - { kind: description, text: "C# and connecting to ERP systems",
           sentences: [Took the customer's details from the company's ERP system] }
       - { kind: nothing, text: Experience as a nurse or paramedic }
+
+  - name: Cloud developer for a freight broker
+    heldBack: true
+    lines:
+      - { kind: similar, text: Operate ActiveMQ message queues, products: [ActiveMQ], skills: [Azure Service Bus], alsoFine: [Azure Event Grid, Event-driven architecture],
+          sentences: [Messages that fail wait in a list] }
+      - { kind: similar, text: Serverless on Google Cloud Functions, products: [Google Cloud Functions], skills: [Azure Functions], alsoFine: [Azure Container Apps] }
+      - { kind: similar, text: Source control with Mercurial, products: [Mercurial], skills: [Git] }
+      - { kind: similar, text: Message queues and Pulumi, products: [Pulumi], skills: [Bicep] }
+      - { kind: nothing, text: React }
+      - { kind: nothing, text: Git or Mercurial, products: [Mercurial] }

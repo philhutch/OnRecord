@@ -1673,6 +1673,7 @@
       only(part, "[data-match-words]", words.length);
       only(part, "[data-match-shown]", line.sources.length);
       only(part, "[data-match-unread]", read && !line.related);
+      var addAlias = repeater(part, "[data-match-as]");
       var showProjects = projectList(part);
       var addNote = repeater(part, "[data-match-note]");
       var ask = part.querySelector("[data-ask]");
@@ -1688,6 +1689,10 @@
 
       showProjects(line.sources, matchedAtFirst(line), evidenced.length, line.text);
       skillsIn(line).forEach(function (skill) {
+        var terms = termsFor(line, skill.skill);
+        if (terms.length && !terms.some(function (term) { return term.toLowerCase() === skill.skill.toLowerCase(); })) {
+          addAlias({ words: listed(terms), skill: skill.skill });
+        }
         // The projects beside the line are for its other skills. Without any, the group's heading says so.
         var unshown = evidenced.length > 0 && !isEvidenced(skill);
         var note = unshown || skill.note ? addNote({ skill: skill.skill, note: skill.note || "" }) : null;
@@ -1785,6 +1790,22 @@
     return line.matches.filter(function (match, index) {
       return line.matches.findIndex(function (other) { return other.skill === match.skill; }) === index;
     });
+  }
+
+  // Words in the line that matched a skill, once each (ignoring case), in the order they appear.
+  function termsFor(line, skill) {
+    var seen = [];
+    return line.matches.slice().sort(function (a, b) { return a.start - b.start; })
+      .filter(function (match) { return match.skill === skill; })
+      .map(function (match) { return line.text.slice(match.start, match.start + match.length); })
+      .filter(function (term) {
+        var key = term.toLowerCase();
+        if (seen.indexOf(key) !== -1) {
+          return false;
+        }
+        seen.push(key);
+        return true;
+      });
   }
 
   // Those of them that a project shows, by name.

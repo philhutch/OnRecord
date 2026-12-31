@@ -241,10 +241,16 @@ public sealed class MatchJobPosting
 
         var matched = requirements.Select((requirement, i) =>
         {
+            var picks = answers?.Lines[i];
             var found = closeness[i] is null ? lines[i].Found : _queries.MatchLine(requirement.Text, closeness[i]);
+            if (picks is { Demoted.Count: > 0 })
+            {
+                found = _queries.WithoutSkills(found, picks.Demoted, closeness[i]);
+            }
+
             return new MatchedRequirement(requirement.Text, requirement.NiceToHave, found.Places, found.Projects)
             {
-                Related = answers?.Lines[i] is { } picks ? _related!.RowsFor(picks, found.Projects, closeness[i]) : null,
+                Related = picks is not null ? _related!.RowsFor(picks, found.Projects, closeness[i]) : null,
             };
         }).ToList();
         if (answers is not null)

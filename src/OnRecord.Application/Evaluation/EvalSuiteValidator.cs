@@ -179,7 +179,7 @@ public static class EvalSuiteValidator
                     {
                         Add($"doesn't name '{product}'.");
                     }
-                    else if (queries.SkillsNamedIn(product).Count > 0)
+                    else if (queries.FindEvidence(product).Status != EvidenceStatus.NotOnRecord)
                     {
                         Add($"'{product}' is on record, so finding it proves nothing.");
                     }
@@ -198,11 +198,15 @@ public static class EvalSuiteValidator
                     Add($"a line of this kind needs {needs}.");
                 }
 
-                // Its own words would show it, and a pick of it would be dropped.
-                var named = queries.MatchLine(line.Text).Places.Select(p => p.Skill).ToHashSet(StringComparer.Ordinal);
-                foreach (var skill in line.Skills.Where(named.Contains))
+                // Its own words would show it, and a pick of it would be dropped, except on a similar line where a general name or
+                // another product's name matched it and the chat model has to show it as closest instead.
+                if (line.Kind != EvalLineKind.Similar)
                 {
-                    Add($"names '{skill}' itself, so that can't be the related work.");
+                    var named = queries.MatchLine(line.Text).Places.Select(p => p.Skill).ToHashSet(StringComparer.Ordinal);
+                    foreach (var skill in line.Skills.Where(named.Contains))
+                    {
+                        Add($"names '{skill}' itself, so that can't be the related work.");
+                    }
                 }
             }
 
