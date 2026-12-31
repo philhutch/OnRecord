@@ -103,6 +103,13 @@ public static class ChatInstructions
     internal static string DraftInRecordLanguage(string recordLanguage) =>
         $"This is an automatic check, not the visitor. That draft was not sent: it was not written in {LanguageTags.DisplayName(recordLanguage)} ({recordLanguage}). Write the answer and any follow-up suggestions in {LanguageTags.DisplayName(recordLanguage)}. Don't mention this check or the draft.";
 
+    /// <summary>
+    /// What the engine sends back on a foreign-language turn when a draft didn't pass the evidence check (for example,
+    /// an approved FAQ or small-talk reply translated directly instead of quoted verbatim in the record's language).
+    /// </summary>
+    internal static string UnbackedForeignDraft(string recordLanguage) =>
+        $"This is an automatic check, not the visitor. That draft was not sent: every answer must be drafted in {LanguageTags.DisplayName(recordLanguage)} ({recordLanguage}) so the engine can verify and translate it. If an approved FAQ, declined-topic or small-talk reply fits, give its exact {LanguageTags.DisplayName(recordLanguage)} text word for word; otherwise call the lookup tools first and draft the answer in {LanguageTags.DisplayName(recordLanguage)}. Don't mention this check or the draft.";
+
     /// <summary>Splits a model's text into the answer and the follow-up suggestions marked at its end.</summary>
     public static (string Answer, IReadOnlyList<string> Suggestions) SplitSuggestions(string text, int maxSuggestions)
     {
