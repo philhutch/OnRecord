@@ -16,6 +16,12 @@ public static class LanguageTags
     /// </summary>
     public static bool TryNormalize(string? raw, out string normalized)
     {
+        if (IsDefaultTag(raw))
+        {
+            normalized = Default;
+            return true;
+        }
+
         if (TryLookup(raw, out var culture))
         {
             normalized = culture.Name;
@@ -53,9 +59,8 @@ public static class LanguageTags
             }
 
             var prefix = string.Join('-', parts, 0, length);
-            if (TryLookup(prefix, out var culture))
+            if (TryNormalize(prefix, out normalized))
             {
-                normalized = culture.Name;
                 return true;
             }
         }
@@ -71,6 +76,11 @@ public static class LanguageTags
     /// </summary>
     public static bool SameLanguageAndScript(string? left, string? right)
     {
+        if (IsDefaultTag(left) && IsDefaultTag(right))
+        {
+            return true;
+        }
+
         if (!TryLookup(left, out var a) || !TryLookup(right, out var b))
         {
             return false;
@@ -86,10 +96,13 @@ public static class LanguageTags
         return scriptA is null || scriptB is null || string.Equals(scriptA, scriptB, StringComparison.OrdinalIgnoreCase);
     }
 
-    public static bool IsRightToLeft(string? tag) => TryLookup(tag, out var culture) && culture.TextInfo.IsRightToLeft;
+    public static bool IsRightToLeft(string? tag) => !IsDefaultTag(tag) && TryLookup(tag, out var culture) && culture.TextInfo.IsRightToLeft;
 
     public static string DisplayName(string? tag) =>
-        TryLookup(tag, out var culture) ? culture.EnglishName : (tag ?? Default);
+        IsDefaultTag(tag) ? "English" : TryLookup(tag, out var culture) ? culture.EnglishName : (tag ?? Default);
+
+    private static bool IsDefaultTag(string? raw) =>
+        !string.IsNullOrWhiteSpace(raw) && string.Equals(raw.Trim(), Default, StringComparison.OrdinalIgnoreCase);
 
     private static bool TryLookup(string? raw, out CultureInfo culture)
     {

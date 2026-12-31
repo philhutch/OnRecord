@@ -752,6 +752,7 @@ describe("answer language and text direction", () => {
 
     await ask(page, "هل عمل جوردان مع Azure SQL؟");
     await page.locator("[data-from=answer]").first().waitFor();
+    await page.waitForFunction(() => document.querySelector("[data-announcer]").textContent !== "");
     const rtl = await page.locator("[data-from=answer]").first().evaluate((el) => ({
       pLang: el.querySelector(":scope > p")?.getAttribute("lang"),
       pDir: el.querySelector(":scope > p")?.getAttribute("dir"),
@@ -760,8 +761,21 @@ describe("answer language and text direction", () => {
     }));
     assert.deepEqual(rtl, { pLang: "ar", pDir: "rtl", chipLang: "ar", chipDir: "rtl" });
 
+    // Screen reader announcer wraps translated reply text with its language and direction.
+    const rtlAnnouncer = await page.$eval("[data-announcer]", (el) => ({
+      text: el.textContent,
+      spanLang: el.querySelector("span")?.getAttribute("lang"),
+      spanDir: el.querySelector("span")?.getAttribute("dir"),
+    }));
+    assert.deepEqual(rtlAnnouncer, {
+      text: "Answer: نعم، عمل جوردان مع Azure SQL.",
+      spanLang: "ar",
+      spanDir: "rtl",
+    });
+
     await ask(page, "Has Jordan used Azure SQL?");
     await page.locator("[data-from=answer]").nth(1).waitFor();
+    await page.waitForFunction(() => document.querySelector("[data-announcer]").textContent.includes("Yes, Jordan"));
     const same = await page.locator("[data-from=answer]").nth(1).evaluate((el) => ({
       pLang: el.querySelector(":scope > p")?.getAttribute("lang"),
       pDir: el.querySelector(":scope > p")?.getAttribute("dir"),
@@ -769,6 +783,46 @@ describe("answer language and text direction", () => {
       chipDir: el.querySelector("[data-suggestions] button")?.getAttribute("dir"),
     }));
     assert.deepEqual(same, { pLang: null, pDir: null, chipLang: null, chipDir: null });
+
+    // Next same-language announcement resets cleanly with no lingering foreign span.
+    const sameAnnouncer = await page.$eval("[data-announcer]", (el) => ({
+      text: el.textContent,
+      hasSpan: !!el.querySelector("span"),
+    }));
+    assert.deepEqual(sameAnnouncer, {
+      text: "Answer: Yes, Jordan worked with Azure SQL.",
+      hasSpan: false,
+    });
+    await context.close();
+  });
+
+  test("restores a saved chat with language cleanly when chat.js is loaded with defer", async () => {
+    let posts = 0;
+    const errors = [];
+    const { context, page } = await open(browser, (route, request) => {
+      if (new URL(request.url()).pathname === "/chat") {
+        posts++;
+        return json(route, 200, posts === 1
+          ? answer("Jordan worked on Azure SQL.", { language: "en" })
+          : answer("Oui, chez Contoso.", { language: "fr" }));
+      }
+      return undefined;
+    }, {
+      edit: (html) => html.replace('<script src="/assets/chat.js"></script>', '<script src="/assets/chat.js" defer></script>'),
+    });
+    page.on("pageerror", (error) => errors.push(error.message));
+
+    await ask(page, "Has Jordan used Azure SQL?");
+    await page.locator("[data-from=answer]").first().waitFor();
+
+    await page.reload();
+    await page.locator("[data-from=answer]").first().waitFor();
+    assert.equal(await page.locator("[data-from=answer]").first().textContent(), "Answer:Jordan worked on Azure SQL.");
+
+    await ask(page, "Et chez Contoso ?");
+    await page.locator("[data-from=answer]").nth(1).waitFor();
+    assert.equal(await page.locator("[data-from=answer]").nth(1).locator(":scope > p").getAttribute("lang"), "fr");
+    assert.deepEqual(errors, []);
     await context.close();
   });
 });

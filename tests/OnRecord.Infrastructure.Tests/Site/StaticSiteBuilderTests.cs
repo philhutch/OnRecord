@@ -93,7 +93,7 @@ public sealed class StaticSiteBuilderTests : IDisposable
         Assert.Contains("<title>Jordan Sample: Senior Backend Developer (.NET, Azure)</title>", page);
         Assert.Contains("<h1>Jordan Sample</h1>", page);
         Assert.Contains("data-api-base=\"\" data-chat-days=\"7\" data-related-work=\"off\" data-name=\"Jordan Sample\" data-resume-url=\"./resume/\"", page);
-        Assert.Contains("placeholder=\"Ask about Jordan Sample's experience in any language, or paste a job requirement\"", page);
+        Assert.Contains("placeholder=\"Ask in any language about Jordan Sample's experience, or paste a job requirement\"", page);
         Assert.Contains("maxlength=\"1000\"", page);
         Assert.Contains("<a href=\"./resume/\" data-nav=\"resume\">Resume</a>", page);
         Assert.Contains("<a href=\"https://www.linkedin.com/in/jordan-sample-example\" data-profile-link>LinkedIn</a>", page);

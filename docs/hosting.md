@@ -2,6 +2,8 @@
 
 OnRecord runs anywhere .NET runs: a single server, a container platform, or a cloud service. Nothing in it needs a particular cloud. This page covers what to decide when you host the chat API yourself. The examples use the made-up person in `examples/jordan-sample`.
 
+> **Globalization (ICU):** Default English records (`language: en`) work even in .NET invariant globalization mode, but non-English `profile.language` values and cross-language chat translation rely on ICU (`CultureInfo`). The repo's container images use the standard `aspnet:10.0` base with ICU included; avoid setting `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` on hosts that serve cross-language visitors.
+
 ## Where limits and the log are kept
 
 The chat API keeps two kinds of state: the usage limits (each visitor's questions and job postings in the last hour, and the site-wide daily token budget) and the conversation log. Pick a store with `Chat:Store:Provider`.
