@@ -375,6 +375,25 @@ public class CrossLanguageChatTests
     }
 
     [Fact]
+    public async Task Preserves_a_foreign_visitor_language_if_a_second_check_question_passes_the_record_language()
+    {
+        var faq = RecordQueriesTests.Knowledge().Faq.Single(f => f.Question == "Is Jordan open to relocating?").Answer;
+        const string FrenchFaq = "Jordan préfère le travail hybride dans la région de Seattle.";
+
+        var model = new ScriptedModel(
+            ScriptedModel.Check("Est-ce que Jordan est ouvert à la relocalisation ?", "fr"),
+            ScriptedModel.Check("Is Jordan open to relocating?", "en"),
+            ScriptedModel.Say(faq),
+            DeliverStatic(FrenchFaq));
+
+        var answer = await Chat(model).AskAsync(Ask("Est-ce que Jordan est ouvert à la relocalisation ?"));
+
+        Assert.Equal(FrenchFaq, answer.Answer);
+        Assert.Equal("fr", answer.Language);
+        Assert.True(answer.Translated);
+    }
+
+    [Fact]
     public void ChatInstructions_lists_non_trigger_faq_questions_and_omits_trigger_entries()
     {
         var instructions = ChatInstructions.For(RecordQueriesTests.Knowledge());

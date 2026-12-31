@@ -281,7 +281,7 @@ public sealed class AnswerVisitorQuestion
             : new ChatMessage(ChatRole.User, [new TextContent(text), new TextContent(note.Text)]));
 
         var sources = new AnswerSources(_knowledge, _wording);
-        var loop = await RunToolLoopAsync(usageRequest, messages, new EvidenceCheck(_toolbox, _wording, _unknownAnswer, text), sources, note, stats, cancellationToken).ConfigureAwait(false);
+        var loop = await RunToolLoopAsync(usageRequest, messages, new EvidenceCheck(_toolbox, _wording, _unknownAnswer, _recordLanguage, text), sources, note, stats, cancellationToken).ConfigureAwait(false);
         if (loop.BudgetSpent)
         {
             stats.FallbackReason = "budget_spent";
@@ -579,6 +579,7 @@ public sealed class AnswerVisitorQuestion
         private readonly RecordToolbox _toolbox;
         private readonly RecordWording _wording;
         private readonly string _unknownAnswer;
+        private readonly string _recordLanguage;
         private readonly HashSet<string> _required;
         private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
         private readonly HashSet<string> _candidateReplies = new(StringComparer.Ordinal);
@@ -592,11 +593,12 @@ public sealed class AnswerVisitorQuestion
         /// <summary>Normalized BCP-47 language tag reported by the model on <c>check_question</c>, or null.</summary>
         public string? VisitorLanguage { get; private set; }
 
-        public EvidenceCheck(RecordToolbox toolbox, RecordWording wording, string unknownAnswer, string question)
+        public EvidenceCheck(RecordToolbox toolbox, RecordWording wording, string unknownAnswer, string recordLanguage, string question)
         {
             _toolbox = toolbox;
             _wording = wording;
             _unknownAnswer = Normalize(unknownAnswer);
+            _recordLanguage = recordLanguage;
             _required = Keys(toolbox.CheckQuestion(question)).ToHashSet(StringComparer.Ordinal);
         }
 
@@ -631,7 +633,8 @@ public sealed class AnswerVisitorQuestion
             {
                 if (call.Arguments.TryGetProperty("visitorLanguage", out var lang)
                     && lang.ValueKind == System.Text.Json.JsonValueKind.String
-                    && LanguageTags.TryNormalizeForTranslation(lang.GetString(), out var normalizedLang))
+                    && LanguageTags.TryNormalizeForTranslation(lang.GetString(), out var normalizedLang)
+                    && (VisitorLanguage is null || LanguageTags.SameLanguageAndScript(VisitorLanguage, _recordLanguage)))
                 {
                     VisitorLanguage = normalizedLang;
                 }
