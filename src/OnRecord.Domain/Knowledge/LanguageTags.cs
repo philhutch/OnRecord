@@ -96,6 +96,48 @@ public static class LanguageTags
     }
 
     /// <summary>
+    /// Normalizes a visitor language tag emitted by the model for translation. Exact matches win; when a supported
+    /// language carries a valid BCP-47 region or script subtag not listed explicitly (such as <c>de-DE</c>,
+    /// <c>ja-JP</c>, or <c>zh-Hant-TW</c>), falls back to the nearest supported prefix (<c>de</c>, <c>ja</c>,
+    /// <c>zh-Hant</c>). Invented subtags (such as <c>en-pirate</c>) are still rejected.
+    /// </summary>
+    public static bool TryNormalizeForTranslation(string? raw, out string normalized)
+    {
+        if (TryNormalize(raw, out normalized))
+        {
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        var parts = raw.Trim().Replace('_', '-').Split('-');
+        for (var length = parts.Length - 1; length >= 1; length--)
+        {
+            if (!IsValidTrailingSubtag(parts[length]))
+            {
+                return false;
+            }
+
+            var prefix = string.Join('-', parts, 0, length);
+            if (ByTag.TryGetValue(prefix, out var info))
+            {
+                normalized = info.Canonical;
+                return true;
+            }
+        }
+
+        normalized = "";
+        return false;
+    }
+
+    private static bool IsValidTrailingSubtag(string subtag) =>
+        (subtag.Length == 2 && subtag.All(char.IsAsciiLetter))
+        || (subtag.Length == 3 && subtag.All(char.IsAsciiDigit));
+
+    /// <summary>
     /// Whether two tags share the same base language and compatible script: <c>en</c> and <c>en-GB</c> match,
     /// <c>fr</c> and <c>fr-CA</c> match, and <c>zh-Hans</c> and <c>zh-CN</c> match, while <c>zh-Hans</c> and
     /// <c>zh-Hant</c> do not.

@@ -219,7 +219,7 @@ public sealed class AnswerVisitorQuestion
             stats.FallbackReason = "max_turns";
             return new ChatAnswer(ChatOutcome.LimitReached, id, _options.LimitReachedAnswer, [])
             {
-                Language = _recordLanguage,
+                Language = LanguageTags.Default,
                 ReplyKind = ChatReplyKind.Unknown,
             };
         }
@@ -262,7 +262,7 @@ public sealed class AnswerVisitorQuestion
             // Hand back only an id that is already in the log.
             return new ChatAnswer(ChatOutcome.LimitReached, conversation?.Id, _options.LimitReachedAnswer, [])
             {
-                Language = _recordLanguage,
+                Language = LanguageTags.Default,
                 ReplyKind = ChatReplyKind.Unknown,
             };
         }
@@ -287,7 +287,7 @@ public sealed class AnswerVisitorQuestion
             stats.FallbackReason = "budget_spent";
             return new ChatAnswer(ChatOutcome.LimitReached, conversation?.Id, _options.LimitReachedAnswer, [])
             {
-                Language = _recordLanguage,
+                Language = LanguageTags.Default,
                 ReplyKind = ChatReplyKind.Unknown,
             };
         }
@@ -404,7 +404,7 @@ public sealed class AnswerVisitorQuestion
                 case ChatStopReason.TooLong:
                     stats.FallbackReason = "too_long";
                     // A cut-off answer (or a cut-off tool call) is never shown or logged as if it were complete.
-                    return new LoopResult(_options.TooLongAnswer, _options.TooLongAnswer, [], toolsCalled, _recordLanguage, ChatReplyKind.Unknown);
+                    return new LoopResult(_options.TooLongAnswer, _options.TooLongAnswer, [], toolsCalled, LanguageTags.Default, ChatReplyKind.Unknown);
                 case ChatStopReason.ToolCalls when calls.Count > 0:
                     break;
                 default:
@@ -427,7 +427,7 @@ public sealed class AnswerVisitorQuestion
                     if (!accepted)
                     {
                         stats.FallbackReason = "unbacked";
-                        return new LoopResult(_unknownAnswer, _unknownAnswer, [], toolsCalled, _recordLanguage, ChatReplyKind.Unknown);
+                        return await FallbackUnknownAsync(targetLanguage, toolsCalled, usageRequest, stats, cancellationToken).ConfigureAwait(false);
                     }
 
                     var replyKind = ClassifyReply(body);
@@ -458,10 +458,11 @@ public sealed class AnswerVisitorQuestion
                                 }
 
                                 stats.FallbackReason = "wrong_draft_language";
-                                return new LoopResult(
-                                    _unknownAnswer, _unknownAnswer, [], toolsCalled, _recordLanguage, ChatReplyKind.Unknown, DraftWrongLanguage: true);
+                                return await FallbackUnknownAsync(
+                                    targetLanguage, toolsCalled, usageRequest, stats, cancellationToken, draftWrongLanguage: true).ConfigureAwait(false);
                             default:
                                 // Budget exhaustion, model error or fidelity failure: fall back to the verified record-language draft.
+                                stats.FallbackReason ??= "translation_failed";
                                 return new LoopResult(
                                     draftAnswer, draftAnswer, draftSuggestions, toolsCalled, _recordLanguage, replyKind, Backed: true);
                         }
@@ -475,6 +476,7 @@ public sealed class AnswerVisitorQuestion
                             translatedStatic, draftAnswer, [], toolsCalled, targetLanguage!, replyKind, Backed: true, Translated: true);
                     }
 
+                    stats.FallbackReason ??= "translation_failed";
                     var fallbackSuggestions = replyKind == ChatReplyKind.SmallTalk ? [] : draftSuggestions;
                     return new LoopResult(
                         draftAnswer, draftAnswer, fallbackSuggestions, toolsCalled, _recordLanguage, replyKind, Backed: true);
@@ -503,6 +505,31 @@ public sealed class AnswerVisitorQuestion
         }
     }
 
+    private async Task<LoopResult> FallbackUnknownAsync(
+        string? targetLanguage,
+        IReadOnlyList<string> toolsCalled,
+        UsageRequest usageRequest,
+        AskStats stats,
+        CancellationToken cancellationToken,
+        bool draftWrongLanguage = false)
+    {
+        if (targetLanguage is not null && !LanguageTags.SameLanguageAndScript(targetLanguage, _recordLanguage))
+        {
+            var translated = await _translator.TranslateStaticAsync(
+                _unknownAnswer, targetLanguage, usageRequest, stats.Model, cancellationToken).ConfigureAwait(false);
+            if (translated is not null)
+            {
+                return new LoopResult(
+                    translated, _unknownAnswer, [], toolsCalled, targetLanguage, ChatReplyKind.Unknown, Translated: true, DraftWrongLanguage: draftWrongLanguage);
+            }
+
+            stats.FallbackReason ??= "translation_failed";
+        }
+
+        return new LoopResult(
+            _unknownAnswer, _unknownAnswer, [], toolsCalled, _recordLanguage, ChatReplyKind.Unknown, DraftWrongLanguage: draftWrongLanguage);
+    }
+
     private ChatReplyKind ClassifyReply(string normalizedBody)
     {
         if (normalizedBody == _normalizedUnknown)
@@ -528,8 +555,8 @@ public sealed class AnswerVisitorQuestion
         return ChatReplyKind.Record;
     }
 
-    private ChatAnswer Rejected(ConversationId? id, string message) =>
-        new(ChatOutcome.Rejected, id, message, []) { Language = _recordLanguage, ReplyKind = ChatReplyKind.Unknown };
+    private static ChatAnswer Rejected(ConversationId? id, string message) =>
+        new(ChatOutcome.Rejected, id, message, []) { Language = LanguageTags.Default, ReplyKind = ChatReplyKind.Unknown };
 
     internal static string Normalize(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 

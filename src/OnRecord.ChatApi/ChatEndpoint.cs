@@ -58,7 +58,7 @@ public static class ChatEndpoint
             return Results.Json(
                 new ChatResponseBody(conversationId?.Value, UnavailableAnswer, [], ChatOutcome.Unavailable)
                 {
-                    Language = chat.RecordLanguage,
+                    Language = OnRecord.Domain.Knowledge.LanguageTags.Default,
                 },
                 statusCode: StatusCodes.Status503ServiceUnavailable);
         }

@@ -61,6 +61,43 @@ public class LanguageTagsTests
         Assert.Equal(rtl, LanguageTags.IsRightToLeft(tag));
     }
 
+    [Theory]
+    [InlineData("de-DE", "de")]
+    [InlineData("fr-BE", "fr")]
+    [InlineData("fr-CH", "fr")]
+    [InlineData("it-IT", "it")]
+    [InlineData("ja-JP", "ja")]
+    [InlineData("ko-KR", "ko")]
+    [InlineData("nl-BE", "nl")]
+    [InlineData("es-AR", "es")]
+    [InlineData("zh-Hant-TW", "zh-Hant")]
+    [InlineData("zh-Hans-SG", "zh-Hans")]
+    [InlineData("fr-CA", "fr-CA")]
+    public void Translation_normalization_falls_back_from_unlisted_region_to_supported_prefix(string input, string expected)
+    {
+        Assert.True(LanguageTags.TryNormalizeForTranslation(input, out var normalized));
+        Assert.Equal(expected, normalized);
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("ja-JP")]
+    [InlineData("zh-Hant-TW")]
+    public void Profile_normalization_stays_strict_for_unlisted_regions(string input)
+    {
+        Assert.False(LanguageTags.TryNormalize(input, out _));
+    }
+
+    [Theory]
+    [InlineData("en-pirate")]
+    [InlineData("fr-evil")]
+    [InlineData("xx-YY")]
+    [InlineData("pirate")]
+    public void Translation_normalization_rejects_invented_subtags_and_unknown_languages(string input)
+    {
+        Assert.False(LanguageTags.TryNormalizeForTranslation(input, out _));
+    }
+
     [Fact]
     public void KnowledgeValidator_accepts_a_valid_profile_language_and_rejects_an_invalid_one()
     {

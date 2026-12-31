@@ -337,6 +337,16 @@ cases:
       language: fr
       translated: true
 
+  - name: A Japanese leaving-date question returns the role end date in Japanese
+    group: cross-language
+    question: JordanはいつFabrikamを退職しましたか？
+    expect: { route: record }
+    live:
+      answer: record
+      language: ja
+      translated: true
+      contains: ["2018"]
+
   - name: An English question with a borrowed word stays in English
     group: cross-language
     question: What roles are on Jordan's résumé?

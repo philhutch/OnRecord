@@ -1,6 +1,9 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text.Json;
 using OnRecord.Application.Chat;
 using OnRecord.Application.Queries;
+using OnRecord.Application.Telemetry;
 using OnRecord.Application.Tools;
 using OnRecord.Domain.Knowledge;
 
@@ -167,21 +170,107 @@ public class CrossLanguageChatTests
     }
 
     [Fact]
-    public async Task Falls_back_to_unknown_when_the_retry_is_still_in_the_wrong_language()
+    public async Task Falls_back_to_translated_unknown_when_the_retry_is_still_in_the_wrong_language()
     {
         var model = new ScriptedModel(
             ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }),
             ScriptedModel.Say("Oui, Jordan a utilisé Azure SQL.\nlang: fr"),
             DeliverWrongLanguage(),
             ScriptedModel.Say("Encore en français.\nlang: fr"),
-            DeliverWrongLanguage());
+            DeliverWrongLanguage(),
+            DeliverStatic("Pas dans le dossier."));
 
         var answer = await Chat(model).AskAsync(Ask("Jordan a-t-il utilisé Azure SQL ?"));
 
-        Assert.Equal("Not on record.", answer.Answer);
-        Assert.Equal("en", answer.Language);
+        Assert.Equal("Pas dans le dossier.", answer.Answer);
+        Assert.Equal("fr", answer.Language);
+        Assert.True(answer.Translated);
         Assert.True(answer.DraftWrongLanguage);
         Assert.Empty(answer.Sources);
+    }
+
+    [Fact]
+    public async Task Translates_the_unknown_fallback_when_an_unbacked_draft_carries_a_visitor_language()
+    {
+        var model = new ScriptedModel(
+            ScriptedModel.CheckAnd("Does Jordan know COBOL?", "find_evidence", new { skill = "COBOL" }),
+            ScriptedModel.Say("Jordan has no COBOL experience on file.\nlang: fr"),
+            DeliverStatic("Pas dans le dossier."));
+
+        var answer = await Chat(model).AskAsync(Ask("Jordan connaît-il COBOL ?"));
+
+        Assert.Equal(ChatOutcome.Answered, answer.Outcome);
+        Assert.Equal("Pas dans le dossier.", answer.Answer);
+        Assert.Equal("fr", answer.Language);
+        Assert.True(answer.Translated);
+        Assert.Equal(ChatReplyKind.Unknown, answer.ReplyKind);
+        Assert.Empty(answer.Sources);
+    }
+
+    [Theory]
+    [InlineData("de-DE", "de", "Ja, Jordan hat Azure SQL verwendet.")]
+    [InlineData("zh-Hant-TW", "zh-Hant", "是的，Jordan 使用過 Azure SQL。")]
+    public async Task Normalizes_unlisted_regional_tags_from_the_model_instead_of_dropping_translation(
+        string emittedTag, string expectedTag, string translated)
+    {
+        var model = new ScriptedModel(
+            ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }),
+            ScriptedModel.Say($"Yes, Jordan used Azure SQL in the order platform migration.\nlang: {emittedTag}"),
+            DeliverWork(translated));
+
+        var answer = await Chat(model).AskAsync(Ask("Azure SQL?"));
+
+        Assert.Equal(translated, answer.Answer);
+        Assert.Equal(expectedTag, answer.Language);
+        Assert.True(answer.Translated);
+    }
+
+    [Fact]
+    public async Task Records_translation_failed_fallback_reason_when_translation_fails()
+    {
+        var activities = new ConcurrentBag<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == OnRecordTelemetry.Name,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activities.Add,
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        var model = new ScriptedModel(
+            ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }),
+            ScriptedModel.Say("Yes, Jordan used Azure SQL in the order platform migration.\nlang: fr"),
+            DeliverWork("Oui, Jordan gagne 150000 dollars.")); // fails TranslationFidelity
+
+        using var root = new Activity("test.translation_failed").Start();
+        var answer = await Chat(model).AskAsync(Ask("Jordan a-t-il utilisé Azure SQL ?"));
+
+        Assert.Equal("en", answer.Language);
+        Assert.False(answer.Translated);
+        var askActivity = Assert.Single(activities, a => a.RootId == root.RootId && a.OperationName == "chat.ask");
+        Assert.Equal("translation_failed", askActivity.GetTagItem("onrecord.chat.fallback"));
+    }
+
+    [Fact]
+    public async Task Engine_authored_fallbacks_keep_english_language_even_for_a_non_english_record()
+    {
+        var arabicRecord = RecordQueriesTests.Knowledge() with
+        {
+            Profile = RecordQueriesTests.Knowledge().Profile with { Language = "ar" },
+        };
+
+        var rejected = await Chat(new ScriptedModel(), arabicRecord).AskAsync(Ask("   "));
+        Assert.Equal((ChatOutcome.Rejected, "en"), (rejected.Outcome, rejected.Language));
+
+        _guard.Allow = false;
+        var limited = await Chat(new ScriptedModel(), arabicRecord).AskAsync(Ask("مرحبا، ما هي خبرات جوردان؟"));
+        Assert.Equal((ChatOutcome.LimitReached, "en"), (limited.Outcome, limited.Language));
+        _guard.Allow = true;
+
+        var tooLongModel = new ScriptedModel(
+            new ChatModelReply([new TextContent("Cut off")], ChatStopReason.TooLong, new ChatUsage(10, 100)));
+        var tooLong = await Chat(tooLongModel, arabicRecord).AskAsync(Ask("ما هي خبرات جوردان؟"));
+        Assert.Equal((ChatOutcome.Answered, "en"), (tooLong.Outcome, tooLong.Language));
     }
 
     [Fact]

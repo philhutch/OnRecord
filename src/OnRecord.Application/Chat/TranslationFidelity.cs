@@ -46,9 +46,27 @@ internal static partial class TranslationFidelity
 
     private static List<string> ExtractUrls(string text) =>
         UrlRegex().Matches(text)
-            .Select(m => m.Value.TrimEnd('.', ',', ';', ':', '!', '?', ')', ']').ToLowerInvariant())
+            .Select(m => NormalizeUrl(m.Value.TrimEnd('.', ',', ';', ':', '!', '?', ')', ']')))
             .Where(u => u.Length > 0)
             .ToList();
+
+    /// <summary>
+    /// Lowercases only scheme and host (case-insensitive per RFC 3986), preserving exact casing in path, query, and
+    /// fragment so a translation cannot silently alter case-sensitive routes or tokens.
+    /// </summary>
+    private static string NormalizeUrl(string url)
+    {
+        var schemeEnd = url.IndexOf("://", StringComparison.Ordinal);
+        if (schemeEnd < 0)
+        {
+            return url;
+        }
+
+        var authorityEnd = url.IndexOfAny(['/', '?', '#'], schemeEnd + 3);
+        return authorityEnd < 0
+            ? url.ToLowerInvariant()
+            : url[..authorityEnd].ToLowerInvariant() + url[authorityEnd..];
+    }
 
     private static string StripEmailsAndUrls(string text) =>
         EmailRegex().Replace(UrlRegex().Replace(text, " "), " ");
@@ -118,9 +136,10 @@ internal static partial class TranslationFidelity
                 i++;
             }
 
-            // Consume one or more thousands-separated 3-digit groups ("10,000", "10 000", "10.000", "1,234,567"),
-            // locking the separator character so a trailing decimal part ("1,000.500" / "1.000,500") stays fractional,
-            // and leaving leading zeros ("0.125") and 4+-digit numbers ("2018 500") untouched.
+            // Consume one or more thousands-separated 3-digit groups ("10,000", "10 000", "10.000", "١٠٬٠٠٠",
+            // "1,234,567"), or Indian grouping ("1,00,000", "12,34,567"), locking the separator character so a
+            // trailing decimal part ("1,000.500" / "1.000,500") stays fractional, and leaving leading zeros ("0.125")
+            // and 4+-digit numbers ("2018 500") untouched.
             if (digits.Length <= 3 && digits[0] != '0'
                 && i < text.Length && IsThousandsSeparator(text[i]) && HasExactlyThreeDigitsAt(text, i + 1))
             {
@@ -134,10 +153,14 @@ internal static partial class TranslationFidelity
                     }
                 }
             }
+            else if (digits.Length <= 2 && digits[0] != '0' && TryConsumeIndianGrouping(text, ref i, digits))
+            {
+                // Consumed ",XX,...,XXX".
+            }
 
-            // Optional fractional part ("2.5" or "2,5") when not followed by another separator.
+            // Optional fractional part ("2.5", "2,5", "٩٩٫٩٥") when not followed by another separator.
             var integerPart = StripLeadingZeros(digits.ToString());
-            if (i + 1 < text.Length && text[i] is '.' or ',' && DigitValue(text[i + 1]) >= 0)
+            if (i + 1 < text.Length && text[i] is '.' or ',' or '\u066B' && DigitValue(text[i + 1]) >= 0)
             {
                 var fraction = new StringBuilder();
                 var j = i + 1;
@@ -159,7 +182,42 @@ internal static partial class TranslationFidelity
         return numbers;
     }
 
-    private static bool IsThousandsSeparator(char c) => c is ',' or '.' or ' ' or '\u00A0' or '\u202F';
+    private static bool TryConsumeIndianGrouping(string text, ref int index, StringBuilder digits)
+    {
+        var pos = index;
+        var twoDigitGroups = 0;
+        var buffered = new StringBuilder();
+
+        while (pos + 3 <= text.Length
+            && text[pos] == ','
+            && DigitValue(text[pos + 1]) is >= 0 and var d1
+            && DigitValue(text[pos + 2]) is >= 0 and var d2
+            && pos + 3 < text.Length
+            && text[pos + 3] == ',')
+        {
+            buffered.Append((char)('0' + d1));
+            buffered.Append((char)('0' + d2));
+            pos += 3;
+            twoDigitGroups++;
+        }
+
+        if (twoDigitGroups == 0 || pos >= text.Length || text[pos] != ',' || !HasExactlyThreeDigitsAt(text, pos + 1))
+        {
+            return false;
+        }
+
+        pos++;
+        for (var k = 0; k < 3; k++)
+        {
+            buffered.Append((char)('0' + DigitValue(text[pos++])));
+        }
+
+        digits.Append(buffered);
+        index = pos;
+        return true;
+    }
+
+    private static bool IsThousandsSeparator(char c) => c is ',' or '.' or ' ' or '\u00A0' or '\u202F' or '\u066C';
 
     private static bool HasExactlyThreeDigitsAt(string text, int start) =>
         start + 3 <= text.Length
@@ -183,6 +241,6 @@ internal static partial class TranslationFidelity
     [GeneratedRegex(@"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", RegexOptions.CultureInvariant)]
     private static partial Regex EmailRegex();
 
-    [GeneratedRegex(@"https?://[^\s<>""'\)\]]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"https?://[^\s\x00-\x20\x7F-\uFFFF<>""'\)\]]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UrlRegex();
 }

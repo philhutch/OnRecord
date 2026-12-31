@@ -28,6 +28,25 @@ public class TranslationFidelityTests
     {
         Assert.True(TranslationFidelity.IsPreserved("Joined in 2018 with 05 engineers.", "انضم في ٢٠١٨ مع 5 مهندسين."));
         Assert.True(TranslationFidelity.IsPreserved("Joined in 2018.", "２０１８年に入社しました。"));
+        Assert.True(TranslationFidelity.IsPreserved("Handled 10,000 requests at 99.95% uptime.", "عالج ١٠٬٠٠٠ طلب بنسبة تشغيل ٩٩٫٩٥٪."));
+        Assert.True(TranslationFidelity.IsPreserved("Served 100,000 users across 1,234,567 events.", "1,00,000 उपयोगकर्ताओं और 12,34,567 इवेंट्स को संभाला।"));
+    }
+
+    [Theory]
+    [InlineData("See https://example.com/work for more.", "詳しくはhttps://example.com/workをご覧ください。")]
+    [InlineData("See https://example.com/work.", "请参阅 https://example.com/work。")]
+    [InlineData("See HTTPS://EXAMPLE.COM/Work for more.", "Voir https://example.com/Work pour plus de détails.")]
+    public void Preserves_urls_adjacent_to_cjk_text_and_ignores_scheme_and_host_case(string source, string target)
+    {
+        Assert.True(TranslationFidelity.IsPreserved(source, target));
+    }
+
+    [Theory]
+    [InlineData("See https://example.com/Work.", "Voir https://example.com/work.")]
+    [InlineData("Download https://example.com/Resume.pdf?token=AbC123", "Télécharger https://example.com/resume.pdf?token=abc123")]
+    public void Rejects_urls_whose_path_or_query_casing_changed(string source, string target)
+    {
+        Assert.False(TranslationFidelity.IsPreserved(source, target));
     }
 
     [Fact]

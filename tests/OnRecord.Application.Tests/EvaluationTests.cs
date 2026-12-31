@@ -344,11 +344,16 @@ public class LiveEvaluatorTests
             new ChatModelReply(
                 [new ToolCallContent("t2", AnswerTranslator.ToolName, System.Text.Json.JsonSerializer.SerializeToElement(new { in_record_language = false }))],
                 ChatStopReason.ToolCalls,
+                new ChatUsage(30, 10)),
+            new ChatModelReply(
+                [new ToolCallContent("t3", AnswerTranslator.ToolName, System.Text.Json.JsonSerializer.SerializeToElement(new { answer = "Pas dans le dossier." }))],
+                ChatStopReason.ToolCalls,
                 new ChatUsage(30, 10)));
 
         var wrongDraft = await Evaluator(wrongDraftModel).RunAsync(Live("Jordan a-t-il utilisé Azure SQL ?", QuestionRoute.Record, null, Expect()));
 
         Assert.Contains("The draft answer was not written in the record's language.", wrongDraft.Failures);
+        Assert.Equal("Pas dans le dossier.", wrongDraft.Answer);
     }
 
     private sealed class CancellingModel(CancellationTokenSource cancel) : Ports.IChatModel

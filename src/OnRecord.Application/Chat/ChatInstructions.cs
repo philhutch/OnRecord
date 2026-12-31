@@ -136,7 +136,7 @@ public static class ChatInstructions
             if (trimmed.StartsWith(LanguageMarker, StringComparison.OrdinalIgnoreCase))
             {
                 var candidate = trimmed[LanguageMarker.Length..].Trim();
-                if (language is null && LanguageTags.TryNormalize(candidate, out var normalized))
+                if (language is null && LanguageTags.TryNormalizeForTranslation(candidate, out var normalized))
                 {
                     language = normalized;
                 }
