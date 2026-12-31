@@ -27,6 +27,7 @@ public static class OnRecordTelemetry
         RecordToolText.FindEvidence,
         RecordToolText.MatchRequirements,
         RecordToolText.CheckQuestion,
+        RecordToolText.SearchRecord,
     };
 
     public static string SanitizeToolName(string? toolName) =>

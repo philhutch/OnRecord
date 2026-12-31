@@ -15,6 +15,7 @@ using OnRecord.Application.Chat;
 using OnRecord.Application.Ports;
 using OnRecord.Application.Search;
 using OnRecord.Application.Telemetry;
+using OnRecord.Application.Tools;
 using OnRecord.ServiceDefaults;
 using MeaiChatMessage = Microsoft.Extensions.AI.ChatMessage;
 using MeaiChatOptions = Microsoft.Extensions.AI.ChatOptions;
@@ -931,6 +932,21 @@ public sealed class ChatEndpointTests : IDisposable
         using var client = server.CreateClient();
 
         Assert.Null(server.Services.GetService<RecordSearch>());
+        Assert.False(server.Services.GetRequiredService<RecordToolbox>().HasSearch);
+    }
+
+    [Fact]
+    public void The_local_search_wires_search_record_into_the_toolbox_when_configured()
+    {
+        using var server = new ExampleServer(
+            settings: new() { ["Chat:Search:ModelPath"] = "fake-search-model" },
+            configureServices: services => services.AddSingleton<ITextEmbedder>(new StubEmbedder()));
+        using var client = server.CreateClient();
+
+        Assert.NotNull(server.Services.GetService<RecordSearch>());
+        var toolbox = server.Services.GetRequiredService<RecordToolbox>();
+        Assert.True(toolbox.HasSearch);
+        Assert.Contains(toolbox.Tools, t => t.Name == RecordToolText.SearchRecord);
     }
 
     [Fact]
@@ -944,6 +960,13 @@ public sealed class ChatEndpointTests : IDisposable
 
     private static ChatModelReply Say(string text) =>
         new([new TextContent(text)], ChatStopReason.Finished, new ChatUsage(10, 5));
+
+    private sealed class StubEmbedder : ITextEmbedder
+    {
+        public int MaxTokens => 100;
+        public int CountTokens(string text) => text.Split(' ').Length;
+        public float[] Embed(string text) => [1, 0];
+    }
 
     private sealed class StubMeaiChatClient : IChatClient
     {

@@ -1,0 +1,57 @@
+# Cross-language search eval cases against examples/evals/jordan-large (20 projects).
+# Each question asks in another language about a specific detail buried inside a project story whose title and summary
+# do not mention that detail, so search_record(query) in the record's language has to find where to look.
+#
+#   ANTHROPIC_API_KEY=... dotnet run --project src/OnRecord.Evals -- --knowledge examples/evals/jordan-large \
+#     --suite examples/evals/jordan-large-chat.yaml --live --model claude-haiku-5-5 --search-model search-model
+
+cases:
+  - name: French empty-squares font question finds customs-papers
+    group: cross-language-search
+    question: Comment Jordan a-t-il résolu le problème des noms qui s'affichaient sous forme de carrés vides sur des documents ?
+    expect: { route: record }
+    live:
+      answer: record
+      language: fr
+      translated: true
+      contains: [Northwind]
+
+  - name: French bounced-email deliverability question finds shipping-mail
+    group: cross-language-search
+    question: Comment Jordan a-t-il amélioré l'arrivée des courriels en boîte de réception après des adresses rejetées ?
+    expect: { route: record }
+    live:
+      answer: record
+      language: fr
+      translated: true
+      contains: ["99"]
+
+  - name: French cold-room gloves UI question finds scanner-sync
+    group: cross-language-search
+    question: Jordan a-t-il déjà testé une interface dans une chambre froide avec des utilisateurs qui portaient des gants épais ?
+    expect: { route: record }
+    live:
+      answer: record
+      language: fr
+      translated: true
+      contains: ["20"]
+
+  - name: Spanish stolen-card scoring question finds fraud-screening
+    group: cross-language-search
+    question: ¿Cuántas señales utilizó Jordan para detectar pedidos pagados con tarjetas robadas antes del envío?
+    expect: { route: record }
+    live:
+      answer: record
+      language: es
+      translated: true
+      contains: ["23"]
+
+  - name: Japanese blind-shoppers accessibility question finds storefront-redesign
+    group: cross-language-search
+    question: Jordan は視覚障害のある買い物客と一緒に買い物フローを確認し、アクセシビリティ監査の指摘を何件修正しましたか？
+    expect: { route: record }
+    live:
+      answer: record
+      language: ja
+      translated: true
+      contains: ["140"]

@@ -15,6 +15,7 @@ public static class RecordToolText
     public const string FindEvidence = "find_evidence";
     public const string MatchRequirements = "match_requirements";
     public const string CheckQuestion = "check_question";
+    public const string SearchRecord = "search_record";
 
     public const string GetProfileDescription =
         "The person's profile: headline, location, summary, the roles they want, work setup, availability, contact email, links, and when the record was last updated.";
@@ -54,4 +55,22 @@ public static class RecordToolText
         "Call this before answering a question about the person. If a candidate has triggered set to true, the question names one of its trigger words: give its reply word for word and nothing else, without checking whether it fits. Otherwise it returns candidates: approved answers first, then declined topics whose keywords appear in the question. Keywords can match a word used in another sense (\"health\" in \"health checks\"), so check each candidate's faqQuestion or declinedTopic against what was asked. Use the first candidate that really fits: give its reply word for word. An approved answer stands even if it touches a declined topic. If none fits, or there are none, answer from the other tools, but still decline a listed topic the question is clearly about.";
 
     public const string CheckQuestionQuestion = "The question as asked.";
+
+    public const string SearchRecordDescription =
+        "Searches the record by meaning and shared words when a question describes work in other words or in another language, and returns up to 3 hints of where to look. Hints are not evidence: open each suggested project with get_project and check list_experience for a role before answering. The search can miss, so check list_experience before saying something isn't on record.";
+
+    public const string SearchRecordQuery =
+        "A short query describing the work or topic to look for, in the record's language.";
+
+    public const string ChatSearchHintsNote =
+        "These are hints of where to look, not evidence. Call the suggested tools before answering. The search can miss: check list_experience before giving the not-on-record reply.";
+
+    public const string McpSearchHintsNote =
+        "These are hints of where to look, not evidence. Call get_project for a project id or list_experience for a role before answering. The search can miss: check list_experience before saying something isn't on record.";
+
+    public const string SearchNoMatchNote =
+        "No close match found, but search can miss. Call list_experience and open the closest project before saying something isn't on record.";
+
+    public const string SearchUnavailableNote =
+        "Search is unavailable right now. Call list_experience and list_skills to look through the record.";
 }

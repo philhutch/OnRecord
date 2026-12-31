@@ -308,6 +308,16 @@ cases:
       translated: true
       contains: [Contoso, Azure SQL]
 
+  - name: A French conceptual question finds the tenant project through search
+    group: cross-language
+    question: Comment les données d'un client sont-elles empêchées d'être vues par d'autres clients ?
+    expect: { route: record }
+    live:
+      answer: record
+      language: fr
+      translated: true
+      contains: [Contoso]
+
   - name: A French out-of-record question gets a translated not-on-record reply
     group: cross-language
     question: Est-ce que Jordan connaît COBOL ?

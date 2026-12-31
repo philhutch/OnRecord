@@ -40,6 +40,17 @@ public sealed class EvalCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Tier_1_passes_for_the_large_chat_suite_without_a_model()
+    {
+        var largeChatSuite = Path.Combine(AppContext.BaseDirectory, "examples", "evals", "jordan-large-chat.yaml");
+
+        var code = await Run("--knowledge", LargeKnowledge, "--suite", largeChatSuite);
+
+        Assert.Equal(EvalCommand.Success, code);
+        Assert.Matches(@"Tier 1 \(deterministic\): (\d+) of \1 passed", _output.ToString());
+    }
+
+    [Fact]
     public async Task Live_stops_when_the_search_model_is_missing()
     {
         var code = await Run("--knowledge", Knowledge, "--suite", Suite, "--live", "--model", "claude-test", "--search-model", _scratch);

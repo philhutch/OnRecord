@@ -38,7 +38,7 @@ public sealed class LiveEvaluator
         _knowledge = knowledge ?? throw new ArgumentNullException(nameof(knowledge));
         _queries = new RecordQueries(knowledge);
         _model = new CountingChatModel(model);
-        _chat = new AnswerVisitorQuestion(_model, new RecordToolbox(_queries, knowledge), usageGuard, log, knowledge, options, search: search);
+        _chat = new AnswerVisitorQuestion(_model, new RecordToolbox(_queries, knowledge, search: search), usageGuard, log, knowledge, options, search: search);
         _approvedReplies = knowledge.Faq.Select(f => f.Answer)
             .Concat(knowledge.Policy.SmallTalk.Select(s => s.Reply))
             .Select(EvalLookups.Normalize)

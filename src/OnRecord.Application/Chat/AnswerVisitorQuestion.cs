@@ -133,7 +133,7 @@ public sealed class AnswerVisitorQuestion
         _gates = gates ?? new ConversationGates();
         _recordLanguage = LanguageTags.TryNormalize(knowledge.Profile.Language, out var lang) ? lang : LanguageTags.Default;
         _translator = new AnswerTranslator(_model, knowledge);
-        _instructions = ChatInstructions.For(knowledge, options.ExtraInstructions, options.MaxSuggestions);
+        _instructions = ChatInstructions.For(knowledge, options.ExtraInstructions, options.MaxSuggestions, hasSearch: _toolbox.HasSearch);
         _unknownAnswer = knowledge.Policy.UnknownAnswer;
         _normalizedUnknown = Normalize(_unknownAnswer);
         _wording = new RecordWording(knowledge);
@@ -342,16 +342,16 @@ public sealed class AnswerVisitorQuestion
     {
         if (_search is null || _toolbox.CheckQuestion(question).Candidates.Count > 0)
         {
-            return HintNote.None;
+            return _toolbox.HasSearch ? HintNote.Empty(_knowledge) : HintNote.None;
         }
 
         if (!_search.TryFind(question, out var hints))
         {
-            return HintNote.None;
+            return _toolbox.HasSearch ? HintNote.Empty(_knowledge) : HintNote.None;
         }
 
         stats.SearchHints = hints.Count;
-        return new HintNote(_knowledge, hints, _toolbox.SkillsNamedIn(question));
+        return new HintNote(_knowledge, hints, _toolbox.SkillsNamedIn(question), _toolbox.HasSearch);
     }
 
     private sealed class AskStats
@@ -493,7 +493,7 @@ public sealed class AnswerVisitorQuestion
             {
                 toolsCalled.Add(call.Name);
                 stats.ToolCalls++;
-                var (result, value) = _toolbox.Execute(note.Resolve(call));
+                var (result, value) = _toolbox.Execute(note.Resolve(call), note);
                 evidence.Add(call, result, value);
                 sources.Add(value);
                 results.Add(result);
@@ -605,7 +605,8 @@ public sealed class AnswerVisitorQuestion
         /// <summary>Adds one lookup: what the model was sent, and the lookup's own result object (null on an error).</summary>
         public void Add(ToolCallContent call, ToolResultContent result, object? value)
         {
-            if (result.IsError)
+            // A search hint is never evidence: only a deterministic lookup backs a claim.
+            if (result.IsError || call.Name == RecordToolText.SearchRecord)
             {
                 return;
             }

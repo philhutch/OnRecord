@@ -10,7 +10,7 @@ public static class ChatInstructions
     /// <summary>Lines that start with this marker, at the end of an answer, are follow-up suggestions.</summary>
     public const string SuggestionMarker = ">>";
 
-    public static string For(KnowledgeBase knowledge, string? extraInstructions = null, int maxSuggestions = 3)
+    public static string For(KnowledgeBase knowledge, string? extraInstructions = null, int maxSuggestions = 3, bool hasSearch = false)
     {
         ArgumentNullException.ThrowIfNull(knowledge);
         var name = knowledge.Profile.Name;
@@ -32,6 +32,10 @@ public static class ChatInstructions
         text.AppendLine("Call check_question first for every question. It returns candidates by keyword; use the first whose faqQuestion or declinedTopic really fits what was asked, and give its reply word for word. An approved answer stands even if it touches a declined topic.");
         text.AppendLine("An approved answer fits only when its faqQuestion asks the same thing as the visitor; a shared keyword isn't enough. When the visitor asks about one project, skill, employer or piece of work that an approved answer only mentions in passing, don't give that answer. Look the subject up instead: find_evidence for a skill, get_project for a project, and list_experience for an employer or role (then get_project on a project id it returns for details). Answer from what they return. A declinedTopic still applies whenever the question is about that topic.");
         text.AppendLine("For a question about one skill, call find_evidence with the record's name or an alias for it. If you aren't sure how the record words a skill, or find_evidence says NotOnRecord, check list_skills before saying it isn't on record.");
+        if (hasSearch)
+        {
+            text.AppendLine($"When a question describes work in other words — especially if the visitor wrote in another language and the automatic search note missed, or on a follow-up — you can call {RecordToolText.SearchRecord} with a short {recordLanguageName} query to get hints of where to look. Hints are not evidence: open each suggested project with {RecordToolText.GetProject} (or call {RecordToolText.ListExperience} for a role) before answering.");
+        }
         text.AppendLine(RelatedWorkText.AnswerInstructions(name));
         text.AppendLine("For a job description, split it into one technology or ability per requirement and call match_requirements.");
         text.AppendLine("In each match, check each skill's name, matchedTerm and note: a broad name such as \"Azure\" can match only part of a longer requirement. Don't claim more than the match shows.");
