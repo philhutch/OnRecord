@@ -18,8 +18,8 @@ public static class TermMatcher
 
     /// <summary>
     /// Every position where <paramref name="term"/> appears as a whole term. When <paramref name="matchCase"/> is
-    /// true, letter casing must match, and a sentence-case word (such as "React") at the start of a sentence counts
-    /// only when what follows looks like a name or list rather than prose ("React or Vue", not "React quickly...").
+    /// true, letter casing must match, and a sentence-case word (such as "React") at the start of a sentence is
+    /// skipped when the following word shows ordinary prose ("React quickly...", "Authorization to work...").
     /// </summary>
     public static IEnumerable<int> IndexesOfTerm(string text, string term, bool matchCase = false)
     {
@@ -38,7 +38,7 @@ public static class TermMatcher
             var end = index + term.Length;
             if (StartsCleanly(text, index, term)
                 && EndsCleanly(text, end, term)
-                && (!sentenceCaseWord || !IsAtSentenceStart(text, index) || FollowedByNameContext(text, end)))
+                && (!sentenceCaseWord || !IsAtSentenceStart(text, index) || !FollowedByProse(text, end)))
             {
                 yield return index;
             }
@@ -82,18 +82,24 @@ public static class TermMatcher
     }
 
     /// <summary>
-    /// Words that commonly follow a skill name at the start of a posting requirement ("React experience",
-    /// "React developer", "React is a plus", "React or Vue") rather than starting an ordinary prose sentence.
+    /// Words directly after a sentence-start word that show ordinary prose ("Authorization to work", "Go the extra mile",
+    /// "Go above and beyond", "Go out of your way", "Authorization for...") rather than a skill requirement.
     /// </summary>
-    private static readonly HashSet<string> FollowingSkillWords = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> ProseFollowingWords = new(StringComparer.OrdinalIgnoreCase)
     {
-        "and", "or",
-        "experience", "developer", "developers", "development", "engineer", "engineers", "engineering",
-        "skill", "skills", "knowledge", "expertise", "proficiency", "background", "familiarity",
-        "required", "preferred", "essential", "mandatory", "recommended",
-        "is", "with", "in",
-        "apps", "applications", "components", "frontend", "framework", "library", "stack", "projects",
+        "to", "the", "above", "beyond", "out", "for",
     };
+
+    /// <summary>
+    /// Requirement qualifiers that follow an "-ly" adverb after a skill name ("React strongly preferred",
+    /// "React strictly required", "React highly recommended", "React strongly desired").
+    /// </summary>
+    private static readonly HashSet<string> RequirementQualifiers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "preferred", "required", "recommended", "desired",
+    };
+
+    private static bool IsHorizontalWhitespace(char c) => char.IsWhiteSpace(c) && c is not ('\r' or '\n');
 
     /// <summary>
     /// A single word whose casing could come from ordinary sentence-start capitalization (such as "React", "Go",
@@ -110,7 +116,7 @@ public static class TermMatcher
         }
 
         var pos = index - 1;
-        while (pos >= 0 && text[pos] is ' ' or '\t' or '"' or '\'' or '\u201C' or '\u2018' or '(' or '[' or '*' or '_' or '`')
+        while (pos >= 0 && (IsHorizontalWhitespace(text[pos]) || text[pos] is '"' or '\'' or '\u201C' or '\u2018' or '(' or '[' or '*' or '_' or '`'))
         {
             pos--;
         }
@@ -126,7 +132,7 @@ public static class TermMatcher
     {
         var lineStart = index == 0 ? 0 : text.LastIndexOfAny(['\n', '\r'], index - 1) + 1;
         var pos = lineStart;
-        while (pos < index && text[pos] is ' ' or '\t')
+        while (pos < index && IsHorizontalWhitespace(text[pos]))
         {
             pos++;
         }
@@ -159,15 +165,9 @@ public static class TermMatcher
         return true;
     }
 
-    private static bool FollowedByNameContext(string text, int end)
+    private static bool FollowedByProse(string text, int end)
     {
-        // Closing quote directly after the single word ("React" framework).
-        if (end < text.Length && text[end] is '"' or '\'' or '\u201D' or '\u2019')
-        {
-            return true;
-        }
-
-        // Skip closing inline formatting ("**React**", "`React` experience") attached directly to the word.
+        // Skip closing inline formatting ("**React** quickly") attached directly to the word.
         var afterTerm = end;
         while (afterTerm < text.Length && text[afterTerm] is '*' or '_' or '`')
         {
@@ -175,7 +175,7 @@ public static class TermMatcher
         }
 
         var next = afterTerm;
-        while (next < text.Length && text[next] is ' ' or '\t')
+        while (next < text.Length && IsHorizontalWhitespace(text[next]))
         {
             next++;
         }
@@ -183,35 +183,23 @@ public static class TermMatcher
         var hadSpace = next > afterTerm;
         if (next == text.Length || text[next] is '\r' or '\n')
         {
-            return true;
+            return false;
         }
 
-        var ch = text[next];
-        if (ch is ',' or '/' or ';' or ':' or '|' or '&' or '+' or '(' or ')' or '[' or ']' or '\u2014' or '\u2013')
-        {
-            return true;
-        }
-
-        // Spaced dash separator ("React - 3+ years"), not a hyphenated compound ("Go-to-market").
-        if (hadSpace && ch == '-' && (next + 1 == text.Length || char.IsWhiteSpace(text[next + 1])))
-        {
-            return true;
-        }
-
-        // Sentence-ending punctuation at the end of the line ("React.").
-        if (ch is '.' or '!' or '?' && (next + 1 == text.Length || text[next + 1] is '\r' or '\n'))
-        {
-            return true;
-        }
-
-        // Version number ("React 18", "Go 1.22").
-        if (hadSpace && char.IsDigit(ch))
-        {
-            return true;
-        }
-
-        // Conjunction or posting word ("React or Vue", "React experience", "React developer", "React is a plus").
+        // Hyphenated compound ("Go-to-market"): inspect the word right after the hyphen.
         if (!hadSpace)
+        {
+            if (text[next] == '-' && next + 1 < text.Length && char.IsLetter(text[next + 1]))
+            {
+                next++;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        if (!char.IsLetter(text[next]))
         {
             return false;
         }
@@ -222,6 +210,31 @@ public static class TermMatcher
             wordEnd++;
         }
 
-        return wordEnd > next && FollowingSkillWords.Contains(text[next..wordEnd]);
+        var word = text[next..wordEnd];
+        if (ProseFollowingWords.Contains(word))
+        {
+            return true;
+        }
+
+        if (word.Length >= 4
+            && word.EndsWith("ly", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(word, "only", StringComparison.OrdinalIgnoreCase))
+        {
+            var afterAdverb = wordEnd;
+            while (afterAdverb < text.Length && (IsHorizontalWhitespace(text[afterAdverb]) || text[afterAdverb] is '*' or '_' or '`'))
+            {
+                afterAdverb++;
+            }
+
+            var qualifierEnd = afterAdverb;
+            while (qualifierEnd < text.Length && char.IsLetterOrDigit(text[qualifierEnd]))
+            {
+                qualifierEnd++;
+            }
+
+            return qualifierEnd == afterAdverb || !RequirementQualifiers.Contains(text[afterAdverb..qualifierEnd]);
+        }
+
+        return false;
     }
 }

@@ -69,7 +69,7 @@ An alias is another name for the same thing, such as `oidc` for OpenID Connect. 
     evidence: [reporting-api]
 ```
 
-In a job posting or `match_requirements` call, a `matchCase` name counts only when written with the same casing: `REST` matches "SOAP and REST" and "REST, GraphQL or gRPC", not "the rest of the team" or "Rest of the team". A single sentence-case word (such as `React` or `Authorization`) at the start of a line or sentence counts only when followed by list or name punctuation (comma, slash, bracket, colon, spaced dash), a version number, "and"/"or", common requirement words ("experience", "developer", "skills", "is", and similar), or the end of the line — so "React or Vue", "React experience" and "React is a plus" match, while "React quickly when something breaks" doesn't. Direct lookups (`find_evidence`) and chat questions ("what react work has Jordan done?") still ignore case; in chat that can occasionally trigger an extra search hint on an ordinary word (such as "the rest of Jordan's career"), which is only a lookup hint and never evidence.
+In a job posting or `match_requirements` call, a `matchCase` name counts only when written with the same casing: `REST` matches "SOAP and REST" and "REST, GraphQL or gRPC", not "the rest of the team" or "Rest of the team". A single sentence-case word (such as `React`, `Authorization` or `Go`) at the start of a line or sentence still counts unless the word right after it shows ordinary prose (such as "to", "the", "for", "above", "beyond", "out", or a "-ly" adverb like "quickly" unless followed by "preferred", "required", "recommended" or "desired") — so "React or Vue", "React experience", "React hooks" and "React strongly preferred" match, while "React quickly when something breaks", "Go the extra mile" and "Authorization to work in the US" don't. Direct lookups (`find_evidence`) and chat questions ("what react work has Jordan done?") still ignore case; in chat that can occasionally trigger an extra search hint on an ordinary word (such as "the rest of Jordan's career"), which is only a lookup hint and never evidence.
 
 ## faq.yaml
 
@@ -135,7 +135,7 @@ Requirements and questions are matched against skill names and aliases as whole 
 - A longer name wins over a shorter one inside it: "Azure SQL" matches the Azure SQL skill, not also an `azure` or `sql` alias.
 - Each matched skill has its own status, because one requirement can name a skill that a project shows and one that none does. "Azure SQL on Kubernetes" is `Evidenced` as a whole, through Azure SQL, while Kubernetes in it is `ListedWithoutEvidence`.
 - A broad alias matches any phrase that contains it: `azure` matches "Azure Kubernetes Service". Each match says which words matched and carries the skill's `note`, so the caller can tell that only "Azure" did. Keep broad aliases when people really use them (a plain "Azure" requirement should still find your Azure work), and use `note` to say what they cover.
-- Names listed in a skill's `matchCase` field match in postings and requirements only with the same letter casing (and sentence-case words at the start of a sentence only when followed by name/list context), while `find_evidence` and chat questions still ignore case.
+- Names listed in a skill's `matchCase` field match in postings and requirements only with the same letter casing (skipping sentence-case words at the start of a sentence when the next word shows ordinary prose), while `find_evidence` and chat questions still ignore case.
 
 ## What never goes in this folder
 

@@ -349,8 +349,20 @@ public class RecordQueriesTests
             "Work with the rest of the team",
             "Rest of the team is remote",
             "React or Vue",
+            "React\u00A0or\u00A0Vue",
             "React experience",
+            "React\u00A0experience",
             "React developer",
+            "React hooks",
+            "React UI development",
+            "React front-end work",
+            "React programming",
+            "React hands-on experience",
+            "React strongly preferred",
+            "React nice to have",
+            "React would be a plus",
+            "React 18",
+            "React\u00A018",
             "React skills required",
             "React is a plus",
             "Senior React developer",
@@ -382,16 +394,28 @@ public class RecordQueriesTests
                 EvidenceStatus.Evidenced,
                 EvidenceStatus.Evidenced,
                 EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
+                EvidenceStatus.Evidenced,
             ],
             matched.Requirements.Select(r => r.Status));
 
         Assert.Equal(("React", (string?)null), (matched.Requirements[8].Skills[0].Name, matched.Requirements[8].Skills[0].MatchedTerm));
-        Assert.Equal(("React", (string?)null), (matched.Requirements[9].Skills[0].Name, matched.Requirements[9].Skills[0].MatchedTerm));
-        Assert.Equal(("REST APIs", "REST"), (matched.Requirements[14].Skills[0].Name, matched.Requirements[14].Skills[0].MatchedTerm));
-        Assert.Equal(("REST APIs", "REST"), (matched.Requirements[15].Skills[0].Name, matched.Requirements[15].Skills[0].MatchedTerm));
-        Assert.Equal(("React", "react.js"), (matched.Requirements[16].Skills[0].Name, matched.Requirements[16].Skills[0].MatchedTerm));
-        Assert.Equal(("REST APIs", "REST API"), (matched.Requirements[17].Skills[0].Name, matched.Requirements[17].Skills[0].MatchedTerm));
-        Assert.Equal(("Authorization", (string?)null), (matched.Requirements[18].Skills[0].Name, matched.Requirements[18].Skills[0].MatchedTerm));
+        Assert.Equal(("React", (string?)null), (matched.Requirements[10].Skills[0].Name, matched.Requirements[10].Skills[0].MatchedTerm));
+        Assert.Equal(("REST APIs", "REST"), (matched.Requirements[26].Skills[0].Name, matched.Requirements[26].Skills[0].MatchedTerm));
+        Assert.Equal(("REST APIs", "REST"), (matched.Requirements[27].Skills[0].Name, matched.Requirements[27].Skills[0].MatchedTerm));
+        Assert.Equal(("React", "react.js"), (matched.Requirements[28].Skills[0].Name, matched.Requirements[28].Skills[0].MatchedTerm));
+        Assert.Equal(("REST APIs", "REST API"), (matched.Requirements[29].Skills[0].Name, matched.Requirements[29].Skills[0].MatchedTerm));
+        Assert.Equal(("Authorization", (string?)null), (matched.Requirements[30].Skills[0].Name, matched.Requirements[30].Skills[0].MatchedTerm));
 
         Assert.Empty(queries.MatchLine("React quickly when something breaks").Places);
         Assert.Empty(queries.MatchLine("Valid work authorization").Places);
