@@ -86,7 +86,7 @@ public class MatchJobPostingTests
         };
         const string text = """
             Requirements
-            - React quickly when something breaks
+            - Ability to react quickly when something breaks
             - Valid work authorization
             - React or Vue
             - SOAP and REST

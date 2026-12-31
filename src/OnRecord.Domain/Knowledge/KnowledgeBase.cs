@@ -80,8 +80,8 @@ public sealed record Skill(
 {
     /// <summary>
     /// Names for this skill (its own name, or additional names not in <see cref="Aliases"/>) that match in free text
-    /// only when written like a name with the same letter casing, so an ordinary word such as "React" or "REST" isn't
-    /// matched in ordinary prose. Direct lookups by skill name still ignore case.
+    /// only with the exact same letter casing, so an ordinary word such as "REST" or "authorization" isn't matched
+    /// when written in lowercase. Direct lookups by skill name still ignore case.
     /// </summary>
     public IReadOnlyList<string> MatchCase { get; init; } = [];
 
