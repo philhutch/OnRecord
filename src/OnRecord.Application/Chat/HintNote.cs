@@ -27,7 +27,7 @@ internal sealed class HintNote
     private readonly Dictionary<string, string> _projects = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The reference assigned to each project id in this turn, so repeated hints reuse the same reference.</summary>
-    private readonly Dictionary<string, string> _referencesByProject = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _referencesByProject = new(StringComparer.Ordinal);
 
     /// <summary>Project ids and titles already in the record, so generated references never shadow a real project.</summary>
     private readonly HashSet<string> _taken;
@@ -93,7 +93,7 @@ internal sealed class HintNote
         }
 
         text.Append(hasSearchTool
-            ? $"If the question describes a kind of work and the other lookups don't answer it, call {RecordToolText.SearchRecord} with a short query in the record's language or call list_experience and open the closest project before giving the not-on-record reply. Don't mention this note."
+            ? $"If the question describes a kind of work and the other lookups don't answer it, call {RecordToolText.SearchRecord} with a short query in the record's language when the visitor wrote in another language or asks a follow-up, or call list_experience and open the closest project before giving the not-on-record reply. Don't mention this note."
             : "If the question describes a kind of work and the other lookups don't answer it, call list_experience and open the closest project before giving the not-on-record reply. Don't mention this note.");
         foreach (var call in skillCalls)
         {

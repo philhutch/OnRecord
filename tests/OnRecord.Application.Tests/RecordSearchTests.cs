@@ -501,6 +501,29 @@ public class RecordSearchTests
     }
 
     [Fact]
+    public void Preserves_case_sensitive_project_ids_in_search_references()
+    {
+        var knowledge = Knowledge() with
+        {
+            Projects =
+            [
+                new Project("reports", "Lowercase reports", "contoso", null, null, [], "First.", ""),
+                new Project("REPORTS", "Uppercase reports", "contoso", null, null, [], "Second.", ""),
+            ],
+        };
+        var note = HintNote.Empty(knowledge);
+
+        var firstRef = note.RegisterProject("reports");
+        var secondRef = note.RegisterProject("REPORTS");
+
+        Assert.Equal("search-match-1", firstRef);
+        Assert.Equal("search-match-2", secondRef);
+        Assert.Equal(firstRef, note.RegisterProject("reports"));
+        Assert.Equal("reports", note.Resolve(new ToolCallContent("1", RecordToolText.GetProject, JsonSerializer.SerializeToElement(new { idOrTitle = firstRef }))).Arguments.GetProperty("idOrTitle").GetString());
+        Assert.Equal("REPORTS", note.Resolve(new ToolCallContent("2", RecordToolText.GetProject, JsonSerializer.SerializeToElement(new { idOrTitle = secondRef }))).Arguments.GetProperty("idOrTitle").GetString());
+    }
+
+    [Fact]
     public async Task Search_record_alone_never_backs_an_answer()
     {
         var (chat, _) = Chat(

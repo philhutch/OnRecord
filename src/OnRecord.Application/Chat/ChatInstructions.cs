@@ -34,7 +34,7 @@ public static class ChatInstructions
         text.AppendLine("For a question about one skill, call find_evidence with the record's name or an alias for it. If you aren't sure how the record words a skill, or find_evidence says NotOnRecord, check list_skills before saying it isn't on record.");
         if (hasSearch)
         {
-            text.AppendLine($"When a question describes work in other words — especially if the visitor wrote in another language and the automatic search note missed, or on a follow-up — you can call {RecordToolText.SearchRecord} with a short {recordLanguageName} query to get hints of where to look. Hints are not evidence: open each suggested project with {RecordToolText.GetProject} (or call {RecordToolText.ListExperience} for a role) before answering.");
+            text.AppendLine($"The automatic search already runs on the visitor's message. Call {RecordToolText.SearchRecord} (with a short {recordLanguageName} query) only when the visitor wrote in another language or asks a follow-up that depends on an earlier message. Hints are not evidence: open each suggested project with {RecordToolText.GetProject} (or call {RecordToolText.ListExperience} for a role) before answering.");
         }
         text.AppendLine(RelatedWorkText.AnswerInstructions(name));
         text.AppendLine("For a job description, split it into one technology or ability per requirement and call match_requirements.");
