@@ -99,7 +99,17 @@ public static class TermMatcher
         "preferred", "required", "recommended", "desired",
     };
 
+    /// <summary>
+    /// Words ending in "-ly" that aren't manner adverbs after a verb ("React only", "React family of libraries").
+    /// </summary>
+    private static readonly HashSet<string> NonAdverbLyWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "only", "family",
+    };
+
     private static bool IsHorizontalWhitespace(char c) => char.IsWhiteSpace(c) && c is not ('\r' or '\n');
+
+    private static bool IsInlineFormatting(char c) => c is '*' or '_' or '`';
 
     /// <summary>
     /// A single word whose casing could come from ordinary sentence-start capitalization (such as "React", "Go",
@@ -116,7 +126,7 @@ public static class TermMatcher
         }
 
         var pos = index - 1;
-        while (pos >= 0 && (IsHorizontalWhitespace(text[pos]) || text[pos] is '"' or '\'' or '\u201C' or '\u2018' or '(' or '[' or '*' or '_' or '`'))
+        while (pos >= 0 && (IsHorizontalWhitespace(text[pos]) || IsInlineFormatting(text[pos]) || text[pos] is '"' or '\'' or '\u201C' or '\u2018' or '(' or '['))
         {
             pos--;
         }
@@ -169,7 +179,7 @@ public static class TermMatcher
     {
         // Skip closing inline formatting ("**React** quickly") attached directly to the word.
         var afterTerm = end;
-        while (afterTerm < text.Length && text[afterTerm] is '*' or '_' or '`')
+        while (afterTerm < text.Length && IsInlineFormatting(text[afterTerm]))
         {
             afterTerm++;
         }
@@ -198,8 +208,16 @@ public static class TermMatcher
                 return false;
             }
         }
+        else
+        {
+            // Skip opening inline formatting ("React **quickly** when something breaks").
+            while (next < text.Length && IsInlineFormatting(text[next]))
+            {
+                next++;
+            }
+        }
 
-        if (!char.IsLetter(text[next]))
+        if (next == text.Length || !char.IsLetter(text[next]))
         {
             return false;
         }
@@ -218,10 +236,10 @@ public static class TermMatcher
 
         if (word.Length >= 4
             && word.EndsWith("ly", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(word, "only", StringComparison.OrdinalIgnoreCase))
+            && !NonAdverbLyWords.Contains(word))
         {
             var afterAdverb = wordEnd;
-            while (afterAdverb < text.Length && (IsHorizontalWhitespace(text[afterAdverb]) || text[afterAdverb] is '*' or '_' or '`'))
+            while (afterAdverb < text.Length && (IsHorizontalWhitespace(text[afterAdverb]) || IsInlineFormatting(text[afterAdverb])))
             {
                 afterAdverb++;
             }
