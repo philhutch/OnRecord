@@ -90,6 +90,8 @@ public static class EdgeProtection
         "MCP-Protocol-Version",
         "Mcp-Session-Id",
         "Last-Event-ID",
+        "Mcp-Method",
+        "Mcp-Name",
     ];
 
     /// <summary>Response headers exposed to browser-based MCP clients.</summary>
@@ -183,8 +185,8 @@ public static class EdgeProtection
         }
 
         var origins = (mcp.GetSection("AllowedOrigins").Get<string[]>() ?? [])
-            .Where(o => !string.IsNullOrWhiteSpace(o))
-            .Select(o => o.Trim())
+            .Select(o => (o ?? "").Trim().TrimEnd('/'))
+            .Where(o => o.Length > 0)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
         if (origins.Length > 0)

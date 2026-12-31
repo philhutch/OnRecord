@@ -21,6 +21,10 @@ public sealed class EdgeProtectionTests
         using var server = new RecordToolsTests.ExampleServer(settings: new() { ["Mcp:MaxRequirements"] = "2" });
         await using var client = await server.ConnectAsync();
 
+        var tools = await client.ListToolsAsync();
+        var matchSchema = tools.Single(t => t.Name == "match_requirements").ProtocolTool.InputSchema;
+        Assert.Equal(2, matchSchema.GetProperty("properties").GetProperty("requirements").GetProperty("maxItems").GetInt32());
+
         var ok = await client.CallToolAsync("match_requirements", new Dictionary<string, object?>
         {
             ["requirements"] = new[] { "C#", "Azure" },
@@ -215,7 +219,7 @@ public sealed class EdgeProtectionTests
         using var preflight = new HttpRequestMessage(HttpMethod.Options, "/mcp");
         preflight.Headers.Add("Origin", "https://inspector.example");
         preflight.Headers.Add("Access-Control-Request-Method", "POST");
-        preflight.Headers.Add("Access-Control-Request-Headers", "content-type,accept,mcp-protocol-version,mcp-session-id,last-event-id");
+        preflight.Headers.Add("Access-Control-Request-Headers", "content-type,accept,mcp-protocol-version,mcp-session-id,last-event-id,mcp-method,mcp-name");
 
         var preflightResponse = await http.SendAsync(preflight);
         Assert.Equal(HttpStatusCode.NoContent, preflightResponse.StatusCode);
@@ -226,8 +230,18 @@ public sealed class EdgeProtectionTests
             Assert.Contains(header.ToLowerInvariant(), allowedHeaders, StringComparison.Ordinal);
         }
 
-        // Preflight didn't consume the per-minute permit; the first actual POST succeeds and exposes MCP headers.
-        var ok = await PostMcpAsync(http, headers: [("Origin", "https://inspector.example")]);
+        // Preflight didn't consume the per-minute permit; a 2026-07-28 tools/call succeeds and exposes MCP headers.
+        const string call2026 = """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_profile","arguments":{},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}""";
+        var ok = await PostMcpAsync(
+            http,
+            payload: call2026,
+            headers:
+            [
+                ("Origin", "https://inspector.example"),
+                ("MCP-Protocol-Version", "2026-07-28"),
+                ("Mcp-Method", "tools/call"),
+                ("Mcp-Name", "get_profile"),
+            ]);
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
         Assert.Equal("https://inspector.example", Assert.Single(ok.Headers.GetValues("Access-Control-Allow-Origin")));
         var exposed = string.Join(",", ok.Headers.GetValues("Access-Control-Expose-Headers")).ToLowerInvariant();
@@ -245,6 +259,18 @@ public sealed class EdgeProtectionTests
         disallowedPreflight.Headers.Add("Access-Control-Request-Method", "POST");
         var disallowed = await http.SendAsync(disallowedPreflight);
         Assert.False(disallowed.Headers.Contains("Access-Control-Allow-Origin"));
+    }
+
+    [Fact]
+    public async Task Cors_strips_trailing_slash_from_configured_origins()
+    {
+        using var server = new RecordToolsTests.ExampleServer(settings: new() { ["Mcp:AllowedOrigins:0"] = "https://inspector.example/" });
+        var http = server.CreateClient();
+
+        var response = await PostMcpAsync(http, headers: [("Origin", "https://inspector.example")]);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("https://inspector.example", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
     }
 
     [Fact]

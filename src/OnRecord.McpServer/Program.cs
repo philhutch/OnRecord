@@ -39,6 +39,7 @@ builder.Services
     .AddMcpServer()
     .WithHttpTransport(options => options.Stateless = true)
     .WithTools<RecordTools>(ToolJson.Options);
+builder.Services.PostConfigure<McpServerOptions>(options => RecordTools.ApplySchemaLimits(options, mcpOptions));
 
 var edge = builder.AddEdgeProtection();
 

@@ -167,6 +167,11 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
     [Fact]
     public async Task Match_requirements_enforces_the_default_requirement_cap()
     {
+        var tools = await _client.ListToolsAsync();
+        var matchSchema = tools.Single(t => t.Name == "match_requirements").ProtocolTool.InputSchema;
+        Assert.Equal(RecordToolbox.MaxRequirements, matchSchema.GetProperty("properties").GetProperty("requirements").GetProperty("maxItems").GetInt32());
+        Assert.Equal(1, matchSchema.GetProperty("properties").GetProperty("maxProjects").GetProperty("minimum").GetInt32());
+
         var atLimit = await CallAsync("match_requirements", new()
         {
             ["requirements"] = Enumerable.Repeat("C#", RecordToolbox.MaxRequirements).ToArray(),

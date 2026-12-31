@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using OnRecord.Application.Queries;
@@ -88,6 +90,30 @@ public sealed class RecordTools(
     public QuestionCheck CheckQuestion(
         [Description(RecordToolText.CheckQuestionQuestion)] string question) =>
         Trace(RecordToolText.CheckQuestion, () => queries.CheckQuestion(question));
+
+    /// <summary>Adds the configured <see cref="McpOptions.MaxRequirements"/> cap to the advertised <c>match_requirements</c> schema.</summary>
+    internal static void ApplySchemaLimits(McpServerOptions serverOptions, McpOptions mcpOptions)
+    {
+        if (serverOptions.ToolCollection is null
+            || !serverOptions.ToolCollection.TryGetPrimitive(RecordToolText.MatchRequirements, out var tool)
+            || JsonNode.Parse(tool.ProtocolTool.InputSchema.GetRawText()) is not JsonObject schema
+            || schema["properties"] is not JsonObject properties)
+        {
+            return;
+        }
+
+        if (properties["requirements"] is JsonObject requirements)
+        {
+            requirements["maxItems"] = mcpOptions.MaxRequirements;
+        }
+
+        if (properties["maxProjects"] is JsonObject maxProjects)
+        {
+            maxProjects["minimum"] = 1;
+        }
+
+        tool.ProtocolTool.InputSchema = JsonSerializer.SerializeToElement(schema);
+    }
 
     private T Trace<T>(string toolName, Func<T> execute) =>
         OnRecordTelemetry.TraceTool(TelemetryHost, toolName, execute, metrics);
