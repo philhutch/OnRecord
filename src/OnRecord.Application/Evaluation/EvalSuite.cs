@@ -109,7 +109,11 @@ public sealed record LiveExpectation(
     int? MaxToolCalls = null,
     int? MaxModelCalls = null,
     string? Language = null,
-    bool? Translated = null);
+    bool? Translated = null)
+{
+    /// <summary>Project or role ids that must appear in the answer's cited sources.</summary>
+    public IReadOnlyList<string> Sources { get; init; } = [];
+}
 
 /// <summary>
 /// The result of one case in one tier. <see cref="Failures"/> is empty when it passed. <see cref="Answer"/> and

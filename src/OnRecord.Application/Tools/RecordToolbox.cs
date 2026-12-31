@@ -18,6 +18,9 @@ public sealed class RecordToolbox
     /// <summary>The most requirements one match_requirements call may take.</summary>
     public const int MaxRequirements = 20;
 
+    /// <summary>The longest query one search_record call may take, in characters.</summary>
+    public const int MaxSearchQueryLength = 300;
+
     private readonly RecordQueries _queries;
     private readonly KnowledgeBase _knowledge;
     private readonly OnRecordMetrics? _metrics;
@@ -74,7 +77,12 @@ public sealed class RecordToolbox
         if (hasSearch)
         {
             tools.Add(Tool(RecordToolText.SearchRecord, RecordToolText.SearchRecordDescription,
-                ("query", StringSchema($"A short query in {recordLanguageName} describing the work or topic to look for (translate into {recordLanguageName} if the visitor wrote in another language)."), true)));
+                ("query", new JsonObject
+                {
+                    ["type"] = "string",
+                    ["maxLength"] = MaxSearchQueryLength,
+                    ["description"] = $"A short query in {recordLanguageName} describing the work or topic to look for (translate into {recordLanguageName} if the visitor wrote in another language).",
+                }, true)));
         }
 
         return [.. tools];
@@ -154,6 +162,11 @@ public sealed class RecordToolbox
         if (string.IsNullOrWhiteSpace(query))
         {
             throw new ToolInputException("'query' is required and must be a non-empty string.");
+        }
+
+        if (query.Length > MaxSearchQueryLength)
+        {
+            throw new ToolInputException($"Keep search queries to at most {MaxSearchQueryLength} characters.");
         }
 
         if (!_search!.TryFind(query, out var hints))

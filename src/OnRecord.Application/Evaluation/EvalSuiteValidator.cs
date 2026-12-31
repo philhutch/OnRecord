@@ -20,6 +20,7 @@ public static class EvalSuiteValidator
         var issues = new List<string>();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var projectIds = knowledge.Projects.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        var roleIds = knowledge.Roles.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
 
         if (suite.Cases.Count == 0 && suite.Postings.Count == 0)
         {
@@ -85,6 +86,11 @@ public static class EvalSuiteValidator
                 if (live.Language is not null && !LanguageTags.TryNormalize(live.Language, out _))
                 {
                     Add($"live.language '{live.Language}' is not a supported language tag.");
+                }
+
+                foreach (var sourceId in live.Sources.Where(id => !projectIds.Contains(id) && !roleIds.Contains(id)))
+                {
+                    Add($"live.sources: no project or role with id '{sourceId}'.");
                 }
             }
 

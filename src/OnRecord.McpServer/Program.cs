@@ -70,7 +70,11 @@ if (hasSearch)
     mcpServer.WithTools<SearchTools>(ToolJson.Options);
 }
 
-builder.Services.PostConfigure<McpServerOptions>(options => RecordTools.ApplySchemaLimits(options, mcpOptions));
+builder.Services.PostConfigure<McpServerOptions>(options =>
+{
+    RecordTools.ApplySchemaLimits(options, mcpOptions);
+    SearchTools.ApplySchemaLimits(options);
+});
 
 var edge = builder.AddEdgeProtection();
 

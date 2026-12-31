@@ -14,6 +14,7 @@ using OnRecord.Application.Tools;
 namespace OnRecord.McpServer.Tests;
 
 /// <summary>Tests the optional <c>search_record</c> tool over Streamable HTTP when <c>Mcp:Search:ModelPath</c> is set.</summary>
+[Collection("MCP telemetry")]
 public sealed class SearchToolsTests
 {
     [Fact]
@@ -31,6 +32,9 @@ public sealed class SearchToolsTests
             tools.Select(t => t.Name).Order());
         var searchTool = tools.Single(t => t.Name == RecordToolText.SearchRecord);
         Assert.True(searchTool.ProtocolTool.Annotations?.ReadOnlyHint);
+        Assert.Equal(
+            RecordToolbox.MaxSearchQueryLength,
+            searchTool.ProtocolTool.InputSchema.GetProperty("properties").GetProperty("query").GetProperty("maxLength").GetInt32());
         Assert.Contains(RecordToolText.SearchRecord, client.ServerInstructions);
 
         var hit = await CallAsync(client, RecordToolText.SearchRecord, new() { ["query"] = "customers kept apart" });
@@ -58,6 +62,12 @@ public sealed class SearchToolsTests
 
         var blank = await client.CallToolAsync(RecordToolText.SearchRecord, new Dictionary<string, object?> { ["query"] = "   " });
         Assert.True(blank.IsError);
+
+        var tooLong = await client.CallToolAsync(RecordToolText.SearchRecord, new Dictionary<string, object?> { ["query"] = new string('a', RecordToolbox.MaxSearchQueryLength + 1) });
+        Assert.True(tooLong.IsError);
+
+        var atLimit = await CallAsync(client, RecordToolText.SearchRecord, new() { ["query"] = new string('a', RecordToolbox.MaxSearchQueryLength) });
+        Assert.True(atLimit.TryGetProperty("hints", out _));
 
         embedder.Failure = new InvalidDataException("Broken.");
         var failed = await CallAsync(client, RecordToolText.SearchRecord, new() { ["query"] = "tenant" });

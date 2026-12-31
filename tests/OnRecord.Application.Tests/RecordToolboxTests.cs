@@ -167,6 +167,14 @@ public class RecordToolboxTests
         var blank = toolbox.Run(new ToolCallContent("1", "search_record", JsonSerializer.SerializeToElement(new { query = "   " })));
         Assert.True(blank.IsError);
 
+        var tooLong = toolbox.Run(new ToolCallContent("1b", "search_record", JsonSerializer.SerializeToElement(new { query = new string('a', RecordToolbox.MaxSearchQueryLength + 1) })));
+        Assert.True(tooLong.IsError);
+
+        var searchTool = toolbox.Tools.Single(t => t.Name == RecordToolText.SearchRecord);
+        Assert.Equal(
+            RecordToolbox.MaxSearchQueryLength,
+            searchTool.InputSchema.GetProperty("properties").GetProperty("query").GetProperty("maxLength").GetInt32());
+
         var (ok, value) = toolbox.Execute(new ToolCallContent("2", "search_record", JsonSerializer.SerializeToElement(new { query = "tenant" })));
         Assert.False(ok.IsError);
         Assert.False(RecordToolbox.FoundSomething(value));

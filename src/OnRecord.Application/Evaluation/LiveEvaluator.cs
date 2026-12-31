@@ -135,6 +135,15 @@ public sealed class LiveEvaluator
             failures.Add($"Answer contains '{text}'.");
         }
 
+        if (expected.Sources.Count > 0)
+        {
+            var citedIds = answer.Sources.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+            foreach (var sourceId in expected.Sources.Where(id => !citedIds.Contains(id)))
+            {
+                failures.Add($"Answer didn't cite source '{sourceId}'.");
+            }
+        }
+
         var words = answer.Answer.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
         if (expected.MaxWords is { } maxWords && words > maxWords)
         {

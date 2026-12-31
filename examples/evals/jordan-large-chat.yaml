@@ -14,7 +14,7 @@ cases:
       answer: record
       language: fr
       translated: true
-      contains: [Northwind]
+      sources: [customs-papers]
 
   - name: French bounced-email deliverability question finds shipping-mail
     group: cross-language-search
@@ -24,6 +24,7 @@ cases:
       answer: record
       language: fr
       translated: true
+      sources: [shipping-mail]
       contains: ["99"]
 
   - name: French cold-room gloves UI question finds scanner-sync
@@ -34,7 +35,7 @@ cases:
       answer: record
       language: fr
       translated: true
-      contains: ["20"]
+      sources: [scanner-sync]
 
   - name: Spanish stolen-card scoring question finds fraud-screening
     group: cross-language-search
@@ -44,6 +45,7 @@ cases:
       answer: record
       language: es
       translated: true
+      sources: [fraud-screening]
       contains: ["23"]
 
   - name: Japanese blind-shoppers accessibility question finds storefront-redesign
@@ -54,4 +56,5 @@ cases:
       answer: record
       language: ja
       translated: true
+      sources: [storefront-redesign]
       contains: ["140"]
