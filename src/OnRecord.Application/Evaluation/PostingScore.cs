@@ -1,6 +1,6 @@
 using OnRecord.Application.Chat;
 using OnRecord.Application.JobMatch.Related;
-using OnRecord.Application.Text;
+using OnRecord.Application.Queries;
 using OnRecord.Domain.Knowledge;
 
 namespace OnRecord.Application.Evaluation;
@@ -101,5 +101,5 @@ public sealed class PostingScore
 
     private bool Fits(EvalPostingLine line, string sentence) =>
         line.Sentences.Any(start => sentence.StartsWith(start, StringComparison.Ordinal))
-        || line.Skills.Any(name => _skills[name].Names.Any(n => TermMatcher.ContainsTerm(sentence, n)));
+        || line.Skills.Any(name => RecordQueries.MentionsSkill(sentence, _skills[name]));
 }

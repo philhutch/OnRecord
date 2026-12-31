@@ -192,7 +192,10 @@ public sealed class FileKnowledgeStore : IKnowledgeStore
             role.Projects ?? []);
 
     private static Skill MapSkill(SkillFile skill) =>
-        new(skill.Name ?? "", skill.Category ?? "", skill.Aliases ?? [], skill.Evidence ?? [], skill.Note?.Trim());
+        new(skill.Name ?? "", skill.Category ?? "", skill.Aliases ?? [], skill.Evidence ?? [], skill.Note?.Trim())
+        {
+            MatchCase = skill.MatchCase ?? [],
+        };
 
     private static DisclosurePolicy MapPolicy(PolicyFile policy)
     {

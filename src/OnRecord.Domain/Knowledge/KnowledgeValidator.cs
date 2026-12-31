@@ -137,6 +137,12 @@ public static class KnowledgeValidator
             Require(issues, $"{at}.name", skill.Name);
             Require(issues, $"{at}.category", skill.Category);
             RequireEach(issues, $"{at}.aliases", skill.Aliases);
+            RequireEach(issues, $"{at}.matchCase", skill.MatchCase);
+            ReportDuplicates(
+                issues,
+                $"{at}.matchCase",
+                skill.MatchCase.Where(m => !string.IsNullOrWhiteSpace(m)).Select(m => m.Trim()),
+                StringComparer.OrdinalIgnoreCase);
             ReportDuplicates(issues, $"{at}.evidence", skill.EvidenceProjectIds, StringComparer.Ordinal);
 
             foreach (var projectId in skill.EvidenceProjectIds.Where(id => !projectIds.Contains(id)))

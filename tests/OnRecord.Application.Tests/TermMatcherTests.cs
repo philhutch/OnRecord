@@ -33,4 +33,67 @@ public class TermMatcherTests
     {
         Assert.False(TermMatcher.ContainsTerm(text, term));
     }
+
+    [Theory]
+    [InlineData("SOAP and REST", "REST")]
+    [InlineData("REST, GraphQL or gRPC", "REST")]
+    [InlineData("REST services in C#", "REST")]
+    [InlineData("Experience with React", "React")]
+    [InlineData("Strong React skills", "React")]
+    [InlineData("React or Vue", "React")]
+    [InlineData("React and TypeScript", "React")]
+    [InlineData("React and/or Vue", "React")]
+    [InlineData("React, TypeScript", "React")]
+    [InlineData("React / Vue", "React")]
+    [InlineData("React/Vue", "React")]
+    [InlineData("React (18+)", "React")]
+    [InlineData("(React) apps", "React")]
+    [InlineData("\"React\" apps", "React")]
+    [InlineData("React 18", "React")]
+    [InlineData("React - 3+ years", "React")]
+    [InlineData("React — 3+ years", "React")]
+    [InlineData("React: 3+ years", "React")]
+    [InlineData("React", "React")]
+    [InlineData("React.", "React")]
+    [InlineData("- React", "React")]
+    [InlineData("Skills: React, Vue", "React")]
+    [InlineData("Skills: React", "React")]
+    [InlineData("Authentication and Authorization", "Authorization")]
+    [InlineData("Authorization and Authentication", "Authorization")]
+    public void Matches_case_sensitive_terms_only_when_written_like_a_name(string text, string term)
+    {
+        Assert.True(TermMatcher.ContainsTerm(text, term, matchCase: true));
+    }
+
+    [Theory]
+    [InlineData("React quickly when something breaks", "React")]
+    [InlineData("- React quickly when something breaks", "React")]
+    [InlineData("• React quickly when something breaks", "React")]
+    [InlineData("1. React quickly when something breaks", "React")]
+    [InlineData("1) React quickly when something breaks", "React")]
+    [InlineData("Build apps. React quickly when something breaks.", "React")]
+    [InlineData("On-call: React quickly when something breaks", "React")]
+    [InlineData("\"React quickly\" is our motto", "React")]
+    [InlineData("Valid work authorization", "Authorization")]
+    [InlineData("Authorization to work in the US", "Authorization")]
+    [InlineData("Work with the rest of the team", "REST")]
+    [InlineData("Rest of the team works remotely", "REST")]
+    [InlineData("react or vue", "React")]
+    [InlineData("Experience with react", "React")]
+    [InlineData("Go-to-market strategy", "Go")]
+    [InlineData("Go above and beyond", "Go")]
+    public void Does_not_match_case_sensitive_terms_in_ordinary_prose_or_wrong_case(string text, string term)
+    {
+        Assert.False(TermMatcher.ContainsTerm(text, term, matchCase: true));
+    }
+
+    [Fact]
+    public void Finds_a_later_match_after_a_sentence_start_verb_on_the_same_line()
+    {
+        const string line = "React quickly when something breaks. Experience with React is a plus.";
+
+        var index = Assert.Single(TermMatcher.IndexesOfTerm(line, "React", matchCase: true));
+
+        Assert.Equal(line.LastIndexOf("React", StringComparison.Ordinal), index);
+    }
 }

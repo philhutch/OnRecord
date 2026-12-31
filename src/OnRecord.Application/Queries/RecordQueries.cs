@@ -216,12 +216,15 @@ public sealed class RecordQueries
             .GroupBy(s => s.Category.Trim(), StringComparer.OrdinalIgnoreCase)
             .Select(group => new SkillCategory(
                 group.Key,
-                group.Select(s => new SkillListing(
+                group.Select(s =>
+                {
+                    var aliases = s.Names.Skip(1).Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim()).ToList();
+                    return new SkillListing(
                         s.Name.Trim(),
-                        s.Aliases.Count == 0 ? null : s.Aliases.Select(a => a.Trim()).ToList(),
+                        aliases.Count == 0 ? null : aliases,
                         s.EvidenceProjectIds.Distinct(StringComparer.Ordinal).Count(_projectsById.ContainsKey),
-                        s.Note))
-                    .ToList()))
+                        s.Note);
+                }).ToList()))
             .ToList();
 
     /// <summary>Education, most recent first, with undated entries last in file order.</summary>
@@ -336,16 +339,21 @@ public sealed class RecordQueries
 
     /// <summary>
     /// The skills on record that a text names, each as the text writes it. <see cref="FindEvidence"/> takes any of them.
+    /// Set <paramref name="ignoreCase"/> for chat questions where visitors often write skill names in lowercase.
     /// </summary>
-    public IReadOnlyList<string> SkillsNamedIn(string text)
+    public IReadOnlyList<string> SkillsNamedIn(string text, bool ignoreCase = false)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return MatchSkills(text).Select(m => m.Term).ToList();
+        return MatchSkills(text, ignoreCase).Select(m => m.Term).ToList();
     }
 
+    /// <summary>Whether <paramref name="text"/> names <paramref name="skill"/>, respecting its <see cref="Skill.MatchCase"/> list.</summary>
+    internal static bool MentionsSkill(string text, Skill skill) =>
+        TermsOf(skill, ignoreCase: false).Any(entry => TermMatcher.ContainsTerm(text, entry.Term, entry.MatchCase));
+
     /// <summary>The skills that a text names, in file order, each with its longest term in the text.</summary>
-    private List<(Skill Skill, string Term)> MatchSkills(string text) =>
-        PlacesIn(text)
+    private List<(Skill Skill, string Term)> MatchSkills(string text, bool ignoreCase = false) =>
+        PlacesIn(text, ignoreCase)
             .GroupBy(place => place.Skill)
             .Select(group => (Skill: group.Key, Longest: group.MaxBy(place => place.Length)))
             .Select(x => (x.Skill, text.Substring(x.Longest.Start, x.Longest.Length)))
@@ -355,13 +363,12 @@ public sealed class RecordQueries
     /// Every place in a text that names a skill. A longer name wins over a shorter one inside it, so "Azure SQL" matches the
     /// Azure SQL skill, not also SQL Server's "sql" alias or "azure".
     /// </summary>
-    private List<(Skill Skill, int Start, int Length)> PlacesIn(string text)
+    private List<(Skill Skill, int Start, int Length)> PlacesIn(string text, bool ignoreCase = false)
     {
         var places = _knowledge.Skills
-            .SelectMany(skill => skill.Names
-                .Where(name => !string.IsNullOrWhiteSpace(name))
-                .Select(name => name.Trim())
-                .SelectMany(name => TermMatcher.IndexesOfTerm(text, name).Select(start => (Skill: skill, Start: start, name.Length))))
+            .SelectMany(skill => TermsOf(skill, ignoreCase)
+                .SelectMany(entry => TermMatcher.IndexesOfTerm(text, entry.Term, entry.MatchCase)
+                    .Select(start => (Skill: skill, Start: start, entry.Term.Length))))
             .Distinct()
             .ToList();
 
@@ -371,6 +378,37 @@ public sealed class RecordQueries
                 && other.Start <= place.Start
                 && place.Start + place.Length <= other.Start + other.Length))
             .ToList();
+    }
+
+    private static IEnumerable<(string Term, bool MatchCase)> TermsOf(Skill skill, bool ignoreCase)
+    {
+        if (ignoreCase)
+        {
+            return skill.Names
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Select(name => (name.Trim(), MatchCase: false));
+        }
+
+        var caseSensitive = skill.MatchCase
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Select(name => name.Trim())
+            .ToList();
+        if (caseSensitive.Count == 0)
+        {
+            return skill.Names
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Select(name => (name.Trim(), MatchCase: false));
+        }
+
+        var caseSet = caseSensitive.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var insensitive = skill.Aliases
+            .Prepend(skill.Name)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Select(name => name.Trim())
+            .Where(name => !caseSet.Contains(name))
+            .Select(name => (Term: name, MatchCase: false));
+
+        return insensitive.Concat(caseSensitive.Select(name => (Term: name, MatchCase: true)));
     }
 
     /// <summary>

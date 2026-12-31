@@ -347,6 +347,16 @@ cases:
     requirements: [Experience maintaining Entity Framework 6 applications, 3+ years of EF Core, Entity Framework Core]
     expect: { statuses: [NotOnRecord, Evidenced, Evidenced] }
 
+  - name: Direct lookup for a matchCase skill name still ignores case
+    group: lookup
+    skill: rest
+    expect: { status: Evidenced, name: REST APIs, projects: [reporting-api] }
+
+  - name: A matchCase name matches only when written like a name
+    group: lookup
+    requirements: [SOAP and REST, "REST, GraphQL or gRPC", Work with the rest of the team, Rest of the team is remote]
+    expect: { statuses: [Evidenced, Evidenced, NotOnRecord, NotOnRecord] }
+
 # --- Job postings --------------------------------------------------------------------------------
 # Tier 2 only: a real model points to related work for the lines. See docs/evaluation.md, "Job postings". The larger set, with
 # the limits that say most, is jordan-large.yaml.
@@ -354,7 +364,7 @@ postings:
   # The requirement lines of examples/postings/northwind-backend.txt.
   - name: Senior backend developer for a food importer
     lines:
-      - { kind: years, text: "5+ years of backend development in C# and .NET", roles: [contoso, fabrikam], alsoFine: [T-SQL, SQL Server, Azure SQL],
+      - { kind: years, text: "5+ years of backend development in C# and .NET", roles: [contoso, fabrikam], alsoFine: [T-SQL, SQL Server, Azure SQL, REST APIs],
           sentences: ["Backend developer, then technical lead", Built internal reporting tools and APIs] }
       - { kind: otherWords, text: "Azure SQL or another relational database, with schema changes on live systems", skills: [SQL Server], alsoFine: [T-SQL, Entity Framework Core],
           sentences: [Moved the order domain from a legacy, Jordan led the move, Introduced repository interfaces, Kept read-only projections, Released in stages behind feature flags] }
@@ -385,7 +395,7 @@ postings:
       - { kind: nothing, text: Fluent in French }
       - { kind: similar, text: Hibernate or TypeORM, products: [Hibernate, TypeORM], skills: [Entity Framework Core],
           sentences: [Introduced repository interfaces] }
-      - { kind: description, text: Replacing manual reports with something automatic, alsoFine: [SQL Server, T-SQL, "C#", ".NET"],
+      - { kind: description, text: Replacing manual reports with something automatic, alsoFine: [SQL Server, T-SQL, REST APIs, "C#", ".NET"],
           sentences: [Built a REST API that replaced hand-run, Jordan replaced them with an API, Finance staff ran weekly SQL scripts, Built internal reporting tools] }
       - { kind: similar, text: Java or Kotlin, products: [Java, Kotlin], skills: ["C#", ".NET"] }
       - { kind: description, text: Making slow pages fast,

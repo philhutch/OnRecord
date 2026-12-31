@@ -78,7 +78,22 @@ public sealed record Skill(
     IReadOnlyList<string> EvidenceProjectIds,
     string? Note)
 {
-    public IEnumerable<string> Names => Aliases.Prepend(Name);
+    /// <summary>
+    /// Names for this skill (its own name, or additional names not in <see cref="Aliases"/>) that match in free text
+    /// only when written like a name with the same letter casing, so an ordinary word such as "React" or "REST" isn't
+    /// matched in ordinary prose. Direct lookups by skill name still ignore case.
+    /// </summary>
+    public IReadOnlyList<string> MatchCase { get; init; } = [];
+
+    /// <summary>Every distinct name for this skill (its own name, aliases, and any additional match-case names).</summary>
+    public IEnumerable<string> Names =>
+        Aliases
+            .Prepend(Name)
+            .Concat(MatchCase
+                .Where(m => !string.IsNullOrWhiteSpace(m))
+                .Select(m => m.Trim())
+                .Where(m => !string.Equals(m, (Name ?? "").Trim(), StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase));
 }
 
 /// <summary>

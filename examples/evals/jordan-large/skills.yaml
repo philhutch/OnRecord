@@ -39,6 +39,7 @@ skills:
   - name: React
     category: Frameworks
     aliases: [react.js]
+    matchCase: [React]
     evidence: [storefront-redesign, freight-map]
     note: Shared components and pages; not React Native.
   - name: SignalR
@@ -176,6 +177,7 @@ skills:
   - name: REST APIs
     category: Architecture
     aliases: [rest api, restful]
+    matchCase: [REST]
     evidence: [product-search]
   - name: OpenAPI
     category: Architecture
