@@ -195,15 +195,38 @@ public sealed class EdgeProtectionTests
     }
 
     [Fact]
-    public async Task Cors_is_off_by_default()
+    public async Task Rejects_requests_with_an_origin_header_when_no_origins_are_allowed()
     {
         using var server = new RecordToolsTests.ExampleServer();
         var http = server.CreateClient();
 
-        var response = await PostMcpAsync(http, headers: [("Origin", "https://inspector.example")]);
+        // Non-browser MCP clients send no Origin header and continue to work.
+        Assert.Equal(HttpStatusCode.OK, (await PostMcpAsync(http)).StatusCode);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.False(response.Headers.Contains("Access-Control-Allow-Origin"));
+        // Browser-originated requests to /mcp are rejected with 403 when Mcp:AllowedOrigins is empty.
+        var post = await PostMcpAsync(http, headers: [("Origin", "https://inspector.example")]);
+        Assert.Equal(HttpStatusCode.Forbidden, post.StatusCode);
+        Assert.False(post.Headers.Contains("Access-Control-Allow-Origin"));
+        var body = await JsonDocument.ParseAsync(await post.Content.ReadAsStreamAsync());
+        Assert.Equal("2.0", body.RootElement.GetProperty("jsonrpc").GetString());
+        Assert.Equal(-32000, body.RootElement.GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Equal(EdgeProtection.ForbiddenOriginMessage, body.RootElement.GetProperty("error").GetProperty("message").GetString());
+
+        using var get = new HttpRequestMessage(HttpMethod.Get, "/mcp");
+        get.Headers.Add("Origin", "https://inspector.example");
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(get)).StatusCode);
+
+        using var preflight = new HttpRequestMessage(HttpMethod.Options, "/mcp");
+        preflight.Headers.Add("Origin", "https://inspector.example");
+        preflight.Headers.Add("Access-Control-Request-Method", "POST");
+        var optionsResponse = await http.SendAsync(preflight);
+        Assert.Equal(HttpStatusCode.Forbidden, optionsResponse.StatusCode);
+        Assert.False(optionsResponse.Headers.Contains("Access-Control-Allow-Origin"));
+
+        // Health probes aren't MCP endpoints and ignore Origin.
+        using var probe = new HttpRequestMessage(HttpMethod.Get, "/health");
+        probe.Headers.Add("Origin", "https://inspector.example");
+        Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(probe)).StatusCode);
     }
 
     [Fact]
@@ -253,12 +276,17 @@ public sealed class EdgeProtectionTests
         Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
         Assert.Equal("https://inspector.example", Assert.Single(limited.Headers.GetValues("Access-Control-Allow-Origin")));
 
-        // An unlisted origin gets no Access-Control-Allow-Origin header.
+        // An unlisted origin is rejected with 403 (both preflight and POST) with no CORS headers, and doesn't consume permits.
         using var disallowedPreflight = new HttpRequestMessage(HttpMethod.Options, "/mcp");
         disallowedPreflight.Headers.Add("Origin", "https://other.example");
         disallowedPreflight.Headers.Add("Access-Control-Request-Method", "POST");
-        var disallowed = await http.SendAsync(disallowedPreflight);
-        Assert.False(disallowed.Headers.Contains("Access-Control-Allow-Origin"));
+        var disallowedOptions = await http.SendAsync(disallowedPreflight);
+        Assert.Equal(HttpStatusCode.Forbidden, disallowedOptions.StatusCode);
+        Assert.False(disallowedOptions.Headers.Contains("Access-Control-Allow-Origin"));
+
+        var disallowedPost = await PostMcpAsync(http, headers: [("Origin", "https://other.example")]);
+        Assert.Equal(HttpStatusCode.Forbidden, disallowedPost.StatusCode);
+        Assert.False(disallowedPost.Headers.Contains("Access-Control-Allow-Origin"));
     }
 
     [Fact]
@@ -274,7 +302,7 @@ public sealed class EdgeProtectionTests
     }
 
     [Fact]
-    public async Task Cors_supports_wildcard_origin()
+    public async Task Cors_supports_wildcard_origin_and_still_rejects_malformed_origins()
     {
         using var server = new RecordToolsTests.ExampleServer(settings: new() { ["Mcp:AllowedOrigins:0"] = "*" });
         var http = server.CreateClient();
@@ -282,7 +310,7 @@ public sealed class EdgeProtectionTests
         using var preflight = new HttpRequestMessage(HttpMethod.Options, "/mcp");
         preflight.Headers.Add("Origin", "https://any-client.example");
         preflight.Headers.Add("Access-Control-Request-Method", "POST");
-        preflight.Headers.Add("Access-Control-Request-Headers", "content-type,mcp-protocol-version");
+        preflight.Headers.Add("Access-Control-Request-Headers", "content-type,mcp-protocol-version,mcp-method");
         var preflightResponse = await http.SendAsync(preflight);
         Assert.Equal(HttpStatusCode.NoContent, preflightResponse.StatusCode);
         Assert.Equal("*", Assert.Single(preflightResponse.Headers.GetValues("Access-Control-Allow-Origin")));
@@ -291,11 +319,25 @@ public sealed class EdgeProtectionTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("*", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
+
+        foreach (var badOrigin in new[] { "null", "not-a-url", "https://any-client.example/", "https://any-client.example/path", "javascript:alert(1)" })
+        {
+            var rejected = await PostMcpAsync(http, headers: [("Origin", badOrigin)]);
+            Assert.Equal(HttpStatusCode.Forbidden, rejected.StatusCode);
+            Assert.False(rejected.Headers.Contains("Access-Control-Allow-Origin"));
+        }
+
+        // Multiple Origin headers are rejected even with wildcard allowed.
+        var duplicate = await PostMcpAsync(http, headers: [("Origin", "https://a.example"), ("Origin", "https://b.example")]);
+        Assert.Equal(HttpStatusCode.Forbidden, duplicate.StatusCode);
     }
 
     [Theory]
     [InlineData("Mcp:MaxRequirements", "0")]
     [InlineData("Mcp:MaxRequirements", "-1")]
+    [InlineData("Mcp:AllowedOrigins:0", "not-an-origin")]
+    [InlineData("Mcp:AllowedOrigins:0", "https://inspector.example/mcp")]
+    [InlineData("Mcp:AllowedOrigins:0", "null")]
     [InlineData("Mcp:Proxy:ForwardLimit", "0")]
     [InlineData("Mcp:Proxy:ForwardedForHeader", " ")]
     [InlineData("Mcp:Proxy:TrustedProxies:0", "not-an-address")]

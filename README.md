@@ -79,7 +79,7 @@ Settings (in `appsettings.json`, or environment variables such as `Mcp__RateLimi
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `Mcp:MaxRequirements` | 20 | Most requirements a single `match_requirements` call may take. |
-| `Mcp:AllowedOrigins` | (none) | Origins allowed to call `/mcp` from a browser (CORS), or `*` to allow any origin for browser-based MCP clients. |
+| `Mcp:AllowedOrigins` | (none) | Origins allowed to call `/mcp` from a browser (CORS and `Origin` header check), or `*` to allow any valid `http(s)` origin. Requests to `/mcp` with an unlisted or invalid `Origin` header get `403`. |
 | `Mcp:Proxy:TrustedProxies` | (none) | Addresses or CIDR ranges of the proxies in front of the server. Only they may set the client's address. |
 | `Mcp:Proxy:ForwardedForHeader` | `X-Forwarded-For` | The header that carries the client's address, for an edge service that sends its own. |
 | `Mcp:Proxy:ForwardLimit` | 1 | How many proxies sit in front of the server. |

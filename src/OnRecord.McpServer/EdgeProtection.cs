@@ -5,6 +5,7 @@ using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Primitives;
 using OnRecord.Application.Tools;
 
 namespace OnRecord.McpServer;
@@ -71,13 +72,16 @@ public sealed class RateLimitSettings
     }
 }
 
-/// <summary>Marks an endpoint for <see cref="RateLimitSettings"/>.</summary>
-public sealed class McpRateLimitedAttribute : Attribute;
+/// <summary>Marks an MCP endpoint for Origin validation and <see cref="RateLimitSettings"/>.</summary>
+public sealed class McpEndpointAttribute : Attribute;
 
 public static class EdgeProtection
 {
     /// <summary>The error message when a rate limit turns a request away.</summary>
     public const string TooManyRequestsMessage = "Too many requests. Please wait a moment and try again.";
+
+    /// <summary>The error message when a request carries an Origin header that isn't allowed.</summary>
+    public const string ForbiddenOriginMessage = "Origin is not allowed.";
 
     /// <summary>HTTP methods a browser-based MCP client may send.</summary>
     public static readonly string[] AllowedMethods = ["GET", "POST", "DELETE"];
@@ -102,7 +106,7 @@ public static class EdgeProtection
         "MCP-Protocol-Version",
     ];
 
-    /// <summary>Wires forwarded headers, rate limits and CORS from settings. Returns what <see cref="UseEdgeProtection"/> needs.</summary>
+    /// <summary>Wires forwarded headers, Origin validation, rate limits and CORS from settings. Returns what <see cref="UseEdgeProtection"/> needs.</summary>
     public static EdgeOptions AddEdgeProtection(this WebApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -184,22 +188,43 @@ public static class EdgeProtection
             });
         }
 
-        var origins = (mcp.GetSection("AllowedOrigins").Get<string[]>() ?? [])
-            .Select(o => (o ?? "").Trim().TrimEnd('/'))
-            .Where(o => o.Length > 0)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        if (origins.Length > 0)
+        var allowAnyOrigin = false;
+        var allowedOrigins = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in mcp.GetSection("AllowedOrigins").Get<string[]>() ?? [])
         {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            var trimmed = raw.Trim();
+            if (trimmed == "*")
+            {
+                allowAnyOrigin = true;
+                continue;
+            }
+
+            if (!TryNormalizeOrigin(trimmed, allowTrailingSlash: true, out var normalized))
+            {
+                throw new ArgumentException($"Mcp:AllowedOrigins contains an invalid origin '{raw}'. Use '*' or an http(s) origin without a path.", "Mcp:AllowedOrigins");
+            }
+
+            allowedOrigins.Add(normalized);
+        }
+
+        var corsEnabled = allowAnyOrigin || allowedOrigins.Count > 0;
+        if (corsEnabled)
+        {
+            var corsOrigins = allowedOrigins.ToArray();
             builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy =>
             {
-                if (origins.Contains("*", StringComparer.Ordinal))
+                if (allowAnyOrigin)
                 {
                     policy.AllowAnyOrigin();
                 }
                 else
                 {
-                    policy.WithOrigins(origins);
+                    policy.WithOrigins(corsOrigins);
                 }
 
                 policy
@@ -209,10 +234,10 @@ public static class EdgeProtection
             }));
         }
 
-        return new EdgeOptions(trusted.Length > 0, rateLimited, origins.Length > 0);
+        return new EdgeOptions(trusted.Length > 0, rateLimited, corsEnabled, allowedOrigins, allowAnyOrigin);
     }
 
-    /// <summary>Adds the middleware in the order it must run: the client's address first, then CORS, then limits.</summary>
+    /// <summary>Adds the middleware in the order it must run: the client's address, Origin validation, CORS, then limits.</summary>
     public static void UseEdgeProtection(this WebApplication app, EdgeOptions edge)
     {
         ArgumentNullException.ThrowIfNull(app);
@@ -221,6 +246,33 @@ public static class EdgeProtection
         {
             app.UseForwardedHeaders();
         }
+
+        // Per the MCP Streamable HTTP specification, reject requests to /mcp that carry an invalid or unlisted Origin
+        // header with 403 Forbidden (DNS rebinding protection). Requests without an Origin header (non-browser MCP
+        // clients) are allowed.
+        app.Use(async (http, next) =>
+        {
+            var isMcp = IsMcpEndpoint(http) || http.Request.Path.StartsWithSegments("/mcp");
+            if (isMcp && !IsOriginAllowed(http.Request.Headers.Origin, edge.AllowedOrigins, edge.AllowAnyOrigin))
+            {
+                http.Response.StatusCode = StatusCodes.Status403Forbidden;
+                if (!HttpMethods.IsOptions(http.Request.Method))
+                {
+                    await http.Response.WriteAsJsonAsync(
+                        new
+                        {
+                            jsonrpc = "2.0",
+                            error = new { code = -32000, message = ForbiddenOriginMessage },
+                            id = (object?)null,
+                        },
+                        http.RequestAborted).ConfigureAwait(false);
+                }
+
+                return;
+            }
+
+            await next(http).ConfigureAwait(false);
+        });
 
         if (edge.Cors)
         {
@@ -233,10 +285,57 @@ public static class EdgeProtection
         }
     }
 
-    /// <summary>Applies <see cref="RateLimitSettings"/> to an endpoint.</summary>
-    public static TBuilder RequireMcpRateLimits<TBuilder>(this TBuilder builder)
+    /// <summary>Applies Origin validation and <see cref="RateLimitSettings"/> to an MCP endpoint.</summary>
+    public static TBuilder RequireMcpEdgeProtection<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
-        builder.WithMetadata(new McpRateLimitedAttribute());
+        builder.WithMetadata(new McpEndpointAttribute());
+
+    internal static bool IsOriginAllowed(StringValues originHeaders, IReadOnlySet<string> allowedOrigins, bool allowAnyOrigin)
+    {
+        if (originHeaders.Count == 0)
+        {
+            return true;
+        }
+
+        if (originHeaders.Count != 1
+            || !TryNormalizeOrigin(originHeaders[0], allowTrailingSlash: false, out var normalized))
+        {
+            return false;
+        }
+
+        return allowAnyOrigin || allowedOrigins.Contains(normalized);
+    }
+
+    internal static bool TryNormalizeOrigin(string? raw, bool allowTrailingSlash, out string normalized)
+    {
+        normalized = "";
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        var candidate = allowTrailingSlash ? raw.Trim().TrimEnd('/') : raw;
+        if (candidate.Length == 0
+            || candidate.EndsWith('/')
+            || candidate.IndexOfAny(['?', '#']) >= 0
+            || candidate.Any(char.IsWhiteSpace))
+        {
+            return false;
+        }
+
+        if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+            || !string.IsNullOrEmpty(uri.UserInfo)
+            || uri.AbsolutePath != "/"
+            || !string.IsNullOrEmpty(uri.Query)
+            || !string.IsNullOrEmpty(uri.Fragment))
+        {
+            return false;
+        }
+
+        normalized = uri.GetLeftPart(UriPartial.Authority);
+        return true;
+    }
 
     private static PartitionedRateLimiter<HttpContext> ChainedLimiter(RateLimitSettings limits, byte[] clientKeySalt)
     {
@@ -245,21 +344,21 @@ public static class EdgeProtection
         var chain = new List<PartitionedRateLimiter<HttpContext>>();
         if (limits.MaxConcurrent > 0)
         {
-            chain.Add(PartitionedRateLimiter.Create<HttpContext, string>(http => Limited(http)
+            chain.Add(PartitionedRateLimiter.Create<HttpContext, string>(http => IsMcpEndpoint(http)
                 ? RateLimitPartition.GetConcurrencyLimiter("all", _ => new ConcurrencyLimiterOptions { PermitLimit = limits.MaxConcurrent, QueueLimit = 0 })
                 : RateLimitPartition.GetNoLimiter("")));
         }
 
         if (limits.PerClientPerMinute > 0)
         {
-            chain.Add(PartitionedRateLimiter.Create<HttpContext, string>(http => Limited(http)
+            chain.Add(PartitionedRateLimiter.Create<HttpContext, string>(http => IsMcpEndpoint(http)
                 ? RateLimitPartition.GetFixedWindowLimiter(ClientKey(http, clientKeySalt), _ => Window(limits.PerClientPerMinute))
                 : RateLimitPartition.GetNoLimiter("")));
         }
 
         if (limits.AllClientsPerMinute > 0)
         {
-            chain.Add(PartitionedRateLimiter.Create<HttpContext, string>(http => Limited(http)
+            chain.Add(PartitionedRateLimiter.Create<HttpContext, string>(http => IsMcpEndpoint(http)
                 ? RateLimitPartition.GetFixedWindowLimiter("all", _ => Window(limits.AllClientsPerMinute))
                 : RateLimitPartition.GetNoLimiter("")));
         }
@@ -267,7 +366,8 @@ public static class EdgeProtection
         return PartitionedRateLimiter.CreateChained([.. chain]);
     }
 
-    private static bool Limited(HttpContext http) => http.GetEndpoint()?.Metadata.GetMetadata<McpRateLimitedAttribute>() is not null;
+    private static bool IsMcpEndpoint(HttpContext http) =>
+        http.GetEndpoint()?.Metadata.GetMetadata<McpEndpointAttribute>() is not null;
 
     private static string ClientKey(HttpContext http, byte[] salt)
     {
@@ -287,4 +387,9 @@ public static class EdgeProtection
     };
 }
 
-public sealed record EdgeOptions(bool ForwardedHeaders, bool RateLimits, bool Cors);
+public sealed record EdgeOptions(
+    bool ForwardedHeaders,
+    bool RateLimits,
+    bool Cors,
+    IReadOnlySet<string> AllowedOrigins,
+    bool AllowAnyOrigin);

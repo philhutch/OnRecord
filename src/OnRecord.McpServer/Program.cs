@@ -52,7 +52,7 @@ app.UseEdgeProtection(edge);
 
 app.MapDefaultEndpoints();
 app.MapGet("/", () => "OnRecord MCP server. Connect an MCP client to /mcp.");
-app.MapMcp("/mcp").RequireMcpRateLimits();
+app.MapMcp("/mcp").RequireMcpEdgeProtection();
 
 app.Run();
 

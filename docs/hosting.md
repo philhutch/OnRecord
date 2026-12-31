@@ -268,7 +268,7 @@ The file isn't refreshed, so this lasts as long as the token (about an hour). If
 
 `Chat:AllowedOrigins` lists the sites allowed to call the chat API from a browser. The API allows `GET` and `POST`, the `Content-Type` and `X-OnRecord-Session` (session token) request headers, and lets the page read `Retry-After`.
 
-For browser-based MCP clients connecting directly to `/mcp`, set `Mcp:AllowedOrigins` to the allowed origins (or `*` on a public read-only server). The MCP server allows `GET`, `POST` and `DELETE`, the Streamable HTTP headers `Content-Type`, `Accept`, `MCP-Protocol-Version`, `Mcp-Session-Id`, `Last-Event-ID`, `Mcp-Method` and `Mcp-Name`, and exposes `Retry-After`, `Mcp-Session-Id` and `MCP-Protocol-Version`.
+For browser-based MCP clients connecting directly to `/mcp`, set `Mcp:AllowedOrigins` to the allowed origins (or `*` on a public read-only server). The MCP server validates the `Origin` header on `/mcp` per the Streamable HTTP specification: requests without an `Origin` header (non-browser MCP clients) are allowed, while requests carrying an unlisted, malformed or opaque (`null`) `Origin` receive `403 Forbidden`. For allowed origins, CORS allows `GET`, `POST` and `DELETE`, the Streamable HTTP headers `Content-Type`, `Accept`, `MCP-Protocol-Version`, `Mcp-Session-Id`, `Last-Event-ID`, `Mcp-Method` and `Mcp-Name`, and exposes `Retry-After`, `Mcp-Session-Id` and `MCP-Protocol-Version`.
 
 ## Several instances
 
