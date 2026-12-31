@@ -117,6 +117,8 @@ The chat API tells visitors apart by their address, for the per-visitor limits. 
 | `Chat:Proxy:ForwardedForHeader` | `X-Forwarded-For` | The header that carries the visitor's address. |
 | `Chat:Proxy:ForwardLimit` | 1 | How many proxies sit in front of the API: how many addresses to read from the right of the header. Every one of them must be trusted. |
 
+The MCP server uses the same three settings under `Mcp:Proxy` (`Mcp:Proxy:TrustedProxies`, `Mcp:Proxy:ForwardedForHeader`, `Mcp:Proxy:ForwardLimit`).
+
 Examples:
 
 **Bare, no proxy.** Leave everything unset. The connection's own address is used.
@@ -175,6 +177,8 @@ Before a request reaches the usage guard or the model, the chat endpoints and `P
 | `Chat:RateLimits:MaxConcurrent` | 32 | Requests handled at the same time. |
 
 0 turns a limit off. A request over a limit gets `429` with a `Retry-After` header (seconds until the minute window reopens, or 1 for the concurrency limit) and the usual JSON body (`outcome: LimitReached`), so the reference front end shows it like any other limit. The concurrency limit is checked first, so a request turned away because the server is busy doesn't use up the visitor's per-minute allowance. These limits are counted in each process's memory, not across the deployment: with several instances, each instance allows this much, so divide the numbers by the instance count if you scale out.
+
+The MCP server applies the same three limiters to `/mcp` under `Mcp:RateLimits` (defaults: `120` per client per minute, `600` from all clients per minute, `32` concurrent), returning `429`, `Retry-After` and a JSON-RPC error body. Probes (`/health`, `/alive`) are never limited.
 
 ## Human check
 
@@ -262,7 +266,9 @@ The file isn't refreshed, so this lasts as long as the token (about an hour). If
 
 ## CORS
 
-`Chat:AllowedOrigins` lists the sites allowed to call the API from a browser. The API allows `GET` and `POST`, the `Content-Type` and `X-OnRecord-Session` (session token) request headers, and lets the page read `Retry-After`.
+`Chat:AllowedOrigins` lists the sites allowed to call the chat API from a browser. The API allows `GET` and `POST`, the `Content-Type` and `X-OnRecord-Session` (session token) request headers, and lets the page read `Retry-After`.
+
+For browser-based MCP clients connecting directly to `/mcp`, set `Mcp:AllowedOrigins` to the allowed origins (or `*` on a public read-only server). The MCP server allows `GET`, `POST` and `DELETE`, the Streamable HTTP headers `Content-Type`, `Accept`, `MCP-Protocol-Version`, `Mcp-Session-Id` and `Last-Event-ID`, and exposes `Retry-After`, `Mcp-Session-Id` and `MCP-Protocol-Version`.
 
 ## Several instances
 

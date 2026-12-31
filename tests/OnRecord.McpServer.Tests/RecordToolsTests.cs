@@ -5,9 +5,13 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using OnRecord.Application.Telemetry;
+using OnRecord.Application.Tools;
+using OnRecord.Infrastructure.Knowledge;
 
 namespace OnRecord.McpServer.Tests;
 
@@ -101,7 +105,7 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
     public async Task Get_project_returns_the_story_or_says_it_is_not_on_record()
     {
         var project = await CallAsync("get_project", new() { ["idOrTitle"] = "order-platform-migration" });
-        var missing = await CallAsync("get_project", new() { ["idOrTitle"] = "blockchain" });
+        var missing = await CallAsync("get_project", new() { ["idOrTitle"] = "  blockchain  " });
         var byWords = await CallAsync("get_project", new() { ["idOrTitle"] = "migration live" });
         var symbol = await CallAsync("get_project", new() { ["idOrTitle"] = "F#" });
 
@@ -109,6 +113,7 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
         Assert.StartsWith("## What", project.GetProperty("story").GetString());
         Assert.Equal("Contoso Ltd.", project.GetProperty("role").GetProperty("employer").GetString());
         Assert.EndsWith("to present", project.GetProperty("role").GetProperty("period").GetString());
+        Assert.Equal("blockchain", missing.GetProperty("query").GetString());
         Assert.Equal("NotOnRecord", missing.GetProperty("status").GetString());
         Assert.Contains("jordan@example.com", missing.GetProperty("message").GetString());
         Assert.Equal("order-platform-migration", byWords.GetProperty("id").GetString());
@@ -157,6 +162,24 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
         Assert.Equal(1, match.GetProperty("projectIds").GetArrayLength());
         Assert.Equal(2, match.GetProperty("moreProjects").GetInt32());
         Assert.Equal(1, result.GetProperty("projects").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Match_requirements_enforces_the_default_requirement_cap()
+    {
+        var atLimit = await CallAsync("match_requirements", new()
+        {
+            ["requirements"] = Enumerable.Repeat("C#", RecordToolbox.MaxRequirements).ToArray(),
+        });
+        Assert.Equal(RecordToolbox.MaxRequirements, atLimit.GetProperty("requirements").GetArrayLength());
+
+        var overLimit = await _client.CallToolAsync("match_requirements", new Dictionary<string, object?>
+        {
+            ["requirements"] = Enumerable.Repeat("C#", RecordToolbox.MaxRequirements + 1).ToArray(),
+        });
+        Assert.True(overLimit.IsError);
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(overLimit.Content)).Text;
+        Assert.Contains($"at most {RecordToolbox.MaxRequirements}", text, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -283,6 +306,41 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
         Assert.Contains("Knowledge:Path", error.Message);
     }
 
+    [Fact]
+    public void Refuses_to_start_when_the_knowledge_folder_is_missing()
+    {
+        var missing = Path.Combine(Path.GetTempPath(), "onrecord-missing-" + Guid.NewGuid().ToString("N"));
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Production");
+            b.UseSetting("Knowledge:Path", missing);
+        });
+
+        Assert.Throws<KnowledgeLoadException>(() => factory.CreateClient());
+    }
+
+    [Fact]
+    public void Refuses_to_start_when_the_knowledge_folder_is_invalid()
+    {
+        var invalid = Path.Combine(Path.GetTempPath(), "onrecord-invalid-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(invalid);
+        try
+        {
+            File.WriteAllText(Path.Combine(invalid, "profile.yaml"), "name: [unterminated");
+            using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+            {
+                b.UseEnvironment("Production");
+                b.UseSetting("Knowledge:Path", invalid);
+            });
+
+            Assert.Throws<KnowledgeLoadException>(() => factory.CreateClient());
+        }
+        finally
+        {
+            Directory.Delete(invalid, recursive: true);
+        }
+    }
+
     private async Task<JsonElement> CallAsync(string tool, Dictionary<string, object?>? arguments = null)
     {
         var result = await _client.CallToolAsync(tool, arguments);
@@ -295,6 +353,20 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
     public sealed class ExampleServer : WebApplicationFactory<Program>
     {
         private static readonly string Example = Path.Combine(AppContext.BaseDirectory, "examples", "jordan-sample");
+        private readonly Dictionary<string, string>? _settings;
+        private readonly Action<IServiceCollection>? _configureServices;
+
+        public ExampleServer() : this(null, null)
+        {
+        }
+
+        internal ExampleServer(
+            Dictionary<string, string>? settings = null,
+            Action<IServiceCollection>? configureServices = null)
+        {
+            _settings = settings;
+            _configureServices = configureServices;
+        }
 
         public async Task<McpClient> ConnectAsync()
         {
@@ -314,6 +386,15 @@ public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleSer
         {
             builder.UseEnvironment("Production");
             builder.UseSetting("Knowledge:Path", Example);
+            foreach (var (key, value) in _settings ?? [])
+            {
+                builder.UseSetting(key, value);
+            }
+
+            if (_configureServices is not null)
+            {
+                builder.ConfigureTestServices(_configureServices);
+            }
         }
     }
 }

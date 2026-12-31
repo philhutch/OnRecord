@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using OnRecord.Application.Queries;
 using OnRecord.Application.Telemetry;
@@ -9,9 +10,14 @@ namespace OnRecord.McpServer;
 
 /// <summary>One MCP tool per lookup in <see cref="RecordQueries"/>. Every tool is read-only.</summary>
 [McpServerToolType]
-public sealed class RecordTools(RecordQueries queries, KnowledgeBase knowledge, OnRecordMetrics? metrics = null)
+public sealed class RecordTools(
+    RecordQueries queries,
+    KnowledgeBase knowledge,
+    OnRecordMetrics? metrics = null,
+    McpOptions? options = null)
 {
     private const string TelemetryHost = "mcp";
+    private static readonly McpOptions DefaultOptions = new();
 
     [McpServerTool(Name = RecordToolText.GetProfile, Title = "Profile", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(RecordToolText.GetProfileDescription)]
@@ -36,7 +42,7 @@ public sealed class RecordTools(RecordQueries queries, KnowledgeBase knowledge, 
         {
             var project = queries.GetProjectDetail(idOrTitle);
             return project is null
-                ? new RecordToolbox.NotOnRecord(idOrTitle.Trim(), EvidenceStatus.NotOnRecord, knowledge.Policy.UnknownAnswer)
+                ? new RecordToolbox.NotOnRecord((idOrTitle ?? "").Trim(), EvidenceStatus.NotOnRecord, knowledge.Policy.UnknownAnswer)
                 : project;
         });
 
@@ -61,7 +67,21 @@ public sealed class RecordTools(RecordQueries queries, KnowledgeBase knowledge, 
     public RequirementsMatch MatchRequirements(
         [Description(RecordToolText.MatchRequirementsRequirements)] string[] requirements,
         [Description(RecordToolText.MatchRequirementsMaxProjects)] int maxProjects = RecordQueries.DefaultProjectsPerRequirement) =>
-        Trace(RecordToolText.MatchRequirements, () => queries.MatchRequirements(requirements, Math.Max(1, maxProjects)));
+        Trace(RecordToolText.MatchRequirements, () =>
+        {
+            if (requirements is null)
+            {
+                throw new McpException("'requirements' must be a list of strings.");
+            }
+
+            var maxRequirements = (options ?? DefaultOptions).MaxRequirements;
+            if (requirements.Length > maxRequirements)
+            {
+                throw new McpException($"Send at most {maxRequirements} requirements per call.");
+            }
+
+            return queries.MatchRequirements(requirements, Math.Max(1, maxProjects));
+        });
 
     [McpServerTool(Name = RecordToolText.CheckQuestion, Title = "Check a question first", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(RecordToolText.CheckQuestionDescription)]

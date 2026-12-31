@@ -84,4 +84,4 @@ Run one chat API instance unless you have read "Several instances" in [hosting.m
 
 ## Behind a proxy
 
-Most container platforms put an ingress proxy in front of the container. Set `Chat__Proxy__TrustedProxies__0` (and maybe `ForwardLimit`) as in [hosting.md](hosting.md#behind-a-proxy), or every visitor shares one limit.
+Most container platforms put an ingress proxy in front of the container. Set `Chat__Proxy__TrustedProxies__0` for the chat API and `Mcp__Proxy__TrustedProxies__0` for the MCP server (and `ForwardLimit` if needed) as in [hosting.md](hosting.md#behind-a-proxy), or every visitor shares one limit.
