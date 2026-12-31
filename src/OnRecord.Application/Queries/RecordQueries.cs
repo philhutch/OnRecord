@@ -321,8 +321,10 @@ public sealed class RecordQueries
             return match;
         }
 
-        var remaining = places.Select(p => p.Skill).Distinct(StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
-        var skills = _knowledge.Skills.Where(s => remaining.Contains(s.Name)).ToList();
+        var skills = places.Select(p => p.Skill)
+            .Distinct(StringComparer.Ordinal)
+            .Select(name => _knowledge.Skills.First(s => string.Equals(s.Name, name, StringComparison.Ordinal)))
+            .ToList();
         return new LineMatch(places, ProjectsShowing(skills, closeness));
     }
 

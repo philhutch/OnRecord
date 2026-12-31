@@ -544,6 +544,26 @@ public class RelatedWorkTests
     }
 
     [Fact]
+    public async Task Moving_a_matched_skill_to_closest_keeps_remaining_skills_in_the_lines_order()
+    {
+        var knowledge = Knowledge();
+        knowledge = knowledge with
+        {
+            Skills =
+            [
+                .. knowledge.Skills,
+                new Skill("React", "Frameworks", [], ["migration"], null),
+            ],
+        };
+        var model = new LineModel(_ => LineModel.Lines(new { line = 1, only_closest = new[] { "React" } }));
+
+        // Azure SQL appears before C# on the line, though C# appears before Azure SQL in the record.
+        var line = Assert.Single((await Match(model, knowledge).MatchAsync(Paste("Azure SQL, C# and React Native"))).Requirements);
+
+        Assert.Equal(["Azure SQL", "C#"], line.Projects.Single(p => p.Id == "migration").Skills);
+    }
+
+    [Fact]
     public async Task Only_closest_ignores_skills_that_the_line_did_not_match_and_combines_with_closest()
     {
         var lines = await Answer(

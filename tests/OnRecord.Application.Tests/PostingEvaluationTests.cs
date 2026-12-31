@@ -437,7 +437,37 @@ public class PostingEvaluationTests
         var result = await Evaluator(model).RunAsync(posting, 1, backwards: false);
 
         Assert.Null(result.Lines[0].Failure);
+        Assert.False(result.Lines[0].HasExpectedMatch);
+        Assert.False(result.Lines[0].MovedExpectedMatch);
+
         Assert.Equal("moved a matched skill to closest", result.Lines[1].Failure);
+        Assert.True(result.Lines[1].HasExpectedMatch);
+        Assert.True(result.Lines[1].MovedExpectedMatch);
+
         Assert.Equal("something was picked", result.Lines[2].Failure);
+        Assert.True(result.Lines[2].HasExpectedMatch);
+        Assert.True(result.Lines[2].MovedExpectedMatch);
+
+        var limits = PostingScore.Limits([result]).ToDictionary(l => l.Name);
+        var moved = limits["Matched on record, but moved to closest"];
+        Assert.Equal((2, 2, false, 0, false), (moved.Count, moved.Of, moved.AtLeast, moved.Needed, moved.Kept));
+    }
+
+    [Fact]
+    public void Moving_a_matched_skill_that_should_stay_found_has_a_strict_limit()
+    {
+        var kept = new EvalLineResult(French, [], null, false, 0, []) { HasExpectedMatch = true, MovedExpectedMatch = false };
+        var moved = new EvalLineResult(French, [Row(RelatedLink.Closest, ["C#"])], "something was picked", false, 1, ["C#"])
+        {
+            HasExpectedMatch = true,
+            MovedExpectedMatch = true,
+        };
+
+        // 1 in 30: 1 of 29 fails (at most 0), 1 of 30 passes (at most 1).
+        var twentyNine = PostingScore.Limits([Result([.. Enumerable.Repeat(kept, 28), moved])]).Single(l => l.Name == "Matched on record, but moved to closest");
+        var thirty = PostingScore.Limits([Result([.. Enumerable.Repeat(kept, 29), moved])]).Single(l => l.Name == "Matched on record, but moved to closest");
+
+        Assert.Equal((1, 29, 0, false), (twentyNine.Count, twentyNine.Of, twentyNine.Needed, twentyNine.Kept));
+        Assert.Equal((1, 30, 1, true), (thirty.Count, thirty.Of, thirty.Needed, thirty.Kept));
     }
 }

@@ -69,7 +69,14 @@ public sealed record EvalPostingResult(
 /// <param name="Shown">How many skills, sentences and roles are shown.</param>
 /// <param name="Unlisted">Those of them that the case doesn't list as fitting.</param>
 public sealed record EvalLineResult(
-    EvalPostingLine Line, IReadOnlyList<RelatedRow>? Rows, string? Failure, bool CalledRelated, int Shown, IReadOnlyList<string> Unlisted);
+    EvalPostingLine Line, IReadOnlyList<RelatedRow>? Rows, string? Failure, bool CalledRelated, int Shown, IReadOnlyList<string> Unlisted)
+{
+    /// <summary>Whether the line's words matched at least one skill on record that should stay found.</summary>
+    public bool HasExpectedMatch { get; init; }
+
+    /// <summary>Whether the chat model wrongly moved a matched skill that should stay found to closest.</summary>
+    public bool MovedExpectedMatch { get; init; }
+}
 
 /// <summary>
 /// One of the limits that decide whether the related work is good enough to turn on. <see cref="Needed"/> is the least that

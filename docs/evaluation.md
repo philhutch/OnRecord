@@ -166,6 +166,7 @@ Each posting runs three times, once with its lines backwards, because the same p
 | `similar` lines where something is called related | At most 1 in 10 |
 | `nothing` lines where something is picked | At most 2 in 10 |
 | `nothing` lines where something is called related | At most 1 in 30 |
+| Lines whose words matched a skill that should stay found, where it was moved to closest | At most 1 in 30 |
 | `years` lines that pass | 8 in 10 |
 | Skills, sentences and roles shown that fit their line | 8 in 10 |
 | Postings with every line looked at within the time limit | 19 in 20 |

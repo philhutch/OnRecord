@@ -257,6 +257,7 @@ The products in the cases are samples of what a visitor might ask for, so passin
 | Only a description shows it: "Gradual releases with feature flags" | A sentence that shows it is picked, as related or closest | No such sentence is picked | 9 in 10 must pass |
 | The record shows something similar: "Experience with Okta", "PostgreSQL or MySQL" | The skill is picked as closest | It isn't picked, or it is called related | 8 in 10 must pass, and at most 1 in 10 called related |
 | Nothing sensible is on the record: "Fluent in French" | Nothing is picked | Anything is picked | At most 2 in 10 get a pick, and at most 1 in 30 one called related |
+| Words on the line match a skill that should stay found: "Message queues", "Azure Service Bus or RabbitMQ" | The matched skill stays found | It is moved to closest | At most 1 in 30 are moved to closest |
 | It asks for years: "10 years in enterprise software" | Every job that fits is shown, up to three. When the line also asks for a part of a job, such as leading, the work for that part passes instead | Only some of the jobs are shown, or none | 8 in 10 must pass |
 | All lines together | A skill, sentence or role that is shown fits its line | It doesn't | 8 in 10 of everything shown must fit |
 
