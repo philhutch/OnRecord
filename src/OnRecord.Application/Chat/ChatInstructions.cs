@@ -47,7 +47,7 @@ public static class ChatInstructions
         var nonTriggerFaq = knowledge.Faq.Where(f => f.Triggers.Count == 0).ToList();
         if (nonTriggerFaq.Count > 0)
         {
-            text.AppendLine($"Approved FAQ topics exist for these questions (call check_question in {recordLanguageName} to fetch the exact approved reply when one fits):");
+            text.AppendLine($"Approved FAQ topics exist for these questions (call check_question in {recordLanguageName} and give its reply word for word in {recordLanguageName} when one fits):");
             foreach (var faq in nonTriggerFaq)
             {
                 text.AppendLine($"- {faq.Question.Trim()}");

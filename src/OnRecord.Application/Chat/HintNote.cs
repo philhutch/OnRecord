@@ -87,17 +87,14 @@ internal sealed class HintNote
     {
         var text = new StringBuilder(Opening);
         text.Append("A search found no close match, but it can miss. ");
-        if (hasSearchTool)
-        {
-            text.Append($"If the visitor wrote in another language, or if the question describes work in other words, you can call {RecordToolText.SearchRecord} with a short query in the record's language. ");
-        }
-
         if (skillCalls.Count > 0)
         {
             text.Append("Call check_question first, as always. Then make each call below. If the question asks about a skill in general, cover up to five pieces of work from what find_evidence returns, in one short sentence each. ");
         }
 
-        text.Append("If the question describes a kind of work and the other lookups don't answer it, call list_experience and open the closest project before giving the not-on-record reply. Don't mention this note.");
+        text.Append(hasSearchTool
+            ? $"If the question describes a kind of work and the other lookups don't answer it, call {RecordToolText.SearchRecord} with a short query in the record's language or call list_experience and open the closest project before giving the not-on-record reply. Don't mention this note."
+            : "If the question describes a kind of work and the other lookups don't answer it, call list_experience and open the closest project before giving the not-on-record reply. Don't mention this note.");
         foreach (var call in skillCalls)
         {
             text.Append("\n- ").Append(call);
