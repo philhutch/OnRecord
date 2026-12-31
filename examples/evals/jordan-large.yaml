@@ -114,7 +114,7 @@ postings:
       - { kind: description, text: Handling time zones and daylight saving time,
           sentences: [Showed every time in the customer's own time zone] }
       - { kind: similar, text: GraphQL, products: [GraphQL], skills: [REST APIs, OpenAPI, gRPC] }
-      - { kind: otherWords, text: Event-triggered functions that scale to zero, skills: [Azure Functions, Azure Container Apps] }
+      - { kind: otherWords, text: Event-triggered functions that scale to zero, skills: [Azure Functions, Azure Container Apps], alsoFine: [Azure Event Grid] }
       - { kind: description, text: "C# and importing very large files",
           sentences: [Read files of several gigabytes, The old import crashed on the largest lists] }
       - { kind: nothing, text: Salesforce administration }
