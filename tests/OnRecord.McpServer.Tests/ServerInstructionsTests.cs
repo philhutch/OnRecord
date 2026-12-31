@@ -1,0 +1,59 @@
+using OnRecord.Domain.Knowledge;
+
+namespace OnRecord.McpServer.Tests;
+
+public sealed class ServerInstructionsTests
+{
+    [Fact]
+    public void Uses_first_person_wording_when_policy_voice_is_first_person()
+    {
+        var instructions = ServerInstructions.For(SampleKnowledge(NarrativeVoice.FirstPerson));
+
+        Assert.Contains("Quote Jordan Sample in the first person where the record does.", instructions);
+        Assert.DoesNotContain("third person", instructions);
+    }
+
+    [Fact]
+    public void Uses_third_person_wording_when_policy_voice_is_third_person()
+    {
+        var instructions = ServerInstructions.For(SampleKnowledge(NarrativeVoice.ThirdPerson));
+
+        Assert.Contains("Refer to Jordan Sample in the third person.", instructions);
+        Assert.DoesNotContain("first person", instructions);
+    }
+
+    [Fact]
+    public void Omits_declined_topics_section_when_there_are_none()
+    {
+        var instructions = ServerInstructions.For(SampleKnowledge(NarrativeVoice.FirstPerson, declinedTopics: []));
+
+        Assert.DoesNotContain("Don't discuss these topics", instructions);
+    }
+
+    [Fact]
+    public void Rejects_null_knowledge_base()
+    {
+        Assert.Throws<ArgumentNullException>(() => ServerInstructions.For(null!));
+    }
+
+    private static KnowledgeBase SampleKnowledge(
+        NarrativeVoice voice,
+        IReadOnlyList<DeclinedTopic>? declinedTopics = null)
+    {
+        var profile = new Profile(
+            Name: "Jordan Sample",
+            Headline: "Senior Backend Developer",
+            Location: "Contoso City",
+            Summary: "Builds web APIs at Contoso.",
+            WorkPreferences: new WorkPreferences(["Senior Backend Developer"], "Hybrid", "Open to work"),
+            Contact: new ContactInfo("jordan@example.com", null),
+            Links: [],
+            LastUpdated: new DateOnly(2026, 11, 27));
+        var policy = new DisclosurePolicy(
+            Voice: voice,
+            UnknownAnswer: "That isn't on Jordan's public record. Ask jordan@example.com.",
+            DeclinedTopics: declinedTopics ?? [new DeclinedTopic("Compensation", ["salary"], "Ask jordan@example.com directly.")]);
+
+        return new KnowledgeBase(profile, [], [], [], [], [], policy);
+    }
+}

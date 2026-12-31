@@ -69,8 +69,25 @@ dotnet run --project src/OnRecord.McpServer
 It listens on `http://localhost:5080/mcp`. Try it with the MCP Inspector (`npx @modelcontextprotocol/inspector`), or add it to an MCP client as a Streamable HTTP server. To serve another folder, set `Knowledge__Path`:
 
 ```
-Knowledge__Path=/path/to/knowledge dotnet run --project src/OnRecord.McpServer --no-launch-profile
+Knowledge__Path=/path/to/knowledge dotnet run --project src/OnRecord.McpServer
 ```
+
+A relative `Knowledge__Path` is resolved from the server project's folder (`src/OnRecord.McpServer`), not from the shell's working directory; use an absolute path when running from elsewhere.
+
+Settings (in `appsettings.json`, or environment variables such as `Mcp__RateLimits__PerClientPerMinute`):
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `Mcp:MaxRequirements` | 20 | Most requirements a single `match_requirements` call may take. |
+| `Mcp:AllowedOrigins` | (none) | Origins allowed to call `/mcp` from a browser (CORS and `Origin` header check), or `*` to allow any valid `http(s)` origin. Requests to `/mcp` with an unlisted or invalid `Origin` header get `403`. |
+| `Mcp:Proxy:TrustedProxies` | (none) | Addresses or CIDR ranges of the proxies in front of the server. Only they may set the client's address. |
+| `Mcp:Proxy:ForwardedForHeader` | `X-Forwarded-For` | The header that carries the client's address, for an edge service that sends its own. |
+| `Mcp:Proxy:ForwardLimit` | 1 | How many proxies sit in front of the server. |
+| `Mcp:RateLimits:PerClientPerMinute` | 120 | Requests per client per minute on `/mcp` (0 for none). |
+| `Mcp:RateLimits:AllClientsPerMinute` | 600 | Requests from everyone together per minute on `/mcp` (0 for none). |
+| `Mcp:RateLimits:MaxConcurrent` | 32 | Requests handled at once on `/mcp` (0 for none). |
+
+All settings are checked at startup: a bad limit, proxy address or cap stops the server before it takes requests. Behind a reverse proxy, set `Mcp:Proxy:TrustedProxies` (see [docs/hosting.md](docs/hosting.md#behind-a-proxy)) so clients don't all share one rate limit.
 
 ## Chat API
 
