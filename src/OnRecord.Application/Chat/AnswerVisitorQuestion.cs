@@ -316,9 +316,7 @@ public sealed class AnswerVisitorQuestion
             : [];
 
         var suggestions = isSmallTalk ? [] : loop.Suggestions;
-        var historyNote = loop.Translated
-            ? TranscriptRedactor.Redact($"{loop.DraftAnswer}\n{ChatInstructions.LanguageMarker} {loop.Language}")
-            : null;
+        var historyNote = loop.Translated ? TranscriptRedactor.Redact(loop.DraftAnswer) : null;
         var turnToLog = new ConversationTurn(
             _time.GetUtcNow(), TranscriptRedactor.Redact(text), TranscriptRedactor.Redact(loop.Answer), loop.ToolsCalled)
         {
@@ -400,7 +398,7 @@ public sealed class AnswerVisitorQuestion
             {
                 case ChatStopReason.Refused:
                     stats.FallbackReason = "refused";
-                    return new LoopResult(_unknownAnswer, _unknownAnswer, [], toolsCalled, _recordLanguage, ChatReplyKind.Unknown);
+                    return await FallbackUnknownAsync(evidence.VisitorLanguage, toolsCalled, usageRequest, stats, cancellationToken).ConfigureAwait(false);
                 case ChatStopReason.TooLong:
                     stats.FallbackReason = "too_long";
                     // A cut-off answer (or a cut-off tool call) is never shown or logged as if it were complete.
@@ -409,7 +407,8 @@ public sealed class AnswerVisitorQuestion
                     break;
                 default:
                     // Only an answer backed by the record goes to the visitor; otherwise the policy's fallback.
-                    var (draftAnswer, draftSuggestions, targetLanguage) = ChatInstructions.SplitResponse(reply.Text, _options.MaxSuggestions);
+                    var (draftAnswer, draftSuggestions) = ChatInstructions.SplitSuggestions(reply.Text, _options.MaxSuggestions);
+                    var targetLanguage = evidence.VisitorLanguage;
                     var body = Normalize(draftAnswer);
                     EvidenceCheck.Problem? problem = null;
                     var accepted = body.Length > 0 && (evidence.Accepts(body, out problem) || _approvedReplies.Contains(body));
@@ -485,7 +484,7 @@ public sealed class AnswerVisitorQuestion
             if (round + 1 >= _options.MaxToolRounds)
             {
                 stats.FallbackReason = "max_rounds";
-                return new LoopResult(_unknownAnswer, _unknownAnswer, [], toolsCalled, _recordLanguage, ChatReplyKind.Unknown);
+                return await FallbackUnknownAsync(evidence.VisitorLanguage, toolsCalled, usageRequest, stats, cancellationToken).ConfigureAwait(false);
             }
 
             messages.Add(new ChatMessage(ChatRole.Assistant, reply.Content));
@@ -590,6 +589,9 @@ public sealed class AnswerVisitorQuestion
         private bool _lookedUp;
         private bool _found;
 
+        /// <summary>Normalized BCP-47 language tag reported by the model on <c>check_question</c>, or null.</summary>
+        public string? VisitorLanguage { get; private set; }
+
         public EvidenceCheck(RecordToolbox toolbox, RecordWording wording, string unknownAnswer, string question)
         {
             _toolbox = toolbox;
@@ -627,6 +629,13 @@ public sealed class AnswerVisitorQuestion
                 && call.Arguments.TryGetProperty("question", out var asked)
                 && asked.ValueKind == System.Text.Json.JsonValueKind.String)
             {
+                if (call.Arguments.TryGetProperty("visitorLanguage", out var lang)
+                    && lang.ValueKind == System.Text.Json.JsonValueKind.String
+                    && LanguageTags.TryNormalizeForTranslation(lang.GetString(), out var normalizedLang))
+                {
+                    VisitorLanguage = normalizedLang;
+                }
+
                 var check = _toolbox.CheckQuestion(asked.GetString()!);
                 _checked = true;
                 _seen.UnionWith(Keys(check));

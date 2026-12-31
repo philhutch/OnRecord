@@ -57,8 +57,8 @@ public class CrossLanguageChatTests
         const string French = "Oui, Jordan a utilisé Azure SQL lors de la migration de la plateforme de commandes chez Contoso.";
 
         var model = new ScriptedModel(
-            ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }),
-            ScriptedModel.Say($"{Draft}\n>> What did the migration involve?\nlang: fr"),
+            ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }, "fr"),
+            ScriptedModel.Say($"{Draft}\n>> What did the migration involve?"),
             DeliverWork(French, ["En quoi consistait la migration ?"]));
 
         var answer = await Chat(model).AskAsync(Ask(Question));
@@ -90,9 +90,11 @@ public class CrossLanguageChatTests
         const string FrenchGreeting = "Bonjour ! Posez-moi vos questions sur le travail de Jordan.";
 
         var model = new ScriptedModel(
-            ScriptedModel.Say($"{greeting}\nlang: fr"),
+            ScriptedModel.Check("Hello", "fr"),
+            ScriptedModel.Say(greeting),
             DeliverStatic(FrenchGreeting),
-            ScriptedModel.Say($"{greeting}\nlang: fr")); // Second turn should hit the static cache with no translator call!
+            ScriptedModel.Check("Hi", "fr"),
+            ScriptedModel.Say(greeting)); // Second turn hits the static cache with no translator call!
         var chat = Chat(model);
 
         var first = await chat.AskAsync(Ask("Bonjour !"));
@@ -107,7 +109,7 @@ public class CrossLanguageChatTests
         Assert.Equal(ChatOutcome.SmallTalk, second.Outcome);
         Assert.Equal(FrenchGreeting, second.Answer);
         Assert.Equal("fr", second.Language);
-        Assert.Equal(3, model.Requests.Count); // 2 draft calls + 1 cached translation call
+        Assert.Equal(5, model.Requests.Count); // 2 rounds per turn + 1 cached translation call
     }
 
     [Fact]
@@ -119,12 +121,14 @@ public class CrossLanguageChatTests
         var faq = knowledge.Faq.Single(f => f.Question == "Is Jordan open to relocating?").Answer;
 
         var model = new ScriptedModel(
-            ScriptedModel.CheckAnd("Does Jordan know COBOL?", "find_evidence", new { skill = "COBOL" }),
-            ScriptedModel.Say($"{unknown}\nlang: fr"),
+            ScriptedModel.CheckAnd("Does Jordan know COBOL?", "find_evidence", new { skill = "COBOL" }, "fr"),
+            ScriptedModel.Say(unknown),
             DeliverStatic("Pas dans le dossier."),
-            ScriptedModel.Say($"{declined}\nlang: fr"),
+            ScriptedModel.Check("What salary is Jordan looking for?", "fr"),
+            ScriptedModel.Say(declined),
             DeliverStatic("Jordan préfère discuter de la rémunération directement."),
-            ScriptedModel.Say($"{faq}\nlang: fr"),
+            ScriptedModel.Check("Is Jordan open to relocating?", "fr"),
+            ScriptedModel.Say(faq),
             DeliverStatic("Jordan préfère le travail hybride dans la région de Seattle."));
         var chat = Chat(model);
 
@@ -152,10 +156,10 @@ public class CrossLanguageChatTests
         const string French = "Oui, Jordan a utilisé Azure SQL dans la migration de la plateforme de commandes.";
 
         var model = new ScriptedModel(
-            ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }),
-            ScriptedModel.Say("Oui, Jordan a utilisé Azure SQL dans la migration.\nlang: fr"),
+            ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }, "fr"),
+            ScriptedModel.Say("Oui, Jordan a utilisé Azure SQL dans la migration."),
             DeliverWrongLanguage(),
-            ScriptedModel.Say($"{EnglishDraft}\nlang: fr"),
+            ScriptedModel.Say(EnglishDraft),
             DeliverWork(French));
 
         var answer = await Chat(model).AskAsync(Ask("Jordan a-t-il utilisé Azure SQL ?"));
@@ -173,10 +177,10 @@ public class CrossLanguageChatTests
     public async Task Falls_back_to_translated_unknown_when_the_retry_is_still_in_the_wrong_language()
     {
         var model = new ScriptedModel(
-            ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }),
-            ScriptedModel.Say("Oui, Jordan a utilisé Azure SQL.\nlang: fr"),
+            ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }, "fr"),
+            ScriptedModel.Say("Oui, Jordan a utilisé Azure SQL."),
             DeliverWrongLanguage(),
-            ScriptedModel.Say("Encore en français.\nlang: fr"),
+            ScriptedModel.Say("Encore en français."),
             DeliverWrongLanguage(),
             DeliverStatic("Pas dans le dossier."));
 
@@ -193,8 +197,8 @@ public class CrossLanguageChatTests
     public async Task Translates_the_unknown_fallback_when_an_unbacked_draft_carries_a_visitor_language()
     {
         var model = new ScriptedModel(
-            ScriptedModel.CheckAnd("Does Jordan know COBOL?", "find_evidence", new { skill = "COBOL" }),
-            ScriptedModel.Say("Jordan has no COBOL experience on file.\nlang: fr"),
+            ScriptedModel.CheckAnd("Does Jordan know COBOL?", "find_evidence", new { skill = "COBOL" }, "fr"),
+            ScriptedModel.Say("Jordan has no COBOL experience on file."),
             DeliverStatic("Pas dans le dossier."));
 
         var answer = await Chat(model).AskAsync(Ask("Jordan connaît-il COBOL ?"));
@@ -215,8 +219,8 @@ public class CrossLanguageChatTests
         string emittedTag, string expectedTag, string translated)
     {
         var model = new ScriptedModel(
-            ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }),
-            ScriptedModel.Say($"Yes, Jordan used Azure SQL in the order platform migration.\nlang: {emittedTag}"),
+            ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }, emittedTag),
+            ScriptedModel.Say("Yes, Jordan used Azure SQL in the order platform migration."),
             DeliverWork(translated));
 
         var answer = await Chat(model).AskAsync(Ask("Azure SQL?"));
@@ -239,8 +243,8 @@ public class CrossLanguageChatTests
         ActivitySource.AddActivityListener(listener);
 
         var model = new ScriptedModel(
-            ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }),
-            ScriptedModel.Say("Yes, Jordan used Azure SQL in the order platform migration.\nlang: fr"),
+            ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }, "fr"),
+            ScriptedModel.Say("Yes, Jordan used Azure SQL in the order platform migration."),
             DeliverWork("Oui, contactez fake@example.com.")); // fails TranslationFidelity (added email)
 
         using var root = new Activity("test.translation_failed").Start();
@@ -279,12 +283,12 @@ public class CrossLanguageChatTests
     {
         var model = new ScriptedModel(
             ScriptedModel.Calls(
-                ("c1", "check_question", new { question = "What did Jordan do on the reporting API?" }),
+                ("c1", "check_question", new { question = "What did Jordan do on the reporting API?", visitorLanguage = "fr" }),
                 ("c2", "get_project", new { idOrTitle = "reports" }),
                 ("c3", "list_experience", new { })),
-            // Credits the reporting API ("reports") with order-migration wording while tagging lang: fr.
-            ScriptedModel.Say("In the Reporting API, Jordan migrated the legacy order platform to Azure SQL with zero downtime.\nlang: fr"),
-            ScriptedModel.Say("In the Reporting API at Fabrikam, Jordan built internal reporting endpoints with SQL Server.\nlang: fr"),
+            // Credits the reporting API ("reports") with order-migration wording while visitorLanguage is fr.
+            ScriptedModel.Say("In the Reporting API, Jordan migrated the legacy order platform to Azure SQL with zero downtime."),
+            ScriptedModel.Say("In the Reporting API at Fabrikam, Jordan built internal reporting endpoints with SQL Server."),
             DeliverWork("Dans l'API de rapports chez Fabrikam, Jordan a conçu des points de terminaison avec SQL Server."));
 
         var answer = await Chat(model).AskAsync(Ask("Qu'a fait Jordan sur l'API de rapports ?"));
@@ -297,7 +301,7 @@ public class CrossLanguageChatTests
     }
 
     [Fact]
-    public async Task Multi_turn_history_feeds_the_tagged_record_language_draft_back_to_the_model()
+    public async Task Multi_turn_history_feeds_the_record_language_draft_back_to_the_model()
     {
         const string Draft1 = "Jordan is a Senior Developer at Contoso.";
         const string French1 = "Jordan est développeur principal chez Contoso.";
@@ -305,11 +309,11 @@ public class CrossLanguageChatTests
         const string French2 = "Avant cela, Jordan a travaillé chez Fabrikam.";
 
         var model = new ScriptedModel(
-            ScriptedModel.CheckAnd("Where does Jordan work?", "list_experience", new { }),
-            ScriptedModel.Say($"{Draft1}\nlang: fr"),
+            ScriptedModel.CheckAnd("Where does Jordan work?", "list_experience", new { }, "fr"),
+            ScriptedModel.Say(Draft1),
             DeliverWork(French1),
-            ScriptedModel.CheckAnd("Where did Jordan work before Contoso?", "list_experience", new { }),
-            ScriptedModel.Say($"{Draft2}\nlang: fr"),
+            ScriptedModel.CheckAnd("Where did Jordan work before Contoso?", "list_experience", new { }, "fr"),
+            ScriptedModel.Say(Draft2),
             DeliverWork(French2));
         var chat = Chat(model);
 
@@ -319,15 +323,15 @@ public class CrossLanguageChatTests
         Assert.Equal(French1, first.Answer);
         Assert.Equal(French2, second.Answer);
 
-        // Logged turn stores the displayed French answer AND the English draft + lang: fr in HistoryNote.
+        // Logged turn stores the displayed French answer AND the redacted English draft in HistoryNote.
         var firstTurn = _log.Conversations[first.ConversationId!.Value].Turns[0];
         Assert.Equal(French1, firstTurn.Answer);
-        Assert.Equal($"{Draft1}\nlang: fr", firstTurn.HistoryNote);
+        Assert.Equal(Draft1, firstTurn.HistoryNote);
 
-        // Turn 2's history sends the English draft + lang: fr to the model, not the translated French answer.
+        // Turn 2's history sends the English draft to the model, not the translated French answer.
         var turn2Messages = model.Requests[3].Messages;
         var assistantHistory = Assert.IsType<TextContent>(Assert.Single(turn2Messages[1].Content)).Text;
-        Assert.Equal($"{Draft1}\nlang: fr", assistantHistory);
+        Assert.Equal(Draft1, assistantHistory);
     }
 
     [Fact]
@@ -336,8 +340,8 @@ public class CrossLanguageChatTests
         const string Draft = "Yes, Jordan used Azure SQL in the order platform migration at Contoso.";
 
         var model = new ScriptedModel(
-            ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }),
-            ScriptedModel.Say($"{Draft}\nlang: fr"),
+            ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }, "fr"),
+            ScriptedModel.Say(Draft),
             // Translator injects an unverified email -> rejected by TranslationFidelity.
             DeliverWork("Oui, Jordan a utilisé Azure SQL chez Contoso (fake@example.com)."));
 
@@ -351,17 +355,16 @@ public class CrossLanguageChatTests
     }
 
     [Theory]
+    [InlineData("en")]
     [InlineData("en-GB")]
     [InlineData("pirate")]
-    [InlineData(null)]
-    public async Task Skips_translation_for_same_language_invalid_tag_or_omitted_tag(string? langTag)
+    public async Task Skips_translation_for_same_language_or_invalid_tag(string langTag)
     {
         const string Draft = "Yes, Jordan used Azure SQL in the order platform migration.";
-        var replyText = langTag is null ? Draft : $"{Draft}\nlang: {langTag}";
 
         var model = new ScriptedModel(
-            ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }),
-            ScriptedModel.Say(replyText));
+            ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }, langTag),
+            ScriptedModel.Say(Draft));
 
         var answer = await Chat(model).AskAsync(Ask("Has Jordan used Azure SQL?"));
 
@@ -379,5 +382,6 @@ public class CrossLanguageChatTests
         Assert.Contains("Is Jordan open to relocating?", instructions);
         Assert.DoesNotContain("Anything about the Ramblers", instructions);
         Assert.Contains("English (en)", instructions);
+        Assert.Contains("visitorLanguage", instructions);
     }
 }

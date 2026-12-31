@@ -38,7 +38,7 @@ public sealed class ChatEndpointTests : IDisposable
     {
         _server.Model.Enqueue(new ChatModelReply(
             [
-                new ToolCallContent("c0", "check_question", JsonSerializer.SerializeToElement(new { question = "Has Jordan used Azure SQL?" })),
+                new ToolCallContent("c0", "check_question", JsonSerializer.SerializeToElement(new { question = "Has Jordan used Azure SQL?", visitorLanguage = "en" })),
                 new ToolCallContent("c1", "find_evidence", JsonSerializer.SerializeToElement(new { skill = "Azure SQL" })),
             ],
             ChatStopReason.ToolCalls,
@@ -128,12 +128,12 @@ public sealed class ChatEndpointTests : IDisposable
     {
         _server.Model.Enqueue(new ChatModelReply(
             [
-                new ToolCallContent("c0", "check_question", JsonSerializer.SerializeToElement(new { question = "Has Jordan used Azure SQL?" })),
+                new ToolCallContent("c0", "check_question", JsonSerializer.SerializeToElement(new { question = "Has Jordan used Azure SQL?", visitorLanguage = "fr" })),
                 new ToolCallContent("c1", "find_evidence", JsonSerializer.SerializeToElement(new { skill = "Azure SQL" })),
             ],
             ChatStopReason.ToolCalls,
             new ChatUsage(10, 5)));
-        _server.Model.Enqueue(Say("Yes, in the order platform migration.\nlang: fr"));
+        _server.Model.Enqueue(Say("Yes, in the order platform migration."));
         _server.Model.Enqueue(new ChatModelReply(
             [new ToolCallContent("t1", "deliver_translation", JsonSerializer.SerializeToElement(new { in_record_language = true, answer = "Oui, dans la migration de la plateforme de commandes." }))],
             ChatStopReason.ToolCalls,
@@ -640,7 +640,7 @@ public sealed class ChatEndpointTests : IDisposable
                     "role": "model",
                     "parts": [
                       {
-                        "functionCall": { "name": "check_question", "args": { "question": "Has Jordan used Azure SQL?" } },
+                        "functionCall": { "name": "check_question", "args": { "question": "Has Jordan used Azure SQL?", "visitorLanguage": "en" } },
                         "thoughtSignature": "{{thoughtSignatureBase64}}"
                       },
                       {
@@ -746,7 +746,7 @@ public sealed class ChatEndpointTests : IDisposable
         var stubClient = new StubMeaiChatClient();
         stubClient.Enqueue(new ChatResponse(new MeaiChatMessage(MeaiChatRole.Assistant,
         [
-            new FunctionCallContent("c0", "check_question", new Dictionary<string, object?> { ["question"] = sentinelQuestion }),
+            new FunctionCallContent("c0", "check_question", new Dictionary<string, object?> { ["question"] = sentinelQuestion, ["visitorLanguage"] = "en" }),
             new FunctionCallContent("c1", "find_evidence", new Dictionary<string, object?> { ["skill"] = "Azure SQL" }),
         ]))
         {

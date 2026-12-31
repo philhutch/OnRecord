@@ -347,7 +347,7 @@ public class AnswerVisitorQuestionTests
     public async Task An_approved_answer_or_declined_topic_from_the_check_is_enough()
     {
         var model = new ScriptedModel(
-            ScriptedModel.Call("c1", "check_question", new { question = "What's Jordan's salary?" }),
+            ScriptedModel.Call("c1", "check_question", new { question = "What's Jordan's salary?", visitorLanguage = "en" }),
             ScriptedModel.Say("Jordan is happy to discuss compensation directly."));
 
         var answer = await Chat(model).AskAsync(Ask("What's Jordan's salary?"));
@@ -379,7 +379,7 @@ public class AnswerVisitorQuestionTests
     public async Task A_policy_candidate_alone_only_backs_its_own_reply()
     {
         var model = new ScriptedModel(
-            ScriptedModel.Call("c1", "check_question", new { question = "What's Jordan's salary?" }),
+            ScriptedModel.Call("c1", "check_question", new { question = "What's Jordan's salary?", visitorLanguage = "en" }),
             ScriptedModel.Say("Jordan earns about 150k."));
 
         var answer = await Chat(model).AskAsync(Ask("What's Jordan's salary?"));
@@ -392,7 +392,7 @@ public class AnswerVisitorQuestionTests
     {
         var model = new ScriptedModel(
             ScriptedModel.Calls(
-                ("c1", "check_question", new { question = "Where does Jordan work?" }), // "salary" left out
+                ("c1", "check_question", new { question = "Where does Jordan work?", visitorLanguage = "en" }), // "salary" left out
                 ("c2", "list_experience", new { })),
             ScriptedModel.Say("Jordan works at Contoso and earns about 150k."));
 
@@ -406,7 +406,7 @@ public class AnswerVisitorQuestionTests
     {
         var model = new ScriptedModel(
             ScriptedModel.Calls(
-                ("c1", "check_question", new { question = "Where does Jordan work, and what's the salary?" }),
+                ("c1", "check_question", new { question = "Where does Jordan work, and what's the salary?", visitorLanguage = "en" }),
                 ("c2", "list_experience", new { })),
             ScriptedModel.Say("Jordan works at Contoso. Jordan is happy to discuss compensation directly."));
 
@@ -469,7 +469,7 @@ public class AnswerVisitorQuestionTests
     public async Task Masks_emails_and_phone_numbers_in_the_log_only()
     {
         var model = new ScriptedModel(
-            ScriptedModel.Call("c1", "check_question", new { question = "salary" }),
+            ScriptedModel.Call("c1", "check_question", new { question = "salary", visitorLanguage = "en" }),
             ScriptedModel.Say("Jordan is happy to discuss compensation directly."));
 
         await Chat(model).AskAsync(Ask("I'm at sam@contoso.com or +1 (555) 010-2030. What's the salary?"));
@@ -550,7 +550,7 @@ public class AnswerVisitorQuestionTests
             new ChatModelReply(
                 [
                     new TextContent("Checking."),
-                    new ToolCallContent("a", "check_question", JsonSerializer.SerializeToElement(new { question = "pay?" })),
+                    new ToolCallContent("a", "check_question", JsonSerializer.SerializeToElement(new { question = "pay?", visitorLanguage = "en" })),
                     new ToolCallContent("b", "get_profile", JsonSerializer.SerializeToElement(new { })),
                 ],
                 ChatStopReason.ToolCalls,

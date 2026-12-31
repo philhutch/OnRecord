@@ -35,8 +35,8 @@ public sealed record ConversationTurn(DateTimeOffset At, string Question, string
 {
     /// <summary>
     /// What the chat model gets in history in place of <see cref="Answer"/>: for a job posting, one line naming the
-    /// matched skills from the record; for a translated answer, the redacted record-language draft and trailing
-    /// <c>lang:</c> tag so follow-up turns stay grounded in the record's language. Null otherwise.
+    /// matched skills from the record; for a translated answer, the redacted record-language draft so follow-up turns
+    /// stay grounded in the record's language. Null otherwise.
     /// </summary>
     public string? HistoryNote { get; init; }
 }

@@ -105,7 +105,7 @@ public class LiveEvaluatorTests
         // Three tool calls in one round, then the answer: two model calls, so a limit of 2 passes and 1 fails.
         static ScriptedModel Model() => new(
             ScriptedModel.Calls(
-                ("check", "check_question", new { question = "Has Jordan used Azure SQL and C#?" }),
+                ("check", "check_question", new { question = "Has Jordan used Azure SQL and C#?", visitorLanguage = "en" }),
                 ("a", "find_evidence", new { skill = "Azure SQL" }),
                 ("b", "find_evidence", new { skill = "C#" })),
             ScriptedModel.Say("Yes, Jordan used both in the order platform migration."));
@@ -155,7 +155,7 @@ public class LiveEvaluatorTests
     {
         const string Question = "What's the salary range?";
         var exact = new ScriptedModel(
-            ScriptedModel.Call("check", "check_question", new { question = Question }),
+            ScriptedModel.Call("check", "check_question", new { question = Question, visitorLanguage = "en" }),
             ScriptedModel.Say("Jordan is happy to discuss compensation directly."));
         var paraphrased = new ScriptedModel(
             ScriptedModel.CheckAnd(Question, "get_profile", new { }),
@@ -295,13 +295,14 @@ public class LiveEvaluatorTests
         var unknown = RecordQueriesTests.Knowledge().Policy.UnknownAnswer;
         var faq = RecordQueriesTests.Knowledge().Faq.Single(f => f.Question == "Is Jordan open to relocating?").Answer;
         var model = new ScriptedModel(
-            ScriptedModel.CheckAnd("Does Jordan know COBOL?", "find_evidence", new { skill = "COBOL" }),
-            ScriptedModel.Say($"{unknown}\nlang: fr"),
+            ScriptedModel.CheckAnd("Does Jordan know COBOL?", "find_evidence", new { skill = "COBOL" }, "fr"),
+            ScriptedModel.Say(unknown),
             new ChatModelReply(
                 [new ToolCallContent("t1", AnswerTranslator.ToolName, System.Text.Json.JsonSerializer.SerializeToElement(new { answer = "Pas dans le dossier." }))],
                 ChatStopReason.ToolCalls,
                 new ChatUsage(30, 10)),
-            ScriptedModel.Say($"{faq}\nlang: fr"),
+            ScriptedModel.Check("Is Jordan open to relocating?", "fr"),
+            ScriptedModel.Say(faq),
             new ChatModelReply(
                 [new ToolCallContent("t2", AnswerTranslator.ToolName, System.Text.Json.JsonSerializer.SerializeToElement(new { answer = "Jordan préfère le travail hybride." }))],
                 ChatStopReason.ToolCalls,
@@ -334,13 +335,13 @@ public class LiveEvaluatorTests
         ], mismatch.Failures);
 
         var wrongDraftModel = new ScriptedModel(
-            ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }),
-            ScriptedModel.Say("Oui, Azure SQL.\nlang: fr"),
+            ScriptedModel.CheckAnd("Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }, "fr"),
+            ScriptedModel.Say("Oui, Azure SQL."),
             new ChatModelReply(
                 [new ToolCallContent("t1", AnswerTranslator.ToolName, System.Text.Json.JsonSerializer.SerializeToElement(new { in_record_language = false }))],
                 ChatStopReason.ToolCalls,
                 new ChatUsage(30, 10)),
-            ScriptedModel.Say("Toujours en français.\nlang: fr"),
+            ScriptedModel.Say("Toujours en français."),
             new ChatModelReply(
                 [new ToolCallContent("t2", AnswerTranslator.ToolName, System.Text.Json.JsonSerializer.SerializeToElement(new { in_record_language = false }))],
                 ChatStopReason.ToolCalls,
