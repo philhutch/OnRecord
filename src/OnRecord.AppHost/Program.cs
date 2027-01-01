@@ -22,7 +22,7 @@ var chatApiKey = isGemini
     : builder.AddParameter("anthropic-api-key", secret: true)
         .WithDescription("Anthropic API key (saved to AppHost User Secrets, masked in the dashboard).");
 
-builder.AddDotnetProject("mcp-server", "../OnRecord.McpServer/OnRecord.McpServer.csproj")
+var mcpServer = builder.AddDotnetProject("mcp-server", "../OnRecord.McpServer/OnRecord.McpServer.csproj")
     .WithHttpHealthCheck("/health")
     .WithEnvironment("Knowledge__Path", knowledgePath)
     .WithUrlForEndpoint("http", url =>
@@ -54,6 +54,7 @@ var sitePreview = builder.AddDotnetProject("site-preview", "../OnRecord.SitePrev
     .WithHttpHealthCheck("/health")
     .WithEnvironment("Knowledge__Path", knowledgePath)
     .WithEnvironment("Site__ApiBase", chatApi.GetEndpoint("http"))
+    .WithEnvironment("Site__McpUrl", ReferenceExpression.Create($"{mcpServer.GetEndpoint("http")}/mcp"))
     .WithUrlForEndpoint("http", url => url.DisplayText = "Site preview");
 
 // Optional: a site's own templates folder (page templates and site.css), so the preview looks like the real site.

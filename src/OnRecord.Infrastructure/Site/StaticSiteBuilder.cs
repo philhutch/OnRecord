@@ -28,6 +28,9 @@ public sealed class StaticSiteBuilder
     public const string HeaderTemplate = "header.html";
     public const string LandingTemplate = "index.html";
     public const string ResumeTemplate = "resume.html";
+
+    /// <summary>The "Connect via MCP" guide, on every page through <c>{{connect}}</c> when <see cref="SiteSettings.McpUrl"/> is set.</summary>
+    public const string ConnectTemplate = "connect.html";
     public const string Stylesheet = "onrecord.css";
     public const string ChatScript = "chat.js";
     public const string ResumeScript = "resume.js";
@@ -51,7 +54,7 @@ public sealed class StaticSiteBuilder
     private static readonly HashSet<string> ReservedPageNames = new(StringComparer.OrdinalIgnoreCase) { "resume", "assets", "overview" };
 
     /// <summary>The files a site can override, by name.</summary>
-    public static IReadOnlyList<string> TemplateFiles { get; } = [HeaderTemplate, LandingTemplate, ResumeTemplate, Stylesheet, ChatScript, ResumeScript];
+    public static IReadOnlyList<string> TemplateFiles { get; } = [HeaderTemplate, LandingTemplate, ResumeTemplate, ConnectTemplate, Stylesheet, ChatScript, ResumeScript];
 
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -111,6 +114,20 @@ public sealed class StaticSiteBuilder
                 }).TrimEnd(),
             page);
 
+        // The same on every page, and empty without an address, so a site without an MCP server doesn't mention one.
+        var connect = _settings.McpUrl.Length == 0
+            ? ""
+            : SiteTemplate.Fill(
+                await ReadTemplateAsync(ConnectTemplate, cancellationToken),
+                ConnectTemplate,
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["name"] = Encode(profile.Name),
+                    ["email"] = Encode(profile.Contact.Email),
+                    ["mcpUrl"] = Encode(_settings.McpUrl),
+                    ["mcpName"] = Encode(_settings.McpName),
+                }).TrimEnd();
+
         // Render everything first, so a bad template stops the build before any file is written.
         var resumePage = SiteTemplate.Fill(
             await ReadTemplateAsync(ResumeTemplate, cancellationToken),
@@ -122,6 +139,7 @@ public sealed class StaticSiteBuilder
                 ["headline"] = Encode(profile.Headline),
                 ["siteStylesheet"] = SiteStylesheetLink(siteStylesheet, "../"),
                 ["header"] = Header("resume", "../"),
+                ["connect"] = connect,
                 ["content"] = renderer.RenderResumeContent("../"),
                 ["resumeHeader"] = renderer.RenderResumeHeader("../"),
                 ["resumeBody"] = renderer.RenderResumeBody(),
@@ -137,6 +155,7 @@ public sealed class StaticSiteBuilder
                 ["headline"] = Encode(profile.Headline),
                 ["siteStylesheet"] = SiteStylesheetLink(siteStylesheet, "./"),
                 ["header"] = Header(LandingPage, "./"),
+                ["connect"] = connect,
                 ["location"] = Encode(profile.Location),
                 ["workSetup"] = Encode(profile.WorkPreferences.WorkSetup),
                 ["availability"] = Encode(profile.WorkPreferences.Availability),
@@ -177,6 +196,7 @@ public sealed class StaticSiteBuilder
                     ["headline"] = Encode(profile.Headline),
                     ["siteStylesheet"] = SiteStylesheetLink(siteStylesheet, "../"),
                     ["header"] = Header(slug, "../"),
+                    ["connect"] = connect,
                     ["location"] = Encode(profile.Location),
                     ["email"] = Encode(profile.Contact.Email),
                     ["profileLinks"] = renderer.RenderProfileLinks(),

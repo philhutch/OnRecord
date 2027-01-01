@@ -13,6 +13,9 @@ const values = {
   resumeBody: '<section id="fabrikam"><h2>Experience</h2><p>Builds web apps at Fabrikam.</p></section>',
   availability: "Open to work",
   chatDays: "7",
+  // The "Connect via MCP" guide, filled in only when a test gives mcpUrl.
+  mcpUrl: "",
+  mcpName: "mcp-jordan-example",
   chatKept: "for 7 days",
   email: "jordan@example.com",
   headline: "Senior software engineer",
@@ -47,7 +50,8 @@ async function fill(name, page, extra) {
   const read = (file) => readFile(new URL(file, templates), "utf8");
   const all = { ...values, ...extra };
   const header = replace(await read("header.html"), all).replace(`data-nav="${page}"`, '$& aria-current="page"');
-  return replace(await read(name), { ...all, header });
+  const connect = all.mcpUrl ? replace(await read("connect.html"), all) : "";
+  return replace(await read(name), { ...all, header, connect });
 }
 
 // Opens the landing page; its "Resume" link works too. api(route, request) answers every call to the chat API; return nothing to send a 404.

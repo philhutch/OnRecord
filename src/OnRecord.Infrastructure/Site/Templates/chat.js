@@ -88,6 +88,7 @@
     }
     started = true;
     setUpSiteMenu();
+    setUpConnect();
     var app = document.querySelector("[data-chat]");
     if (app) {
       setUpChat(app);
@@ -175,6 +176,47 @@
         if (button && !button.getClientRects().length) {
           menu.hidePopover();
         }
+      });
+    });
+  }
+
+  // --- Connect via MCP --------------------------------------------------------------------------------------------
+
+  // The browser opens and closes the guide (a dialog). This opens it in browsers that don't know a button's command
+  // yet, and shows the Copy buttons where copying is possible.
+  function setUpConnect() {
+    if (!("commandForElement" in HTMLButtonElement.prototype)) {
+      document.querySelectorAll("[data-connect-open]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          var dialog = document.getElementById(button.getAttribute("commandfor"));
+          if (dialog && dialog.showModal && !dialog.open) {
+            dialog.showModal();
+          }
+        });
+      });
+    }
+    if (!navigator.clipboard) {
+      return;
+    }
+    document.querySelectorAll("[data-copy]").forEach(function (block) {
+      var text = block.querySelector("[data-copy-text]");
+      var button = block.querySelector("[data-copy-button]");
+      var status = block.querySelector("[data-copy-status]");
+      if (!text || !button) {
+        return;
+      }
+      var report = function (message) {
+        if (status) {
+          status.textContent = message;
+        }
+      };
+      button.hidden = false;
+      button.addEventListener("click", function () {
+        // Emptied first, so copying again is announced again.
+        report("");
+        navigator.clipboard.writeText(text.textContent).then(
+          function () { report("Copied."); },
+          function () { report("Couldn't copy. Select the text instead."); });
       });
     });
   }

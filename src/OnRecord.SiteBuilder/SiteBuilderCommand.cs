@@ -20,8 +20,8 @@ internal static class SiteBuilderCommand
         Options:
           --knowledge <folder>         The knowledge folder to build from.
           --out <folder>               Where to write the site files. Existing files with the same names are replaced.
-          --templates <folder>         Optional. Your own header.html, index.html, resume.html, onrecord.css, chat.js or
-                                       resume.js; any file left out uses the default. Extra pages go in its pages/ folder:
+          --templates <folder>         Optional. Your own header.html, index.html, resume.html, connect.html,
+                                       onrecord.css, chat.js or resume.js; any file left out uses the default. Extra pages go in its pages/ folder:
                                        pages/about.html is written to about/index.html.
           --api-base <url>             Where the chat API is, such as https://api.example.com. Default: the same site (/chat).
           --chat-days <days>           Days the chat stays in the visitor's browser; 0 keeps it until the tab closes. Default: 7.
@@ -30,6 +30,8 @@ internal static class SiteBuilderCommand
           --max-posting-length <n>     The API's Chat:Match:MaxPostingLength. Default: 8000.
           --related-work               Say under the paste box that AI looks for related work too. For when the API's
                                        Chat:Match:RelatedWork:Enabled is on.
+          --mcp-url <url>              The public address of your MCP server, such as https://mcp.example.com/mcp. Adds a
+                                       "Connect via MCP" guide to the pages. Default: none, and no guide.
           --export-templates <folder>  Write the default templates to a folder, as a starting point for your own.
           --help                       Show this help.
 
@@ -75,6 +77,10 @@ internal static class SiteBuilderCommand
                         "--max-question-length" => settings with { MaxQuestionLength = number },
                         _ => settings with { MaxPostingLength = number },
                     };
+                    settingsGiven = true;
+                    break;
+                case "--mcp-url" when i + 1 < args.Length:
+                    settings = settings with { McpUrl = args[++i] };
                     settingsGiven = true;
                     break;
                 case "--related-work":

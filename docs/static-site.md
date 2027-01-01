@@ -37,10 +37,11 @@ Behaviour and look are separate (see "Behaviour separate from look" in [web-fron
 
 - **Hide or restyle a part with CSS only.** Fields carry `data-field` attributes (`name`, `headline`, `location`, `workSetup`, `availability`, `contact`, `contactNote`, `targetRoles`, `summary`, `highlights`, `coreSkills`, `roles`), so a site can, for example, leave availability off the card: `.onrecord-overview [data-field="availability"] { display: none; }`. Separators in one-line groups (location, work setup and availability; dates and place; email and links) follow the visible fields, so hiding any of them, the first included, leaves no stray " · ". Colours, fonts, spacing and radius are CSS custom properties at the top of `onrecord.css`.
 - **Add your own stylesheet.** Put a `site.css` in your templates folder (`--templates <folder>`). It is written to `assets/site.css` and both pages link it after `onrecord.css`, through the `{{siteStylesheet}}` placeholder, so it can hide or restyle parts without copying the whole default stylesheet. Without one, nothing is linked.
-- **Replace a template.** Pass `--templates <folder>`. A file there named `header.html`, `index.html`, `resume.html`, `onrecord.css`, `chat.js` or `resume.js` replaces the default; any file left out keeps the default. To start from the defaults, run `--export-templates <folder>` (it never overwrites a file). Sites that keep their own `index.html` or `resume.html` should include `<meta name="color-scheme" content="light dark">` in `<head>` so the browser applies the right canvas scheme before `onrecord.css` loads.
+- **Replace a template.** Pass `--templates <folder>`. A file there named `header.html`, `index.html`, `resume.html`, `connect.html`, `onrecord.css`, `chat.js` or `resume.js` replaces the default; any file left out keeps the default. To start from the defaults, run `--export-templates <folder>` (it never overwrites a file). Sites that keep their own `index.html` or `resume.html` should include `<meta name="color-scheme" content="light dark">` in `<head>` so the browser applies the right canvas scheme before `onrecord.css` loads.
 
 - **Change the top bar.** Every page shows the same bar through its `{{header}}` placeholder: the name, the links, "New chat" and the theme toggle. To add a link or rename one, put your own `header.html` in the templates folder; it then applies to the chat, the resume and your own pages. For example, Jordan's site could add `<a href="{{root}}about/" data-nav="about">About</a>` after the resume link. `data-nav` names the page a link goes to: `index` for the landing page with the chat, `resume`, or an extra page's name. The build adds `aria-current="page"` to the link of the page it is writing, so write the attribute exactly as `data-nav="about"`. The links fit on one row from 860 px with a 20-letter name, five short links and "New chat"; narrower than that they are a menu. With more or longer links the row scrolls sideways.
 - **Add your own pages.** Put an HTML template in a `pages/` folder inside your templates folder. `pages/about.html` is written to `about/index.html`, so it is served at `/about/`. The name is lowercase letters, digits and hyphens, and can't be `index`, `resume`, `assets` or `overview`. The copy is the site's own, written in the template; facts about the person still come from the knowledge folder through the placeholders below. For example, Jordan's site could add `pages/about.html` explaining how the chat answers questions, and link it from its own `header.html`. Put `{{header}}` where the top bar goes.
+- **Tell visitors about your MCP server.** Build with `--mcp-url https://mcp.example.com/mcp` and every page gets a quiet "Connect via MCP" link that opens a guide ([web-front-end.md](web-front-end.md#connect-via-mcp)). Without the option, the pages don't mention MCP. A site with its own `index.html`, `resume.html` or extra pages adds `{{connect}}` near the end of the body, and inside the `data-chat` element on the landing page, so the link makes way for a chat. To change the words or the tools it covers, put your own `connect.html` in the templates folder.
 
 The page templates take these placeholders. Anything else in `{{ }}` fails the build, so a typo never reaches visitors.
 
@@ -52,6 +53,7 @@ The page templates take these placeholders. Anything else in `{{ }}` fails the b
 | `{{name}}`, `{{headline}}` | From `profile.yaml`, HTML-encoded. |
 | `{{siteStylesheet}}` | The `link` element for the site's own `site.css`, or nothing. |
 | `{{header}}` | The top bar, from `header.html`. |
+| `{{connect}}` | The "Connect via MCP" link and guide, from `connect.html`, or nothing without `--mcp-url`. |
 | `{{content}}` | The whole resume. |
 | `{{resumeHeader}}`, `{{resumeBody}}` | The same resume in two parts, the name and contact details and the rest, to put something between or beside them, as the default does with the print button. |
 
@@ -63,6 +65,7 @@ The page templates take these placeholders. Anything else in `{{ }}` fails the b
 | `{{name}}`, `{{headline}}`, `{{location}}`, `{{workSetup}}`, `{{availability}}`, `{{email}}` | From `profile.yaml`, HTML-encoded. |
 | `{{siteStylesheet}}` | The `link` element for the site's own `site.css`, or nothing. |
 | `{{header}}` | The top bar, from `header.html`. |
+| `{{connect}}` | The "Connect via MCP" link and guide, from `connect.html`, or nothing without `--mcp-url`. |
 | `{{photo}}` | The photo's `img` element, or nothing. |
 | `{{profileLinks}}` | The profile's web links as `a` elements. |
 | `{{overview}}` | The overview card, the same as `overview.html`. |
@@ -80,6 +83,14 @@ A word in single braces, such as `{line}`, isn't a placeholder of the build. The
 | `{{name}}`, `{{headline}}`, `{{location}}`, `{{email}}` | From `profile.yaml`, HTML-encoded. |
 | `{{profileLinks}}` | The profile's web links as `a` elements. |
 
+`connect.html`, used only with `--mcp-url`:
+
+| Placeholder | Value |
+| --- | --- |
+| `{{mcpUrl}}` | The address from `--mcp-url`. |
+| `{{mcpName}}` | A name for the server in a visitor's settings: the address's host with hyphens, such as `mcp-example-com`. |
+| `{{name}}`, `{{email}}` | From `profile.yaml`, HTML-encoded. |
+
 Extra pages (`pages/{slug}.html`):
 
 | Placeholder | Value |
@@ -89,6 +100,7 @@ Extra pages (`pages/{slug}.html`):
 | `{{siteStylesheet}}` | The `link` element for the site's own `site.css`, or nothing. |
 | `{{header}}` | The top bar, from `header.html`. |
 | `{{profileLinks}}` | The profile's web links as `a` elements. |
+| `{{connect}}` | The "Connect via MCP" link and guide, from `connect.html`, or nothing without `--mcp-url`. |
 | `{{lastUpdated}}` | The record's `lastUpdated` date, such as "27 November 2026". |
 
 The chat settings are build options: `--api-base`, `--chat-days`, `--log-days`, `--max-question-length`, `--max-posting-length` and `--related-work` (see [chat-front-end.md](chat-front-end.md#settings)).
