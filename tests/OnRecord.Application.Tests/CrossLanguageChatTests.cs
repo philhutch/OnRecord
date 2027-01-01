@@ -79,9 +79,68 @@ public class CrossLanguageChatTests
         Assert.False(translationRequest.Cache);
         Assert.Equal([AnswerTranslator.ToolName], translationRequest.Tools.Select(t => t.Name));
         var payload = Assert.IsType<TextContent>(Assert.Single(Assert.Single(translationRequest.Messages).Content)).Text;
-        Assert.Contains(Draft, payload);
         Assert.DoesNotContain(Question, payload);
+
+        // The suggestions travel in a field of their own, so they can't pass for the end of the answer.
+        var sent = JsonDocument.Parse(payload).RootElement;
+        Assert.Equal(Draft, sent.GetProperty("answer").GetString());
+        Assert.Equal("What did the migration involve?", Assert.Single(sent.GetProperty("suggestions").EnumerateArray()).GetString());
     }
+
+    [Theory]
+    [InlineData("Hello", "greeting")]
+    [InlineData("Thank you!", "thanks")]
+    [InlineData("Goodbye.", "goodbye")]
+    public async Task Check_question_gives_the_model_the_approved_reply_for_translated_small_talk(string translated, string name)
+    {
+        var reply = RecordQueriesTests.Knowledge().Policy.SmallTalk.Single(s => s.Name == name).Reply;
+        var model = new ScriptedModel(
+            ScriptedModel.Check(translated, "fr"),
+            ScriptedModel.Say(reply),
+            DeliverStatic("Traduction."));
+
+        var answer = await Chat(model).AskAsync(Ask("Un message en français"));
+
+        Assert.Equal(reply, CheckResult(model).GetProperty("approvedReply").GetString());
+        Assert.Equal((ChatOutcome.SmallTalk, "Traduction."), (answer.Outcome, answer.Answer));
+    }
+
+    [Fact]
+    public async Task Check_question_gives_no_small_talk_reply_when_the_message_also_asks_something()
+    {
+        var model = new ScriptedModel(
+            ScriptedModel.CheckAnd("Hello! Has Jordan used Azure SQL?", "find_evidence", new { skill = "Azure SQL" }, "fr"),
+            ScriptedModel.Say("Yes, Jordan used Azure SQL in the order platform migration."),
+            DeliverWork("Oui, Jordan a utilisé Azure SQL."));
+
+        await Chat(model).AskAsync(Ask("Bonjour ! Jordan a-t-il utilisé Azure SQL ?"));
+
+        var check = CheckResult(model);
+        Assert.False(check.TryGetProperty("approvedReply", out _));
+        Assert.True(check.TryGetProperty("candidates", out _));
+    }
+
+    [Fact]
+    public async Task Check_question_puts_a_trigger_word_before_small_talk()
+    {
+        var knowledge = RecordQueriesTests.Knowledge();
+        knowledge = knowledge with
+        {
+            Faq = [.. knowledge.Faq, new FaqEntry("Say hello?", "The trigger's answer.", [], ["hello"])],
+        };
+        var model = new ScriptedModel(
+            ScriptedModel.Check("Hello", "fr"),
+            ScriptedModel.Say("The trigger's answer."),
+            DeliverStatic("La réponse."));
+
+        await Chat(model, knowledge).AskAsync(Ask("Bonjour !"));
+
+        Assert.True(CheckResult(model).GetProperty("candidates")[0].GetProperty("triggered").GetBoolean());
+    }
+
+    /// <summary>What the first check_question call sent back to the model.</summary>
+    private static JsonElement CheckResult(ScriptedModel model) =>
+        JsonDocument.Parse(model.Requests[1].Messages[^1].Content.OfType<ToolResultContent>().First().Result).RootElement;
 
     [Fact]
     public async Task Translates_foreign_small_talk_returns_small_talk_outcome_and_caches_static_translations()

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using OnRecord.Application.Ports;
 using OnRecord.Domain.Knowledge;
@@ -55,6 +56,9 @@ internal sealed class AnswerTranslator
             },
             required = new[] { "in_record_language" },
         }));
+
+    // The model reads this, not a browser, so accented letters and quotes stay readable.
+    private static readonly JsonSerializerOptions PayloadJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly MeteredModel _model;
     private readonly string _recordLanguage;
@@ -166,20 +170,12 @@ internal sealed class AnswerTranslator
             return new WorkTranslationResult(WorkTranslationStatus.Failed, null, []);
         }
 
-        var payload = new StringBuilder();
-        payload.Append("Answer:\n").Append(answer);
-        if (suggestions.Count > 0)
-        {
-            payload.Append("\n\nSuggestions:");
-            for (var i = 0; i < suggestions.Count; i++)
-            {
-                payload.Append('\n').Append(i + 1).Append(". ").Append(suggestions[i]);
-            }
-        }
+        // JSON with the same fields as the tool, so the suggestions can't read as the last lines of the answer.
+        var payload = JsonSerializer.Serialize(new { answer, suggestions }, PayloadJson);
 
         var request = new ChatRequest(
             BuildInstructions(normalized, checkDraftLanguage: true),
-            [ChatMessage.User(payload.ToString())],
+            [ChatMessage.User(payload)],
             [WorkTool])
         {
             Cache = false,
@@ -282,7 +278,7 @@ internal sealed class AnswerTranslator
 
         if (checkDraftLanguage)
         {
-            text.AppendLine($"First check whether the Answer text is actually written in {sourceName}. If it is already written in another language, call {ToolName} with in_record_language: false and omit answer. Otherwise call {ToolName} with in_record_language: true, the translated answer, and translated suggestions in the same order.");
+            text.AppendLine($"The user message is a JSON object with an answer and a list of suggestions, which are follow-up questions shown apart from the answer. First check whether the answer is actually written in {sourceName}. If it is already written in another language, call {ToolName} with in_record_language: false and omit answer. Otherwise call {ToolName} with in_record_language: true, the translation of the answer alone in answer, and the translated suggestions in the same order in suggestions.");
         }
         else
         {
