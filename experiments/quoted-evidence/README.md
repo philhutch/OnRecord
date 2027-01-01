@@ -6,4 +6,6 @@ word check still decides. `--seeds <file>` has the model write the evidence line
 - `make_seeds.py` writes `seeds-parcels.json` (the projects of `ProjectEvidenceTests` and the sentences of #141, on `parcels/`) and `seeds-large.json` (on `examples/evals/jordan-large`).
 - `pressure.yaml` asks questions that mix up projects, on `examples/evals/jordan-large`.
 
+Results: https://github.com/philhutch/OnRecord/issues/167
+
 Run them with the **Live eval** workflow of this branch. All people and companies are made up.
