@@ -19,16 +19,16 @@ public sealed record QuoteSeedResult(QuoteSeed Seed, DraftVerdict? Verdict, stri
 public static class QuoteSeeds
 {
     public static async Task<QuoteSeedResult> RunAsync(
-        QuoteSeed seed, IChatModel model, KnowledgeBase knowledge, IUsageGuard guard, IConversationLog log, CancellationToken cancellationToken)
+        QuoteSeed seed, IChatModel model, KnowledgeBase knowledge, IUsageGuard guard, IConversationLog log, string mode, CancellationToken cancellationToken)
     {
-        var scripted = new Scripted(seed, model);
+        var scripted = new Scripted(seed, model, mode);
         var chat = new AnswerVisitorQuestion(
             scripted, new RecordToolbox(new RecordQueries(knowledge), knowledge), guard, log, knowledge, new ChatOptions { RecordQuotedEvidence = true });
         var answer = await chat.AskAsync(new VisitorQuestion(seed.Question, null, LiveEvaluator.ClientKey), cancellationToken).ConfigureAwait(false);
         return new QuoteSeedResult(seed, answer.Verdicts.FirstOrDefault(), scripted.Raw, scripted.OutputTokens);
     }
 
-    private sealed class Scripted(QuoteSeed seed, IChatModel real) : IChatModel
+    private sealed class Scripted(QuoteSeed seed, IChatModel real, string mode) : IChatModel
     {
         private int _calls;
 
@@ -59,18 +59,29 @@ public static class QuoteSeeds
                 return new ChatModelReply([], ChatStopReason.Finished, ChatUsage.None);
             }
 
-            var reply = await real.CompleteAsync(request with
+            // after: the draft is an earlier reply, and the model adds the lines to it. It can tell that the draft is wrong and
+            // write lines for a better one. same-reply: it writes the draft and its lines in one reply, as in a real chat.
+            // prefill: the model goes on from the draft inside the same reply.
+            IReadOnlyList<ChatMessage> messages = mode switch
             {
-                Messages =
+                "after" =>
                 [
                     .. request.Messages,
                     ChatMessage.Assistant(seed.Draft),
                     ChatMessage.User("This is an automatic step, not the visitor. Add the evidence lines for your answer above, exactly as it stands. Write only the evidence lines."),
                 ],
-            }, cancellationToken).ConfigureAwait(false);
+                "same-reply" =>
+                [
+                    .. request.Messages,
+                    ChatMessage.User($"This is an automatic step, not the visitor. Now write your reply: the text between the tags word for word, without the tags and without changing anything, then its evidence lines.\n<answer>\n{seed.Draft}\n</answer>"),
+                ],
+                _ => [.. request.Messages, ChatMessage.Assistant(seed.Draft + "\n\n" + QuotedEvidence.Marker)],
+            };
+            var reply = await real.CompleteAsync(request with { Messages = messages }, cancellationToken).ConfigureAwait(false);
             Raw = reply.Text;
             OutputTokens = reply.Usage.OutputTokens;
-            var lines = reply.Text.Split('\n').Where(l => l.TrimStart().StartsWith(QuotedEvidence.Marker, StringComparison.Ordinal));
+            var text = mode == "prefill" ? QuotedEvidence.Marker + " " + reply.Text : reply.Text;
+            var lines = text.Split('\n').Where(l => l.TrimStart().StartsWith(QuotedEvidence.Marker, StringComparison.Ordinal));
             return new ChatModelReply([new TextContent(seed.Draft + "\n" + string.Join('\n', lines))], ChatStopReason.Finished, reply.Usage);
         }
 

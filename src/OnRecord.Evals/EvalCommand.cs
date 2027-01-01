@@ -74,6 +74,7 @@ internal static class EvalCommand
     {
         string? knowledgePath = null, suitePath = null, only = null, jsonPath = null, model = null, effort = null, instructionsPath = null, searchModelPath = null;
         string? seedsPath = null;
+        var seedMode = "after";
         var (quotes, repeat) = (false, 1);
         var (live, tuning) = (false, false);
         var maxOutputTokens = new AnthropicChatModelOptions().MaxOutputTokens;
@@ -107,6 +108,9 @@ internal static class EvalCommand
                     break;
                 case "--seeds" when i + 1 < args.Length:
                     seedsPath = args[++i];
+                    break;
+                case "--seed-mode" when i + 1 < args.Length:
+                    seedMode = args[++i];
                     break;
                 case "--repeat" when i + 1 < args.Length:
                     repeat = int.Parse(args[++i], CultureInfo.InvariantCulture);
@@ -210,7 +214,7 @@ internal static class EvalCommand
                 foreach (var batch in seeds.Chunk(8))
                 {
                     var results = await Task.WhenAll(batch.Select(seed => QuoteSeeds.RunAsync(
-                        seed, seedModel, knowledge, new RunTokenBudget(tokenBudget), new InMemoryConversationLog(TimeSpan.FromDays(1)), cancellationToken)));
+                        seed, seedModel, knowledge, new RunTokenBudget(tokenBudget), new InMemoryConversationLog(TimeSpan.FromDays(1)), seedMode, cancellationToken)));
                     foreach (var result in results)
                     {
                         await output.WriteLineAsync("SEED " + JsonSerializer.Serialize(new { run, result }, OneLine));
