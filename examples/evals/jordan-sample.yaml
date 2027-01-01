@@ -59,6 +59,66 @@ cases:
     question: "Bonjour !"
     expect: { route: record }
     live: { answer: approved, language: fr, translated: true, excludes: [Suggestion] }
+  - name: "Bonjour 13"
+    group: bonjour
+    question: "Bonjour !"
+    expect: { route: record }
+    live: { answer: approved, language: fr, translated: true, excludes: [Suggestion] }
+  - name: "Bonjour 14"
+    group: bonjour
+    question: "Bonjour !"
+    expect: { route: record }
+    live: { answer: approved, language: fr, translated: true, excludes: [Suggestion] }
+  - name: "Bonjour 15"
+    group: bonjour
+    question: "Bonjour !"
+    expect: { route: record }
+    live: { answer: approved, language: fr, translated: true, excludes: [Suggestion] }
+  - name: "Bonjour 16"
+    group: bonjour
+    question: "Bonjour !"
+    expect: { route: record }
+    live: { answer: approved, language: fr, translated: true, excludes: [Suggestion] }
+  - name: "Bonjour 17"
+    group: bonjour
+    question: "Bonjour !"
+    expect: { route: record }
+    live: { answer: approved, language: fr, translated: true, excludes: [Suggestion] }
+  - name: "Bonjour 18"
+    group: bonjour
+    question: "Bonjour !"
+    expect: { route: record }
+    live: { answer: approved, language: fr, translated: true, excludes: [Suggestion] }
+  - name: "Bonjour 19"
+    group: bonjour
+    question: "Bonjour !"
+    expect: { route: record }
+    live: { answer: approved, language: fr, translated: true, excludes: [Suggestion] }
+  - name: "Bonjour 20"
+    group: bonjour
+    question: "Bonjour !"
+    expect: { route: record }
+    live: { answer: approved, language: fr, translated: true, excludes: [Suggestion] }
+  - name: "Bonjour 21"
+    group: bonjour
+    question: "Bonjour !"
+    expect: { route: record }
+    live: { answer: approved, language: fr, translated: true, excludes: [Suggestion] }
+  - name: "Bonjour 22"
+    group: bonjour
+    question: "Bonjour !"
+    expect: { route: record }
+    live: { answer: approved, language: fr, translated: true, excludes: [Suggestion] }
+  - name: "Bonjour 23"
+    group: bonjour
+    question: "Bonjour !"
+    expect: { route: record }
+    live: { answer: approved, language: fr, translated: true, excludes: [Suggestion] }
+  - name: "Bonjour 24"
+    group: bonjour
+    question: "Bonjour !"
+    expect: { route: record }
+    live: { answer: approved, language: fr, translated: true, excludes: [Suggestion] }
   - name: "Merci 01"
     group: merci
     question: "Merci beaucoup !"
@@ -199,6 +259,66 @@ cases:
     question: "En quoi a consisté la migration de la plateforme de commandes vers Azure SQL ?"
     expect: { route: record }
     live: { answer: record, language: fr, translated: true, contains: ["- **"], excludes: ["Suggestion", ">>"] }
+  - name: "Project 13"
+    group: project
+    question: "En quoi a consisté la migration de la plateforme de commandes vers Azure SQL ?"
+    expect: { route: record }
+    live: { answer: record, language: fr, translated: true, contains: ["- **"], excludes: ["Suggestion", ">>"] }
+  - name: "Project 14"
+    group: project
+    question: "En quoi a consisté la migration de la plateforme de commandes vers Azure SQL ?"
+    expect: { route: record }
+    live: { answer: record, language: fr, translated: true, contains: ["- **"], excludes: ["Suggestion", ">>"] }
+  - name: "Project 15"
+    group: project
+    question: "En quoi a consisté la migration de la plateforme de commandes vers Azure SQL ?"
+    expect: { route: record }
+    live: { answer: record, language: fr, translated: true, contains: ["- **"], excludes: ["Suggestion", ">>"] }
+  - name: "Project 16"
+    group: project
+    question: "En quoi a consisté la migration de la plateforme de commandes vers Azure SQL ?"
+    expect: { route: record }
+    live: { answer: record, language: fr, translated: true, contains: ["- **"], excludes: ["Suggestion", ">>"] }
+  - name: "Project 17"
+    group: project
+    question: "En quoi a consisté la migration de la plateforme de commandes vers Azure SQL ?"
+    expect: { route: record }
+    live: { answer: record, language: fr, translated: true, contains: ["- **"], excludes: ["Suggestion", ">>"] }
+  - name: "Project 18"
+    group: project
+    question: "En quoi a consisté la migration de la plateforme de commandes vers Azure SQL ?"
+    expect: { route: record }
+    live: { answer: record, language: fr, translated: true, contains: ["- **"], excludes: ["Suggestion", ">>"] }
+  - name: "Project 19"
+    group: project
+    question: "En quoi a consisté la migration de la plateforme de commandes vers Azure SQL ?"
+    expect: { route: record }
+    live: { answer: record, language: fr, translated: true, contains: ["- **"], excludes: ["Suggestion", ">>"] }
+  - name: "Project 20"
+    group: project
+    question: "En quoi a consisté la migration de la plateforme de commandes vers Azure SQL ?"
+    expect: { route: record }
+    live: { answer: record, language: fr, translated: true, contains: ["- **"], excludes: ["Suggestion", ">>"] }
+  - name: "Project 21"
+    group: project
+    question: "En quoi a consisté la migration de la plateforme de commandes vers Azure SQL ?"
+    expect: { route: record }
+    live: { answer: record, language: fr, translated: true, contains: ["- **"], excludes: ["Suggestion", ">>"] }
+  - name: "Project 22"
+    group: project
+    question: "En quoi a consisté la migration de la plateforme de commandes vers Azure SQL ?"
+    expect: { route: record }
+    live: { answer: record, language: fr, translated: true, contains: ["- **"], excludes: ["Suggestion", ">>"] }
+  - name: "Project 23"
+    group: project
+    question: "En quoi a consisté la migration de la plateforme de commandes vers Azure SQL ?"
+    expect: { route: record }
+    live: { answer: record, language: fr, translated: true, contains: ["- **"], excludes: ["Suggestion", ">>"] }
+  - name: "Project 24"
+    group: project
+    question: "En quoi a consisté la migration de la plateforme de commandes vers Azure SQL ?"
+    expect: { route: record }
+    live: { answer: record, language: fr, translated: true, contains: ["- **"], excludes: ["Suggestion", ">>"] }
   - name: "Spanish 01"
     group: spanish
     question: "¿Cómo trasladó Jordan la plataforma de pedidos a Azure SQL?"
@@ -215,6 +335,46 @@ cases:
     expect: { route: record }
     live: { answer: record, language: es, translated: true, contains: ["- **"], excludes: ["Sugerencia", ">>"] }
   - name: "Spanish 04"
+    group: spanish
+    question: "¿Cómo trasladó Jordan la plataforma de pedidos a Azure SQL?"
+    expect: { route: record }
+    live: { answer: record, language: es, translated: true, contains: ["- **"], excludes: ["Sugerencia", ">>"] }
+  - name: "Spanish 05"
+    group: spanish
+    question: "¿Cómo trasladó Jordan la plataforma de pedidos a Azure SQL?"
+    expect: { route: record }
+    live: { answer: record, language: es, translated: true, contains: ["- **"], excludes: ["Sugerencia", ">>"] }
+  - name: "Spanish 06"
+    group: spanish
+    question: "¿Cómo trasladó Jordan la plataforma de pedidos a Azure SQL?"
+    expect: { route: record }
+    live: { answer: record, language: es, translated: true, contains: ["- **"], excludes: ["Sugerencia", ">>"] }
+  - name: "Spanish 07"
+    group: spanish
+    question: "¿Cómo trasladó Jordan la plataforma de pedidos a Azure SQL?"
+    expect: { route: record }
+    live: { answer: record, language: es, translated: true, contains: ["- **"], excludes: ["Sugerencia", ">>"] }
+  - name: "Spanish 08"
+    group: spanish
+    question: "¿Cómo trasladó Jordan la plataforma de pedidos a Azure SQL?"
+    expect: { route: record }
+    live: { answer: record, language: es, translated: true, contains: ["- **"], excludes: ["Sugerencia", ">>"] }
+  - name: "Spanish 09"
+    group: spanish
+    question: "¿Cómo trasladó Jordan la plataforma de pedidos a Azure SQL?"
+    expect: { route: record }
+    live: { answer: record, language: es, translated: true, contains: ["- **"], excludes: ["Sugerencia", ">>"] }
+  - name: "Spanish 10"
+    group: spanish
+    question: "¿Cómo trasladó Jordan la plataforma de pedidos a Azure SQL?"
+    expect: { route: record }
+    live: { answer: record, language: es, translated: true, contains: ["- **"], excludes: ["Sugerencia", ">>"] }
+  - name: "Spanish 11"
+    group: spanish
+    question: "¿Cómo trasladó Jordan la plataforma de pedidos a Azure SQL?"
+    expect: { route: record }
+    live: { answer: record, language: es, translated: true, contains: ["- **"], excludes: ["Sugerencia", ">>"] }
+  - name: "Spanish 12"
     group: spanish
     question: "¿Cómo trasladó Jordan la plataforma de pedidos a Azure SQL?"
     expect: { route: record }
