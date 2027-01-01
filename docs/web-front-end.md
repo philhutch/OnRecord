@@ -115,7 +115,7 @@ These steps were checked against each tool's documentation on 1 January 2027: [C
 
 Before turning it on, make sure a visitor's tool can use the server:
 
-- It has a public `https` address. Claude connects from Anthropic's servers, not from the visitor's computer, so an address on a private network doesn't work there.
+- It has a public `https` address. Claude connects from Anthropic's servers, not from the visitor's computer, so an address on a private network doesn't work there. Nor does the local one in the Aspire preview: try that with Claude Code or VS Code.
 - Behind a proxy, `Mcp:Proxy:TrustedProxies` is set, or all visitors share one rate limit ([hosting.md](hosting.md#behind-a-proxy)).
 - The tools in the guide don't run in a web page, so they need no `Mcp:AllowedOrigins`. An MCP client that does gets `403` until its origin is listed ([hosting.md](hosting.md#cors)).
 
