@@ -15,6 +15,14 @@ internal sealed class ModelUse
     public long InputTokens { get; set; }
 
     public long OutputTokens { get; set; }
+
+    public void Add(ModelUse other)
+    {
+        Calls += other.Calls;
+        ReservedTokens += other.ReservedTokens;
+        InputTokens += other.InputTokens;
+        OutputTokens += other.OutputTokens;
+    }
 }
 
 /// <summary>

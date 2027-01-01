@@ -214,7 +214,29 @@ public class SecondLookTests
 
         Assert.Equal(Right, answer.Answer);
         Assert.Equal("unavailable", answer.SecondLook);
-        Assert.Equal(3, _guard.SettleCalls); // a call that was stopped is still paid for
+        await _guard.Settled(3); // a call that was stopped is still paid for
+    }
+
+    [Fact]
+    public async Task It_stops_waiting_when_a_stopped_call_cannot_be_settled()
+    {
+        var time = new ManualTime();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _guard.WhenSettling = n => n == 3 ? new TaskCompletionSource().Task : Task.CompletedTask;
+        var model = new LookModel(async stop =>
+        {
+            started.SetResult();
+            await Task.Delay(Timeout.Infinite, stop);
+            return ScriptedModel.Say("OK");
+        });
+
+        var asked = Chat(model, time).AskAsync(new VisitorQuestion(Question, null, "client-1"));
+        await started.Task;
+        time.Advance(SecondLook.TimeLimit);
+        var answer = await asked.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(Right, answer.Answer);
+        Assert.Equal("unavailable", answer.SecondLook);
     }
 
     [Theory]

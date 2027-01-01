@@ -49,17 +49,24 @@ internal sealed class SecondLook(MeteredModel model, string name, TimeProvider t
             .ToString();
         using var limit = new CancellationTokenSource(TimeLimit, time);
         using var either = CancellationTokenSource.CreateLinkedTokenSource(limit.Token, cancellationToken);
+        // Its own, because a call that isn't waited for any more can still be writing to it.
+        var ownUse = new ModelUse();
         MeteredReply? answered;
         try
         {
             // The next question has other lookups, so a cached copy would never be read.
             var request = new ChatRequest(Instructions(name), [ChatMessage.User(text)], []) { Cache = false };
-            answered = await model.CallAsync(usageRequest, request, round, use, either.Token).ConfigureAwait(false);
+            // A call that was stopped still settles its reservation, in its own time.
+            answered = await model.CallAsync(usageRequest, request, round, ownUse, either.Token).WaitAsync(either.Token).ConfigureAwait(false);
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
             // The draft passed the other checks, so a visitor gets it also when this one is down.
             return SecondLookResult.NotDone;
+        }
+        finally
+        {
+            use.Add(ownUse);
         }
 
         if (answered is null)
