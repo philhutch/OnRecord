@@ -217,6 +217,44 @@ public class SecondLookTests
         Assert.Equal(3, _guard.SettleCalls); // a call that was stopped is still paid for
     }
 
+    [Theory]
+    [InlineData("OK", "passed")]
+    [InlineData(Report, "corrected")]
+    public async Task Its_finding_counts_when_the_budget_store_fails(string found, string look)
+    {
+        _guard.WhenSettling = n => n == 3 ? Task.FromException(new IOException("store down")) : Task.CompletedTask;
+
+        var (answer, _) = await Ask(Open(), ScriptedModel.Say(Right), ScriptedModel.Say(found), ScriptedModel.Say(Right), ScriptedModel.Say("OK"));
+
+        Assert.Equal(Right, answer.Answer);
+        Assert.Equal(look, answer.SecondLook);
+    }
+
+    [Fact]
+    public async Task It_stops_waiting_for_a_budget_store_that_hangs()
+    {
+        var time = new ManualTime();
+        var settling = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _guard.WhenSettling = n =>
+        {
+            if (n != 3)
+            {
+                return Task.CompletedTask;
+            }
+
+            settling.SetResult();
+            return new TaskCompletionSource().Task;
+        };
+
+        var asked = Chat(new ScriptedModel(Open(), ScriptedModel.Say(Right), ScriptedModel.Say("OK")), time).AskAsync(new VisitorQuestion(Question, null, "client-1"));
+        await settling.Task;
+        time.Advance(SecondLook.TimeLimit);
+        var answer = await asked.WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(Right, answer.Answer);
+        Assert.Equal("passed", answer.SecondLook);
+    }
+
     [Fact]
     public async Task A_visitor_who_leaves_stops_it()
     {

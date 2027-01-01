@@ -183,6 +183,9 @@ internal sealed class FakeGuard : IUsageGuard
 
     public int SettleCalls { get; private set; }
 
+    /// <summary>What to wait for on each settlement, by its number from 1; null for nothing.</summary>
+    public Func<int, Task>? WhenSettling { get; set; }
+
     /// <summary>What was counted against a limit, or refused.</summary>
     public List<UsageRequest> Checked { get; } = [];
 
@@ -210,13 +213,14 @@ internal sealed class FakeGuard : IUsageGuard
 
     public Task SettleAsync(UsageReservation reservation, ChatUsage actual, CancellationToken cancellationToken = default)
     {
+        int number;
         lock (_gate)
         {
             Recorded += actual;
-            SettleCalls++;
+            number = ++SettleCalls;
         }
 
-        return Task.CompletedTask;
+        return WhenSettling?.Invoke(number) ?? Task.CompletedTask;
     }
 
     /// <summary>Waits until this many calls are settled, for one that is settled after the result.</summary>

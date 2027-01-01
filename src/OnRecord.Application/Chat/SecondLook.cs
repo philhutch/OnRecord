@@ -67,7 +67,15 @@ internal sealed class SecondLook(MeteredModel model, string name, TimeProvider t
             return SecondLookResult.NotDone;
         }
 
-        await answered.Settling.ConfigureAwait(false);
+        try
+        {
+            await answered.Settling.WaitAsync(either.Token).ConfigureAwait(false);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The reply counts all the same. What isn't settled stays reserved, so the budget still holds.
+        }
+
         return Read(answered.Reply);
     }
 
