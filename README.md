@@ -38,10 +38,10 @@ The chat API needs a model API key; see [Chat API](#chat-api), or [Containers](#
 | Project | Role |
 | --- | --- |
 | `OnRecord.Domain` | The knowledge model (profile, roles, projects, skills, FAQ, disclosure policy) and its validation. No dependencies. |
-| `OnRecord.Application` | Ports (`IKnowledgeStore`, `IChatModel`, `ITextEmbedder`, `IUsageGuard`, `IConversationLog`), `RecordQueries`: deterministic lookups that back every tool, `RecordToolbox`: the lookups as model tools, `RecordSearch`: the optional search that tells the chatbot where to look, `AnswerVisitorQuestion`: the chatbot's tool loop, and `MatchJobPosting`: what is on record for each requirement of a pasted job posting. |
+| `OnRecord.Application` | Ports (`IKnowledgeStore`, `IChatModel`, `ITextEmbedder`, `IUsageGuard`, `IConversationLog`), `RecordQueries`: deterministic lookups that back every tool, `RecordToolbox`: the lookups (and optional `search_record`) as model tools, `RecordSearch`: the optional local search that suggests where to look, `AnswerVisitorQuestion`: the chatbot's tool loop, and `MatchJobPosting`: what is on record for each requirement of a pasted job posting. |
 | `OnRecord.Infrastructure` | Adapters. `FileKnowledgeStore` reads and validates a knowledge folder. `AnthropicChatModel` calls Claude through the official Anthropic SDK; `ChatClientChatModel` adapts any `Microsoft.Extensions.AI` `IChatClient`. Usage limits and the conversation log are kept in a SQLite file by default (`SqliteUsageGuard`, `SqliteConversationLog`), or in memory for tests. |
 | `OnRecord.Infrastructure.AzureIdentity` | Optional adapter: signs in to the Claude API with an Azure managed identity instead of an API key (`azure-managed-identity` token source). |
-| `OnRecord.Infrastructure.LocalSearch` | Optional adapter: runs a small embedding model in the chat API, so the chat finds work described in other words (`MiniLmEmbedder`). See [docs/search.md](docs/search.md). |
+| `OnRecord.Infrastructure.LocalSearch` | Optional adapter: runs a small embedding model in the chat API or MCP server, so models can find work described in other words (`MiniLmEmbedder`). See [docs/search.md](docs/search.md). |
 | `OnRecord.Infrastructure.AzureTables` | Optional adapter: usage limits and the conversation log in Azure Table Storage, for hosts that run several instances. Nothing else depends on Azure. |
 | `OnRecord.McpServer` | Host. Serves the lookups as MCP tools over Streamable HTTP at `/mcp`. |
 | `OnRecord.ChatApi` | Host. Answers visitors' questions at `POST /chat`, and matches a pasted job posting at `POST /match`. |
@@ -59,7 +59,7 @@ The chat API needs a model API key; see [Chat API](#chat-api), or [Containers](#
 
 ## MCP server
 
-The server loads one knowledge folder at startup and stops if the folder doesn't validate. It has nine read-only tools: `get_profile`, `get_overview`, `list_experience`, `list_education`, `list_skills`, `get_project`, `find_evidence`, `match_requirements` and `check_question`. When a client connects, it gets instructions built from the folder's policy: answer only from the tools, the reply to give when something isn't on record, the topics to decline, and how to answer someone who writes in another language than the record's. Answers are compact JSON with no repeated fields, since every byte costs the calling AI tokens. It keeps no sessions (stateless HTTP), so it can run on any host that runs ASP.NET Core.
+The server loads one knowledge folder at startup and stops if the folder doesn't validate. It has nine read-only lookup tools: `get_profile`, `get_overview`, `list_experience`, `list_education`, `list_skills`, `get_project`, `find_evidence`, `match_requirements` and `check_question` — plus an optional tenth read-only tool, `search_record`, when `Mcp:Search:ModelPath` is configured (see [docs/search.md](docs/search.md)). When a client connects, it gets instructions built from the folder's policy: answer only from the tools, the reply to give when something isn't on record, the topics to decline, and how to answer someone who writes in another language than the record's. Answers are compact JSON with no repeated fields, since every byte costs the calling AI tokens. It keeps no sessions (stateless HTTP), so it can run on any host that runs ASP.NET Core.
 
 Run it against the example person:
 
@@ -80,6 +80,7 @@ Settings (in `appsettings.json`, or environment variables such as `Mcp__RateLimi
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `Mcp:MaxRequirements` | 20 | Most requirements a single `match_requirements` call may take. |
+| `Mcp:Search:ModelPath` | (none) | Optional folder with the local search model; enables the read-only `search_record` hint tool. Off by default (zero startup or memory cost). See [docs/search.md](docs/search.md). |
 | `Mcp:AllowedOrigins` | (none) | Origins allowed to call `/mcp` from a browser (CORS and `Origin` header check), or `*` to allow any valid `http(s)` origin. Requests to `/mcp` with an unlisted or invalid `Origin` header get `403`. |
 | `Mcp:Proxy:TrustedProxies` | (none) | Addresses or CIDR ranges of the proxies in front of the server. Only they may set the client's address. |
 | `Mcp:Proxy:ForwardedForHeader` | `X-Forwarded-For` | The header that carries the client's address, for an edge service that sends its own. |

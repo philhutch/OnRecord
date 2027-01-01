@@ -39,7 +39,7 @@ public class RecordSearchTests
         var knowledge = Knowledge();
         var model = new ScriptedModel(replies);
         return (new AnswerVisitorQuestion(
-            model, new RecordToolbox(new RecordQueries(knowledge), knowledge), _guard, _log, knowledge, new ChatOptions(), search: search), model);
+            model, new RecordToolbox(new RecordQueries(knowledge), knowledge, search: search), _guard, _log, knowledge, new ChatOptions(), search: search), model);
     }
 
     [Fact]
@@ -254,12 +254,19 @@ public class RecordSearchTests
     public async Task Hints_follow_the_question_and_leave_the_instructions_alone()
     {
         var (without, plain) = Chat(null, LookUpAndSay());
-        var (with, hinted) = Chat(Search(Knowledge(), new TopicEmbedder("tenant", "customers kept apart")), LookUpAndSay());
+        var (with, hinted) = Chat(
+            Search(Knowledge(), new TopicEmbedder("tenant", "customers kept apart")),
+            [.. LookUpAndSay(), .. LookUpAndSay()]);
 
         await without.AskAsync(new VisitorQuestion(OtherWords, null, "client"));
         await with.AskAsync(new VisitorQuestion(OtherWords, null, "client"));
+        await with.AskAsync(new VisitorQuestion("Do you play the piano?", null, "client"));
 
-        Assert.Equal(plain.Requests[0].Instructions, hinted.Requests[0].Instructions);
+        Assert.DoesNotContain(RecordToolText.SearchRecord, plain.Requests[0].Instructions);
+        Assert.Contains(RecordToolText.SearchRecord, hinted.Requests[0].Instructions);
+        // Per-question hints go in the user message note, never in the static system instructions (preserving prompt caching).
+        Assert.Equal(hinted.Requests[0].Instructions, hinted.Requests[2].Instructions);
+        Assert.DoesNotContain("search-match", hinted.Requests[0].Instructions);
         Assert.Equal(OtherWords, Assert.IsType<TextContent>(Assert.Single(plain.Requests[0].Messages[^1].Content)).Text);
         var content = hinted.Requests[0].Messages[^1].Content.Cast<TextContent>().Select(t => t.Text).ToArray();
         Assert.Equal(OtherWords, content[0]);
@@ -381,7 +388,7 @@ public class RecordSearchTests
             ScriptedModel.Call("next", "get_project", new { idOrTitle = "search-match-2" }),
             ScriptedModel.Say("Jordan led the billing overhaul, with new invoices for every customer."));
         var chat = new AnswerVisitorQuestion(
-            model, new RecordToolbox(new RecordQueries(knowledge), knowledge), _guard, _log, knowledge, new ChatOptions(),
+            model, new RecordToolbox(new RecordQueries(knowledge), knowledge, search: Search(knowledge, new TopicEmbedder("invoices"))), _guard, _log, knowledge, new ChatOptions(),
             search: Search(knowledge, new TopicEmbedder("invoices")));
 
         await chat.AskAsync(new VisitorQuestion(question, null, "client"));
@@ -487,16 +494,151 @@ public class RecordSearchTests
     }
 
     [Fact]
-    public void Without_a_search_there_is_no_note() => Assert.Null(HintNote.None.Text);
+    public void Without_a_search_there_is_no_note()
+    {
+        Assert.Null(HintNote.None.Text);
+        Assert.Throws<InvalidOperationException>(() => HintNote.None.RegisterProject("platform"));
+    }
+
+    [Fact]
+    public void Preserves_case_sensitive_project_ids_in_search_references()
+    {
+        var knowledge = Knowledge() with
+        {
+            Projects =
+            [
+                new Project("reports", "Lowercase reports", "contoso", null, null, [], "First.", ""),
+                new Project("REPORTS", "Uppercase reports", "contoso", null, null, [], "Second.", ""),
+            ],
+        };
+        var note = HintNote.Empty(knowledge);
+
+        var firstRef = note.RegisterProject("reports");
+        var secondRef = note.RegisterProject("REPORTS");
+
+        Assert.Equal("search-match-1", firstRef);
+        Assert.Equal("search-match-2", secondRef);
+        Assert.Equal(firstRef, note.RegisterProject("reports"));
+        Assert.Equal("reports", note.Resolve(new ToolCallContent("1", RecordToolText.GetProject, JsonSerializer.SerializeToElement(new { idOrTitle = firstRef }))).Arguments.GetProperty("idOrTitle").GetString());
+        Assert.Equal("REPORTS", note.Resolve(new ToolCallContent("2", RecordToolText.GetProject, JsonSerializer.SerializeToElement(new { idOrTitle = secondRef }))).Arguments.GetProperty("idOrTitle").GetString());
+    }
+
+    [Fact]
+    public async Task Search_record_alone_never_backs_an_answer()
+    {
+        var (chat, _) = Chat(
+            Search(Knowledge(), new TopicEmbedder("tenant", "customers kept apart")),
+            ScriptedModel.CheckAnd(OtherWords, RecordToolText.SearchRecord, new { query = "customers kept apart" }),
+            ScriptedModel.Say("Jordan built the tenant platform with tenant filters."));
+
+        var answer = await chat.AskAsync(new VisitorQuestion("Comment les clients sont-ils séparés ?", null, "client"));
+
+        Assert.Equal(Knowledge().Policy.UnknownAnswer, answer.Answer);
+        Assert.Empty(answer.Sources);
+    }
+
+    [Fact]
+    public async Task Search_record_resolves_opaque_references_and_reuses_initial_note_refs()
+    {
+        var knowledge = Knowledge() with
+        {
+            Projects =
+            [
+                new Project("search-match-1", "Collision", "contoso", null, null, [], "Unrelated.", ""),
+                new Project("alpha-secret", "Alpha Work", "contoso", null, null, [], "Tenant isolation for alpha.", ""),
+                new Project("beta-secret", "Beta Work", "contoso", null, null, [], "Barcode scanners for warehouses.", ""),
+            ],
+        };
+        var search = Search(knowledge, new MultiTopicEmbedder(
+            ["tenant", "customers kept apart"],
+            ["barcode", "warehouse handheld"]));
+        var model = new ScriptedModel(
+            ScriptedModel.CheckAnd("How about tenant and warehouse?", RecordToolText.SearchRecord, new { query = "warehouse handheld" }),
+            ScriptedModel.Call("open-beta", RecordToolText.GetProject, new { idOrTitle = "search-match-3" }),
+            ScriptedModel.Say("Jordan built Beta Work with barcode scanners for warehouses."));
+        var chat = new AnswerVisitorQuestion(
+            model, new RecordToolbox(new RecordQueries(knowledge), knowledge, search: search), _guard, _log, knowledge, new ChatOptions(),
+            search: search);
+
+        // Initial HintNote skips search-match-1 (taken by Collision) and assigns search-match-2 to alpha-secret.
+        var answer = await chat.AskAsync(new VisitorQuestion("customers kept apart", null, "client"));
+
+        Assert.StartsWith("Jordan built Beta Work", answer.Answer);
+        Assert.Equal("beta-secret", Assert.Single(answer.Sources).Id);
+        // search_record returned search-match-3 without leaking "beta-secret" or "Beta Work".
+        var searchResult = model.Requests[1].Messages[^1].Content.OfType<ToolResultContent>().Last();
+        Assert.Contains("search-match-3", searchResult.Result);
+        Assert.DoesNotContain("beta-secret", searchResult.Result, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Beta Work", searchResult.Result, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Cross_language_question_uses_search_record_in_record_language_and_translates_answer()
+    {
+        const string frenchQuestion = "Comment les données des clients sont-elles isolées ?";
+        var search = Search(Knowledge(), new TopicEmbedder("tenant", "customer isolation"));
+        var (chat, model) = Chat(
+            search,
+            new ChatModelReply(
+                [
+                    new ToolCallContent("check", RecordToolText.CheckQuestion, JsonSerializer.SerializeToElement(new { question = "How is customer data isolated?", visitorLanguage = "fr" })),
+                    new ToolCallContent("search", RecordToolText.SearchRecord, JsonSerializer.SerializeToElement(new { query = "customer isolation" })),
+                ],
+                ChatStopReason.ToolCalls,
+                new ChatUsage(10, 5)),
+            ScriptedModel.Call("open", RecordToolText.GetProject, new { idOrTitle = "search-match-1" }),
+            ScriptedModel.Say("Jordan added tenant filters on every query on the tenant platform."),
+            ScriptedModel.Call("tr", "deliver_translation", new
+            {
+                in_record_language = true,
+                answer = "Jordan a ajouté des filtres de locataire sur chaque requête de la plateforme.",
+                suggestions = Array.Empty<string>(),
+            }));
+
+        var answer = await chat.AskAsync(new VisitorQuestion(frenchQuestion, null, "client"));
+
+        // Pre-turn HintNote missed on French and told the model it can call search_record.
+        var initialNote = model.Requests[0].Messages[^1].Content.Cast<TextContent>().Last().Text;
+        Assert.Contains("found no close match", initialNote);
+        Assert.Contains(RecordToolText.SearchRecord, initialNote);
+        Assert.Equal("fr", answer.Language);
+        Assert.Equal("Jordan a ajouté des filtres de locataire sur chaque requête de la plateforme.", answer.Answer);
+        Assert.Equal("platform", Assert.Single(answer.Sources).Id);
+    }
+
+    [Fact]
+    public async Task Search_record_works_even_when_initial_hint_note_was_skipped_for_a_candidate()
+    {
+        var knowledge = Knowledge();
+        var keyword = knowledge.Policy.DeclinedTopics[0].Keywords[0];
+        var search = Search(knowledge, new TopicEmbedder("tenant", "customer isolation"));
+        var (chat, _) = Chat(
+            search,
+            new ChatModelReply(
+                [
+                    new ToolCallContent("check", RecordToolText.CheckQuestion, JsonSerializer.SerializeToElement(new { question = $"Does {keyword} affect customer isolation?", visitorLanguage = "en" })),
+                    new ToolCallContent("search", RecordToolText.SearchRecord, JsonSerializer.SerializeToElement(new { query = "customer isolation" })),
+                ],
+                ChatStopReason.ToolCalls,
+                new ChatUsage(10, 5)),
+            ScriptedModel.Call("open", RecordToolText.GetProject, new { idOrTitle = "search-match-1" }),
+            ScriptedModel.Say("Jordan added tenant filters on every query on the tenant platform."));
+
+        var answer = await chat.AskAsync(new VisitorQuestion($"Does {keyword} affect customer isolation?", null, "client"));
+
+        Assert.StartsWith("Jordan added tenant filters", answer.Answer);
+        Assert.Equal("platform", Assert.Single(answer.Sources).Id);
+    }
 
     /// <summary>A chat about a record with this project, or no project, and a search that finds invoices.</summary>
     private (AnswerVisitorQuestion Chat, ScriptedModel Model) ChatAbout(Project? project, params ChatModelReply[] replies)
     {
         var knowledge = Knowledge() with { Projects = project is null ? [] : [project] };
         var model = new ScriptedModel(replies);
+        var search = Search(knowledge, new TopicEmbedder("invoices"));
         return (new AnswerVisitorQuestion(
-            model, new RecordToolbox(new RecordQueries(knowledge), knowledge), _guard, _log, knowledge, new ChatOptions(),
-            search: Search(knowledge, new TopicEmbedder("invoices"))), model);
+            model, new RecordToolbox(new RecordQueries(knowledge), knowledge, search: search), _guard, _log, knowledge, new ChatOptions(),
+            search: search), model);
     }
 
     [Fact]
@@ -562,6 +704,27 @@ public class RecordSearchTests
 
             // Two questions about nothing on record must not look alike either, so a text off topic gets no direction at all.
             return topic.Any(t => text.Contains(t, StringComparison.OrdinalIgnoreCase)) ? [1, 0] : [0, 0];
+        }
+    }
+
+    /// <summary>Assigns each independent topic group its own orthogonal unit axis.</summary>
+    private sealed class MultiTopicEmbedder(params string[][] topics) : ITextEmbedder
+    {
+        public int MaxTokens => 100;
+        public int CountTokens(string text) => text.Split(' ').Length;
+
+        public float[] Embed(string text)
+        {
+            var vector = new float[topics.Length];
+            for (var i = 0; i < topics.Length; i++)
+            {
+                if (topics[i].Any(t => text.Contains(t, StringComparison.OrdinalIgnoreCase)))
+                {
+                    vector[i] = 1;
+                }
+            }
+
+            return vector;
         }
     }
 }

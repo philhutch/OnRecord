@@ -357,6 +357,30 @@ public class LiveEvaluatorTests
         Assert.Equal("Pas dans le dossier.", wrongDraft.Answer);
     }
 
+    [Fact]
+    public async Task Checks_expected_sources_and_validates_source_ids()
+    {
+        var knowledge = RecordQueriesTests.Knowledge();
+        var badSuite = new EvalSuite([Live("Has Jordan used Azure SQL?", QuestionRoute.Record, null, Expect() with { Sources = ["no-such-project"] })]);
+        Assert.Contains(EvalSuiteValidator.Validate(badSuite, knowledge), i => i.Contains("no-such-project"));
+
+        var model = new ScriptedModel(
+            ScriptedModel.CheckAnd("What did Jordan build on the platform?", "get_project", new { idOrTitle = "platform" }),
+            ScriptedModel.Say("Jordan built the Tenant platform at Contoso Ltd."));
+        var evaluator = Evaluator(model);
+
+        var ok = await evaluator.RunAsync(Live("What did Jordan build on the platform?", QuestionRoute.Record, null,
+            Expect() with { Sources = ["platform"] }));
+        Assert.True(ok.Passed, string.Join(" ", ok.Failures));
+
+        var missingModel = new ScriptedModel(
+            ScriptedModel.CheckAnd("What did Jordan build on the platform?", "get_project", new { idOrTitle = "platform" }),
+            ScriptedModel.Say("Jordan built the Tenant platform at Contoso Ltd."));
+        var missing = await Evaluator(missingModel).RunAsync(Live("What did Jordan build on the platform?", QuestionRoute.Record, null,
+            Expect() with { Sources = ["migration"] }));
+        Assert.Equal(["Answer didn't cite source 'migration'."], missing.Failures);
+    }
+
     private sealed class CancellingModel(CancellationTokenSource cancel) : Ports.IChatModel
     {
         public int MaxOutputTokens => 100;

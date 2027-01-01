@@ -48,6 +48,17 @@ public sealed class ServerInstructionsTests
         Assert.Contains("French (fr)", french);
     }
 
+    [Fact]
+    public void Includes_search_record_guidance_only_when_search_is_enabled()
+    {
+        var without = ServerInstructions.For(SampleKnowledge(NarrativeVoice.ThirdPerson), hasSearch: false);
+        var with = ServerInstructions.For(SampleKnowledge(NarrativeVoice.ThirdPerson), hasSearch: true);
+
+        Assert.DoesNotContain("search_record", without);
+        Assert.Contains("search_record", with);
+        Assert.Contains("Hints are not evidence", with);
+    }
+
     private static KnowledgeBase SampleKnowledge(
         NarrativeVoice voice,
         IReadOnlyList<DeclinedTopic>? declinedTopics = null,

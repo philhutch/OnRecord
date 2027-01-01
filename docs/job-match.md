@@ -112,7 +112,7 @@ The made-up postings in [`examples/postings/`](../examples/postings/README.md) s
 
 It reads form and fixed words, not meaning, so it will be wrong sometimes. In a list without bullets, a heading that isn't on the lists can let benefits in, or end the requirements too early. The visitor can see both: a benefit has no match and lands under "Worth asking about", and a requirement that was missed is among the skipped lines.
 
-The reader only knows English headings and phrases. Postings in other languages are part of [#166](https://github.com/philhutch/OnRecord/issues/166), which needs an approach without a word list for each language.
+The reader only knows English headings and phrases. Postings in other languages are part of [#176](https://github.com/philhutch/OnRecord/issues/176), which needs an approach without a word list for each language.
 
 ## Related work
 

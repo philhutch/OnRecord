@@ -13,7 +13,7 @@ on:
       suite:
         description: The suite in examples/evals
         type: choice
-        options: [jordan-sample, jordan-large]
+        options: [jordan-sample, jordan-large, jordan-large-chat]
         default: jordan-sample
       only:
         description: Run only cases and postings whose name contains this text (optional)
@@ -59,6 +59,7 @@ jobs:
         run: |
           knowledge="examples/$SUITE"
           if [ ! -d "$knowledge" ]; then knowledge="examples/evals/$SUITE"; fi
+          if [ ! -d "$knowledge" ] && [[ "$SUITE" == *-chat ]]; then knowledge="examples/evals/${SUITE%-chat}"; fi
           args=(--knowledge "$knowledge" --suite "examples/evals/$SUITE.yaml"
                 --live --model "$MODEL" --token-budget "$TOKEN_BUDGET" --json "$RUNNER_TEMP/eval.json")
           if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi

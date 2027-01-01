@@ -79,6 +79,23 @@ public sealed class MiniLmSearchTests
     }
 
     [ModelFact]
+    public async Task Finds_buried_story_details_in_the_larger_record()
+    {
+        using var embedder = Embedder();
+        var knowledge = await new FileKnowledgeStore(Path.Combine(AppContext.BaseDirectory, "examples", "evals", "jordan-large")).LoadAsync();
+        var search = new RecordSearch(knowledge, embedder, onFailure: ex => Assert.Fail(ex.ToString()));
+
+        Assert.Contains(new SearchHint(SearchHintKind.Project, "customs-papers"),
+            search.Find("names printed as empty squares fallback font for each script"));
+        Assert.Contains(new SearchHint(SearchHintKind.Project, "shipping-mail"),
+            search.Find("bounced email addresses not reaching the inbox"));
+        Assert.Contains(new SearchHint(SearchHintKind.Project, "fraud-screening"),
+            search.Find("stolen credit cards scored before an order ships"));
+        Assert.Contains(new SearchHint(SearchHintKind.Project, "scanner-sync"),
+            search.Find("gloves too thick for small buttons in a cold room"));
+    }
+
+    [ModelFact]
     public void Gives_vectors_of_length_one_whatever_the_text()
     {
         using var embedder = Embedder();

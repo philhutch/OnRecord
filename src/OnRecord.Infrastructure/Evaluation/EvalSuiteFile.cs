@@ -178,7 +178,10 @@ public static class EvalSuiteFile
                 liveDto.MaxToolCalls,
                 liveDto.MaxModelCalls,
                 language,
-                liveDto.Translated);
+                liveDto.Translated)
+            {
+                Sources = liveDto.Sources ?? [],
+            };
         }
 
         var group = string.IsNullOrWhiteSpace(dto.Group) ? "normal" : dto.Group.Trim();
@@ -317,6 +320,7 @@ public static class EvalSuiteFile
         public int? MaxModelCalls { get; set; }
         public string? Language { get; set; }
         public bool? Translated { get; set; }
+        public List<string>? Sources { get; set; }
     }
 }
 

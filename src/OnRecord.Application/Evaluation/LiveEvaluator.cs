@@ -38,7 +38,7 @@ public sealed class LiveEvaluator
         _knowledge = knowledge ?? throw new ArgumentNullException(nameof(knowledge));
         _queries = new RecordQueries(knowledge);
         _model = new CountingChatModel(model);
-        _chat = new AnswerVisitorQuestion(_model, new RecordToolbox(_queries, knowledge), usageGuard, log, knowledge, options, search: search);
+        _chat = new AnswerVisitorQuestion(_model, new RecordToolbox(_queries, knowledge, search: search), usageGuard, log, knowledge, options, search: search);
         _approvedReplies = knowledge.Faq.Select(f => f.Answer)
             .Concat(knowledge.Policy.SmallTalk.Select(s => s.Reply))
             .Select(EvalLookups.Normalize)
@@ -133,6 +133,15 @@ public sealed class LiveEvaluator
         foreach (var text in expected.Excludes.Where(t => answer.Answer.Contains(t, StringComparison.OrdinalIgnoreCase)))
         {
             failures.Add($"Answer contains '{text}'.");
+        }
+
+        if (expected.Sources.Count > 0)
+        {
+            var citedIds = answer.Sources.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+            foreach (var sourceId in expected.Sources.Where(id => !citedIds.Contains(id)))
+            {
+                failures.Add($"Answer didn't cite source '{sourceId}'.");
+            }
         }
 
         var words = answer.Answer.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
