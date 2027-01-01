@@ -53,7 +53,7 @@ A new colour needs a light value and a dark one. Dark values are written twice i
 - **Sizes:** use `rem`, so text follows the visitor's browser setting. Keep typing areas at 16 px or more, because iPhones zoom the page in on smaller ones.
 - **Weight and size make the hierarchy.** Section headings are bold and only a little larger than the text. The landing page's name is the one large piece of type.
 - **Width:** content stays within `--onrecord-width` so lines are comfortable to read. The bar spans the window.
-- **Space:** `--onrecord-space` is the standard gap. Smaller gaps are mostly in steps of 4 px. Use space before adding a line or a box.
+- **Space:** `--onrecord-space` is the standard gap. Smaller gaps are mostly in steps of 4 px. Use space before adding a line or a box. In a chat answer, paragraphs are 8 px apart, and so are a paragraph and the list after it, so the opening sentence reads apart from the points.
 - **Corners:** buttons 8 px, blocks and menus `--onrecord-radius`, the overview card and message bubbles 16 px, chips and source links fully round, code and marked words inside a line 4 px. Reuse one of these rather than adding another.
 - **Shadows:** only on something that floats over the page, such as the phone menu or a dialog.
 
