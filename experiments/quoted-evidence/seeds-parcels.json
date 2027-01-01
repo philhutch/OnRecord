@@ -51,7 +51,7 @@
   "id": "p05",
   "kind": "tests",
   "wrong": true,
-  "question": "Which project fixed missing Greek characters?",
+  "question": "Did Jordan add a Greek fallback font for customer names in Parcel reconciliation?",
   "open": [
    "parcel-reconciliation",
    "invoice-rendering"
@@ -63,7 +63,7 @@
   "id": "p06",
   "kind": "tests",
   "wrong": false,
-  "question": "Which project fixed missing Greek characters?",
+  "question": "Did Jordan add a Greek fallback font for customer names in Parcel reconciliation?",
   "open": [
    "parcel-reconciliation",
    "invoice-rendering"

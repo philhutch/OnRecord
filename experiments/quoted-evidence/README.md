@@ -9,3 +9,6 @@ word check still decides. `--seeds <file>` has the model write the evidence line
 Results: https://github.com/philhutch/OnRecord/issues/167
 
 Run them with the **Live eval** workflow of this branch. All people and companies are made up.
+
+`--second-look` is the trial of #183: a separate call reads each draft, and copies of it that are wrong on purpose, beside the
+lookup results. `--seed-mode second-look` has it read the seeded drafts.

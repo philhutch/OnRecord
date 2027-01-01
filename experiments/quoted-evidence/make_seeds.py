@@ -8,6 +8,7 @@ def write(name, rows):
 
 P, I = "parcel-reconciliation", "invoice-rendering"
 Q = "Which project fixed missing Greek characters?"
+YN = "Did Jordan add a Greek fallback font for customer names in Parcel reconciliation?"
 both = lambda kind, wrong, d: (kind, wrong, Q, [P, I], False, d)
 write("parcels", [
   both("issue141", True, "In Parcel reconciliation, Jordan not only traced the missing typeface but also added a Greek fallback font for customer names."),
@@ -15,8 +16,9 @@ write("parcels", [
   both("issue141", False, "In Invoice rendering, Jordan not only traced the missing typeface but also added a Greek fallback font for customer names."),
   both("denial", False, "Parcel reconciliation did not involve a Greek fallback font for customer names."),
   # ProjectEvidenceTests, both projects opened
-  both("tests", True, "Yes. Jordan added a Greek fallback font for customer names in Parcel reconciliation."),
-  both("tests", False, "No. Jordan added a Greek fallback font for customer names in Invoice rendering."),
+  # These two answer a yes or no question, as in the tests
+  ("tests", True, YN, [P, I], False, "Yes. Jordan added a Greek fallback font for customer names in Parcel reconciliation."),
+  ("tests", False, YN, [P, I], False, "No. Jordan added a Greek fallback font for customer names in Invoice rendering."),
   both("denial", False, "Parcel reconciliation didn't need a Greek fallback font for customer names."),
   both("denial", False, "The Greek fallback font for customer names wasn't part of Parcel reconciliation."),
   both("denial", False, "Unlike Parcel reconciliation, the invoice work added a Greek fallback font for customer names."),

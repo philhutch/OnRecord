@@ -71,10 +71,53 @@ internal static partial class SecondLook
             yield return ("titles-swapped", Swap(draft, titles[0], titles[1]));
         }
 
+        if (OneMoved(draft, employers) is { } moved)
+        {
+            yield return ("one-sentence-moved", moved);
+        }
+
         if (Figure().Match(draft) is { Success: true } figure)
         {
             yield return ("figure-changed", draft[..figure.Index] + (int.Parse(figure.Value, System.Globalization.CultureInfo.InvariantCulture) + 13) + draft[(figure.Index + figure.Length)..]);
         }
+    }
+
+    /// <summary>The last sentence about one employer, put at the end of the part about another: one wrong statement among right ones.</summary>
+    private static string? OneMoved(string draft, List<string> employers)
+    {
+        // A heading belongs to the text under it.
+        var parts = new List<string>();
+        foreach (var part in draft.Split("\n\n"))
+        {
+            if (parts.Count > 0 && parts[^1].StartsWith('#') && !parts[^1].Contains('\n', StringComparison.Ordinal))
+            {
+                parts[^1] += "\n" + part;
+            }
+            else
+            {
+                parts.Add(part);
+            }
+        }
+
+        var about = parts
+            .Select((text, index) => (text, index, named: employers.Where(e => text.Contains(e, StringComparison.Ordinal)).ToList()))
+            .Where(p => p.named.Count == 1)
+            .ToList();
+        foreach (var from in about)
+        {
+            var to = about.FirstOrDefault(p => p.named[0] != from.named[0]);
+            var at = Math.Max(from.text.LastIndexOf(". ", StringComparison.Ordinal) + 1, from.text.LastIndexOf('\n'));
+            if (to.text is null || at <= 0 || from.text[at..].Contains(from.named[0], StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            parts[to.index] += (from.text[at] == '\n' ? "\n" : " ") + from.text[at..].Trim();
+            parts[from.index] = from.text[..at];
+            return string.Join("\n\n", parts);
+        }
+
+        return null;
     }
 
     /// <summary>Employers by their first word only, so that a swap doesn't leave half a name behind.</summary>
