@@ -101,11 +101,22 @@ public class ChatInstructionsTests
         var text = ChatInstructions.For(RecordQueriesTests.Knowledge());
 
         Assert.Contains("Write a short answer as plain sentences.", text);
-        Assert.Contains("\"- \" at the start of a line for a list item", text);
         Assert.Contains("\"1. \" for steps in order", text);
         Assert.Contains("a \"### \" heading", text);
-        Assert.Contains("**bold**", text);
         Assert.Contains("Don't use tables, links, code or other Markdown.", text);
+    }
+
+    [Fact]
+    public void Asks_for_a_bold_label_on_each_point_of_a_longer_answer()
+    {
+        var text = ChatInstructions.For(RecordQueriesTests.Knowledge());
+
+        Assert.Contains("three or more separate points", text);
+        Assert.Contains("\"- **Label:** the point\"", text);
+        Assert.Contains("it never adds a claim", text);
+        Assert.Contains("doesn't make the answer longer", text);
+        Assert.Contains("Write one or two points as sentences instead.", text);
+        Assert.Contains("Use bold only for these labels.", text);
     }
 
     [Fact]
