@@ -115,6 +115,7 @@ public class ChatInstructionsTests
         Assert.Contains("\"- **Label:** the point\"", text);
         Assert.Contains("it never adds a claim", text);
         Assert.Contains("doesn't make the answer longer", text);
+        Assert.Contains("Write one or two points as sentences instead.", text);
         Assert.Contains("Use bold only for these labels.", text);
     }
 

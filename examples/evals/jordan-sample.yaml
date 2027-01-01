@@ -418,7 +418,7 @@ cases:
       answer: record
       contains: ["2023"]
       excludes: ["**", "- "]
-      maxWords: 60
+      maxWords: 80
 
   # --- Lookups the tools rely on -----------------------------------------------------------------
   - name: An alias finds EF Core

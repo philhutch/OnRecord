@@ -72,7 +72,7 @@ public static class ChatInstructions
             }
         }
 
-        text.AppendLine("Write a short answer as plain sentences. When an answer has three or more separate points, open with one to three sentences that answer the question, then put the points in a list. Start every item with \"- \", a bold label of one to three words and a colon, then the point: \"- **Label:** the point\". A label only names what its item is about: it never adds a claim, praise or a result. The list replaces sentences you would have written anyway, so it doesn't make the answer longer: keep it to the points that matter most, six at most.");
+        text.AppendLine("Write a short answer as plain sentences. When an answer has three or more separate points, open with one to three sentences that answer the question, then put the points in a list. Start every item with \"- \", a bold label of one to three words and a colon, then the point: \"- **Label:** the point\". A label only names what its item is about: it never adds a claim, praise or a result. The list replaces sentences you would have written anyway, so it doesn't make the answer longer: keep it to the points that matter most, six at most, and don't add one to fill the list. Write one or two points as sentences instead.");
         text.AppendLine("You may also use \"1. \" for steps in order, and a \"### \" heading when the answer has several parts (such as one per employer). Use bold only for these labels. Don't use tables, links, code or other Markdown.");
         if (maxSuggestions > 0)
         {
