@@ -45,6 +45,16 @@ internal sealed class CountingChatModel(IChatModel inner) : IChatModel
         {
             _inputTokens += reply.Usage.InputTokens;
             _outputTokens += reply.Usage.OutputTokens;
+            foreach (var part in reply.Content)
+            {
+                Console.Out.WriteLine("DIAG " + (part switch
+                {
+                    TextContent t => "SAY " + t.Text.Replace("\n", "\\n", StringComparison.Ordinal),
+                    ToolCallContent c => "CALL " + c.Name + " " + c.Arguments.GetRawText(),
+                    _ => part.GetType().Name,
+                }));
+            }
+
             if (reply.StopReason == ChatStopReason.ToolCalls)
             {
                 _toolCalls.AddRange(reply.ToolCalls.Select(c => c.Name));
