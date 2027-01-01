@@ -77,6 +77,9 @@ public sealed record ChatAnswer(
     /// <summary>Experiment for #167: both checks' verdicts on every draft of this turn.</summary>
     internal IReadOnlyList<DraftVerdict> Verdicts { get; init; } = [];
 
+    /// <summary>Trial: what a second call says about every draft of this turn.</summary>
+    internal IReadOnlyList<SecondLookVerdict> SecondLooks { get; init; } = [];
+
     /// <summary>True when the translator flagged that a draft was not written in the record's language.</summary>
     internal bool DraftWrongLanguage { get; init; }
 }
@@ -339,6 +342,7 @@ public sealed class AnswerVisitorQuestion
             Translated = loop.Translated,
             DraftWrongLanguage = loop.DraftWrongLanguage,
             Verdicts = stats.Verdicts,
+            SecondLooks = stats.SecondLooks,
         };
     }
 
@@ -368,6 +372,7 @@ public sealed class AnswerVisitorQuestion
         public int ToolCalls;
         public string? FallbackReason;
         public readonly List<DraftVerdict> Verdicts = [];
+        public readonly List<SecondLookVerdict> SecondLooks = [];
         public int SearchHints;
     }
 
@@ -391,6 +396,8 @@ public sealed class AnswerVisitorQuestion
         var sentBack = false;
         var sentBackLanguage = false;
         var quotes = new QuotedEvidence(_knowledge, _wording);
+        var lookups = new List<string>();
+        var projects = new HashSet<string>(StringComparer.Ordinal);
         for (var round = 0; ; round++)
         {
             var request = new ChatRequest(_instructions, messages, _toolbox.Tools);
@@ -427,6 +434,10 @@ public sealed class AnswerVisitorQuestion
                     if (ClassifyReply(body) == ChatReplyKind.Record)
                     {
                         stats.Verdicts.Add(quotes.Check(draftAnswer, quoted, accepted, problem?.Note));
+                        if (_options.RecordSecondLook)
+                        {
+                            await SecondLookAsync(draftAnswer, accepted, problem is not null, evidence, projects.Count > 1, lookups, usageRequest, stats, cancellationToken).ConfigureAwait(false);
+                        }
                     }
 
                     if (!accepted && problem is not null && !sentBack && round + problem.Rounds < _options.MaxToolRounds)
@@ -529,6 +540,12 @@ public sealed class AnswerVisitorQuestion
                 stats.ToolCalls++;
                 var (result, value) = _toolbox.Execute(note.Resolve(call), note);
                 evidence.Add(call, result, value);
+                if (!result.IsError && call.Name != RecordToolText.SearchRecord)
+                {
+                    lookups.Add($"{call.Name}: {result.Result}");
+                    projects.UnionWith(value is ProjectDetail opened ? [opened.Id] : AnswerSources.ListedProjects(value));
+                }
+
                 if (!result.IsError && value is not null && call.Name != RecordToolText.SearchRecord && call.Name != RecordToolText.CheckQuestion)
                 {
                     quotes.Add(value);
@@ -541,6 +558,27 @@ public sealed class AnswerVisitorQuestion
             // All results go back in one message, so the model keeps making parallel calls.
             messages.Add(new ChatMessage(ChatRole.User, results));
         }
+    }
+
+    /// <summary>Trial: the second look at the draft, and at copies of it that are wrong on purpose. Its own usage is kept apart.</summary>
+    private async Task SecondLookAsync(
+        string draft, bool accepted, bool wordProblem, EvidenceCheck evidence, bool manyProjects, IReadOnlyList<string> lookups,
+        UsageRequest usageRequest, AskStats stats, CancellationToken cancellationToken)
+    {
+        var drafts = (_options.BreakDrafts ? SecondLook.Broken(draft, _knowledge) : []).Prepend(("real", draft)).ToList();
+        stats.SecondLooks.AddRange(await Task.WhenAll(drafts.Select(d =>
+        {
+            var broken = EvidenceCheck.Problem.None;
+            if (d.Item1 != "real")
+            {
+                evidence.Accepts(Normalize(d.Item2), out broken);
+            }
+
+            return SecondLook.AskAsync(
+                async request => (await _model.CallAsync(usageRequest, request, 1, new ModelUse(), cancellationToken).ConfigureAwait(false))?.Reply,
+                SecondLook.Request(_knowledge.Profile.Name, evidence.Question, d.Item2, lookups),
+                d.Item1, d.Item2, accepted, d.Item1 == "real" ? wordProblem : broken is not null, manyProjects);
+        })).ConfigureAwait(false));
     }
 
     private async Task<LoopResult> FallbackUnknownAsync(
@@ -613,7 +651,12 @@ public sealed class AnswerVisitorQuestion
     private sealed class EvidenceCheck
     {
         /// <summary>What to tell the model about a draft, and how many more model calls it needs to put it right.</summary>
-        public sealed record Problem(string Note, int Rounds);
+        public sealed record Problem(string Note, int Rounds)
+        {
+            public static Problem? None => null;
+        }
+
+        public string Question { get; }
 
         private readonly RecordToolbox _toolbox;
         private readonly RecordWording _wording;
@@ -638,6 +681,7 @@ public sealed class AnswerVisitorQuestion
         public EvidenceCheck(RecordToolbox toolbox, RecordWording wording, string unknownAnswer, string recordLanguage, string question)
         {
             _toolbox = toolbox;
+            Question = question;
             _wording = wording;
             _unknownAnswer = Normalize(unknownAnswer);
             _recordLanguage = recordLanguage;

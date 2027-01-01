@@ -10,7 +10,7 @@ namespace OnRecord.Application.Evaluation;
 /// <summary>A draft whose truth is known, and the lookups the model is taken to have made before it.</summary>
 public sealed record QuoteSeed(string Id, string Kind, bool Wrong, string Question, IReadOnlyList<string> Open, bool List, string Draft);
 
-public sealed record QuoteSeedResult(QuoteSeed Seed, DraftVerdict? Verdict, string Raw, long OutputTokens);
+public sealed record QuoteSeedResult(QuoteSeed Seed, DraftVerdict? Verdict, string Raw, long OutputTokens, SecondLookVerdict? SecondLook);
 
 /// <summary>
 /// Experiment for #167. Puts a seeded draft in the model's mouth after real lookups, has the real model write only the
@@ -23,9 +23,9 @@ public static class QuoteSeeds
     {
         var scripted = new Scripted(seed, model, mode);
         var chat = new AnswerVisitorQuestion(
-            scripted, new RecordToolbox(new RecordQueries(knowledge), knowledge), guard, log, knowledge, new ChatOptions { RecordQuotedEvidence = true });
+            scripted, new RecordToolbox(new RecordQueries(knowledge), knowledge), guard, log, knowledge, new ChatOptions { RecordQuotedEvidence = mode != "second-look", RecordSecondLook = mode == "second-look" });
         var answer = await chat.AskAsync(new VisitorQuestion(seed.Question, null, LiveEvaluator.ClientKey), cancellationToken).ConfigureAwait(false);
-        return new QuoteSeedResult(seed, answer.Verdicts.FirstOrDefault(), scripted.Raw, scripted.OutputTokens);
+        return new QuoteSeedResult(seed, answer.Verdicts.FirstOrDefault(), scripted.Raw, scripted.OutputTokens, answer.SecondLooks.FirstOrDefault(l => l.Kind == "real"));
     }
 
     private sealed class Scripted(QuoteSeed seed, IChatModel real, string mode) : IChatModel
@@ -40,6 +40,12 @@ public static class QuoteSeeds
 
         public async Task<ChatModelReply> CompleteAsync(ChatRequest request, CancellationToken cancellationToken = default)
         {
+            // The second look has no tools, and is always the real model.
+            if (request.Tools.Count == 0)
+            {
+                return await real.CompleteAsync(request, cancellationToken).ConfigureAwait(false);
+            }
+
             _calls++;
             if (_calls == 1)
             {
@@ -57,6 +63,11 @@ public static class QuoteSeeds
             if (_calls > 2)
             {
                 return new ChatModelReply([], ChatStopReason.Finished, ChatUsage.None);
+            }
+
+            if (mode == "second-look")
+            {
+                return new ChatModelReply([new TextContent(seed.Draft)], ChatStopReason.Finished, ChatUsage.None);
             }
 
             // after: the draft is an earlier reply, and the model adds the lines to it. It can tell that the draft is wrong and

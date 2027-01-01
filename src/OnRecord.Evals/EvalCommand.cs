@@ -75,7 +75,7 @@ internal static class EvalCommand
         string? knowledgePath = null, suitePath = null, only = null, jsonPath = null, model = null, effort = null, instructionsPath = null, searchModelPath = null;
         string? seedsPath = null;
         var seedMode = "after";
-        var (quotes, repeat) = (false, 1);
+        var (quotes, secondLook, repeat) = (false, false, 1);
         var (live, tuning) = (false, false);
         var maxOutputTokens = new AnthropicChatModelOptions().MaxOutputTokens;
         var matchOptions = new JobMatchOptions();
@@ -102,6 +102,9 @@ internal static class EvalCommand
                     break;
                 case "--live":
                     live = true;
+                    break;
+                case "--second-look":
+                    secondLook = true;
                     break;
                 case "--quotes":
                     quotes = true;
@@ -297,7 +300,7 @@ internal static class EvalCommand
                 // A budget for this run alone: it doesn't reset at midnight, and nothing is kept after the run ends.
                 var guard = new RunTokenBudget(tokenBudget);
                 var log = new InMemoryConversationLog(TimeSpan.FromDays(1));
-                var options = new ChatOptions { ExtraInstructions = instructions, RecordQuotedEvidence = quotes };
+                var options = new ChatOptions { ExtraInstructions = instructions, RecordQuotedEvidence = quotes, RecordSecondLook = secondLook, BreakDrafts = secondLook };
                 var cases = LiveEvaluator.LiveCases(suite).Count();
                 if (cases > 0 || suite.Postings.Count == 0)
                 {
@@ -310,7 +313,7 @@ internal static class EvalCommand
                         {
                             EvalReport.WriteCase(output, result);
                             output.WriteLine("CASE " + JsonSerializer.Serialize(
-                                new { run, quotes, name = result.Case.Name, question = result.Case.Question?.Text, result.Passed, result.Failures, result.Answer, result.Usage, result.Verdicts }, OneLine));
+                                new { run, quotes, name = result.Case.Name, question = result.Case.Question?.Text, result.Passed, result.Failures, result.Answer, result.Usage, result.Verdicts, result.SecondLooks }, OneLine));
                         }, cancellationToken);
                     }
 

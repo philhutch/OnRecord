@@ -128,6 +128,9 @@ public sealed record EvalCaseResult(
     /// <summary>Experiment for #167.</summary>
     public IReadOnlyList<Chat.DraftVerdict> Verdicts { get; init; } = [];
 
+    /// <summary>Trial.</summary>
+    public IReadOnlyList<Chat.SecondLookVerdict> SecondLooks { get; init; } = [];
+
     public bool Passed => Failures.Count == 0;
 }
 

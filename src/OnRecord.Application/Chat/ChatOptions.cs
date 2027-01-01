@@ -27,6 +27,12 @@ public sealed class ChatOptions
     /// <summary>Experiment for #167: also ask for quoted evidence and record what it says. It decides nothing.</summary>
     public bool RecordQuotedEvidence { get; set; }
 
+    /// <summary>Trial: have a second call check each draft, and drafts broken on purpose, and record what it says. It decides nothing.</summary>
+    public bool RecordSecondLook { get; set; }
+
+    /// <summary>Trial: also give the second look copies of the draft that are wrong on purpose.</summary>
+    public bool BreakDrafts { get; set; }
+
     /// <summary>The reply when a usage limit is reached.</summary>
     public string LimitReachedAnswer { get; set; } = "That's all the questions I can take for now. Please try again later.";
 
