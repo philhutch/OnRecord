@@ -765,7 +765,6 @@ body.onrecord-chat-page {
   background: var(--onrecord-visitor);
   color: inherit;
   font-weight: 650;
-  -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
 .onrecord-match-extra { color: var(--onrecord-muted); font-size: 0.8125rem; }
