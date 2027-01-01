@@ -192,7 +192,7 @@ The check that always runs compares words, so it can miss work that is credited 
 - **When it finds something,** the draft goes back to the model once, with the statements that look wrong. If the next answer still has one, the visitor gets the "not on record" reply.
 - **It only holds answers back.** It is a model and can be wrong, so it never lets through an answer that the other checks turned down. It also doesn't ask whether the lookups returned the work at all: the check that always runs does that.
 - **When the call fails,** takes longer than 10 seconds or doesn't fit in the token budget, the visitor gets the answer, because it passed the other checks. Only when the call fails on an answer that was sent back does the visitor get the "not on record" reply. The trace tag `onrecord.chat.second_look` says `passed`, `sent_back`, `corrected`, `rejected` or `unavailable`.
-- **What it costs:** one more model call for each answer worded from the record, and about 1 to 2 seconds. Approved replies, declined topics and small talk don't get one.
+- **What it costs:** one more model call for each answer worded from the record, and about 1 to 2 seconds. An answer that is sent back takes about twice as long as usual. Approved replies, declined topics and small talk don't get one.
 
 Try it on your own folder first, with `--second-look` in the [live evals](docs/evaluation.md).
 
