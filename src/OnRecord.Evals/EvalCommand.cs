@@ -206,11 +206,15 @@ internal static class EvalCommand
             var seeds = JsonSerializer.Deserialize<List<QuoteSeed>>(await File.ReadAllTextAsync(seedsPath, cancellationToken), Json)!;
             for (var run = 1; run <= repeat; run++)
             {
-                foreach (var seed in seeds)
+                // Each seed is its own chat, so a few at a time change nothing but the wait.
+                foreach (var batch in seeds.Chunk(8))
                 {
-                    var result = await QuoteSeeds.RunAsync(
-                        seed, seedModel, knowledge, new RunTokenBudget(tokenBudget), new InMemoryConversationLog(TimeSpan.FromDays(1)), cancellationToken);
-                    await output.WriteLineAsync("SEED " + JsonSerializer.Serialize(new { run, result }, OneLine));
+                    var results = await Task.WhenAll(batch.Select(seed => QuoteSeeds.RunAsync(
+                        seed, seedModel, knowledge, new RunTokenBudget(tokenBudget), new InMemoryConversationLog(TimeSpan.FromDays(1)), cancellationToken)));
+                    foreach (var result in results)
+                    {
+                        await output.WriteLineAsync("SEED " + JsonSerializer.Serialize(new { run, result }, OneLine));
+                    }
                 }
             }
 

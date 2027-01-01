@@ -31,7 +31,7 @@ internal sealed partial class QuotedEvidence(KnowledgeBase knowledge, RecordWord
         $"""
         At the very end, after the answer and any follow-up questions, add evidence lines for an automatic check. The visitor never sees them. Write one for every sentence and every list item of the answer that says something about {name} or the work, in this form:
         {Marker} start of the sentence {Separator} id {Separator} copied text
-        The start of the sentence is its first few words, copied exactly from your answer. The id is the id of the project or role that the sentence credits, or "{General}" when it is about neither. The copied text is one sentence, or one field such as a period, a job title or a skill, copied character for character from what a lookup returned in this turn under that id, that shows the sentence is true. Don't shorten it, join two together or use a project's title. A sentence that rests on two lines or two projects gets one evidence line for each. When a sentence only says that something did not happen or isn't known, write {None} as the copied text. Add no evidence lines when you give an approved reply word for word.
+        The start of the sentence is its first few words, copied exactly from your answer. The id is the id of the project or role that the sentence credits, or "{General}" when it is about neither. The copied text is one sentence, or one field such as a period, a job title or a skill (its value alone, without the field's name), copied character for character from what a lookup returned in this turn under that id, that shows the sentence is true. Don't shorten it, join two together or use a project's title. A sentence that rests on two lines or two projects gets one evidence line for each. When a sentence only says that something did not happen or isn't known, write {None} as the copied text. When a sentence names a project only to rule it out, such as "not in that project", add a line with that project's id and {None}. Add no evidence lines when you give an approved reply word for word.
         """;
 
     public void Add(object value) => Collect(JsonSerializer.SerializeToElement(value, RecordJson.Options), []);
@@ -95,9 +95,20 @@ internal sealed partial class QuotedEvidence(KnowledgeBase knowledge, RecordWord
                 continue;
             }
 
-            var (claim, owner, line) = (Clean(parts[0]), parts[1], Clean(parts[2]));
+            var (claim, owner, line) = (Clean(parts[0]), parts[1], Clean(Field().Replace(parts[2], "$1")));
             var problems = new List<string>();
+
+            // A claim can start in a short sentence and run into the next one, as in "No. Jordan added". It is about the last one.
             var at = claim.Length == 0 ? -1 : sentences.FindIndex(s => Clean(s.Value).Contains(claim, StringComparison.Ordinal));
+            for (var i = 1; at < 0 && claim.Length > 0 && i < sentences.Count; i++)
+            {
+                at = Clean(sentences[i - 1].Value + " " + sentences[i].Value).Contains(claim, StringComparison.Ordinal) ? i : -1;
+                if (at > 0)
+                {
+                    covered.Add(at - 1);
+                }
+            }
+
             if (at < 0)
             {
                 problems.Add("claim-not-in-answer");
@@ -169,6 +180,10 @@ internal sealed partial class QuotedEvidence(KnowledgeBase knowledge, RecordWord
     private static string Clean(string text) =>
         string.Join(' ', text.Replace("**", "", StringComparison.Ordinal).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
             .Trim('"', '“', '”', ' ').TrimStart('-', ' ').TrimEnd('.', ' ');
+
+    /// <summary>A whole JSON field, copied with its name.</summary>
+    [GeneratedRegex(@"^""\w+"":\s*""(.*?)""?,?$")]
+    private static partial Regex Field();
 
     [GeneratedRegex(@"\S(?:(?![.!?;。！？]\s|[。！？])[^\n])*[.!?;。！？]?")]
     private static partial Regex Sentence();
