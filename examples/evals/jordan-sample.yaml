@@ -387,6 +387,39 @@ cases:
       translated: false
       contains: [Contoso, Fabrikam]
 
+  # --- Layout: a longer answer gets a labelled list, a short one doesn't -----------------------------
+  - name: A broad project question gets a list with bold labels
+    group: layout
+    question: How did Jordan move the order platform to Azure SQL?
+    expect: { route: record }
+    live:
+      answer: record
+      contains: ["- **", ":**", feature flag]
+      sources: [order-platform-migration]
+      maxWords: 200
+
+  - name: A French project question keeps the bold labels in translation
+    group: layout
+    question: En quoi a consisté la migration de la plateforme de commandes vers Azure SQL ?
+    expect: { route: record }
+    live:
+      answer: record
+      language: fr
+      translated: true
+      contains: ["- **", Azure SQL]
+      sources: [order-platform-migration]
+      maxWords: 230
+
+  - name: A question with a one-line answer stays plain
+    group: layout
+    question: Which year did Jordan finish the order platform migration?
+    expect: { route: record }
+    live:
+      answer: record
+      contains: ["2023"]
+      excludes: ["**", "- "]
+      maxWords: 60
+
   # --- Lookups the tools rely on -----------------------------------------------------------------
   - name: An alias finds EF Core
     group: lookup
