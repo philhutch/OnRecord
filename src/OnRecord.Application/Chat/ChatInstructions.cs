@@ -10,7 +10,7 @@ public static class ChatInstructions
     /// <summary>Lines that start with this marker, at the end of an answer, are follow-up suggestions.</summary>
     public const string SuggestionMarker = ">>";
 
-    public static string For(KnowledgeBase knowledge, string? extraInstructions = null, int maxSuggestions = 3)
+    public static string For(KnowledgeBase knowledge, string? extraInstructions = null, int maxSuggestions = 3, bool hasSearch = false)
     {
         ArgumentNullException.ThrowIfNull(knowledge);
         var name = knowledge.Profile.Name;
@@ -32,6 +32,10 @@ public static class ChatInstructions
         text.AppendLine("Call check_question first for every question. It returns candidates by keyword; use the first whose faqQuestion or declinedTopic really fits what was asked, and give its reply word for word. An approved answer stands even if it touches a declined topic.");
         text.AppendLine("An approved answer fits only when its faqQuestion asks the same thing as the visitor; a shared keyword isn't enough. When the visitor asks about one project, skill, employer or piece of work that an approved answer only mentions in passing, don't give that answer. Look the subject up instead: find_evidence for a skill, get_project for a project, and list_experience for an employer or role (then get_project on a project id it returns for details). Answer from what they return. A declinedTopic still applies whenever the question is about that topic.");
         text.AppendLine("For a question about one skill, call find_evidence with the record's name or an alias for it. If you aren't sure how the record words a skill, or find_evidence says NotOnRecord, check list_skills before saying it isn't on record.");
+        if (hasSearch)
+        {
+            text.AppendLine($"The automatic search already runs on the visitor's message. Call {RecordToolText.SearchRecord} (with a short {recordLanguageName} query) only when the visitor wrote in another language or asks a follow-up that depends on an earlier message. Hints are not evidence: open each suggested project with {RecordToolText.GetProject} (or call {RecordToolText.ListExperience} for a role) before answering.");
+        }
         text.AppendLine(RelatedWorkText.AnswerInstructions(name));
         text.AppendLine("For a job description, split it into one technology or ability per requirement and call match_requirements.");
         text.AppendLine("In each match, check each skill's name, matchedTerm and note: a broad name such as \"Azure\" can match only part of a longer requirement. Don't claim more than the match shows.");
@@ -43,7 +47,7 @@ public static class ChatInstructions
         var nonTriggerFaq = knowledge.Faq.Where(f => f.Triggers.Count == 0).ToList();
         if (nonTriggerFaq.Count > 0)
         {
-            text.AppendLine($"Approved FAQ topics exist for these questions (call check_question in {recordLanguageName} to fetch the exact approved reply when one fits):");
+            text.AppendLine($"Approved FAQ topics exist for these questions (call check_question in {recordLanguageName} and give its reply word for word in {recordLanguageName} when one fits):");
             foreach (var faq in nonTriggerFaq)
             {
                 text.AppendLine($"- {faq.Question.Trim()}");
@@ -98,6 +102,13 @@ public static class ChatInstructions
     /// <summary>What the engine sends back when a draft was written in the visitor's language instead of the record's.</summary>
     internal static string DraftInRecordLanguage(string recordLanguage) =>
         $"This is an automatic check, not the visitor. That draft was not sent: it was not written in {LanguageTags.DisplayName(recordLanguage)} ({recordLanguage}). Write the answer and any follow-up suggestions in {LanguageTags.DisplayName(recordLanguage)}. Don't mention this check or the draft.";
+
+    /// <summary>
+    /// What the engine sends back on a foreign-language turn when a draft didn't pass the evidence check (for example,
+    /// an approved FAQ or small-talk reply translated directly instead of quoted verbatim in the record's language).
+    /// </summary>
+    internal static string UnbackedForeignDraft(string recordLanguage) =>
+        $"This is an automatic check, not the visitor. That draft was not sent: every answer must be drafted in {LanguageTags.DisplayName(recordLanguage)} ({recordLanguage}) so the engine can verify and translate it. If an approved FAQ, declined-topic or small-talk reply fits, give its exact {LanguageTags.DisplayName(recordLanguage)} text word for word; otherwise call the lookup tools first and draft the answer in {LanguageTags.DisplayName(recordLanguage)}. Don't mention this check or the draft.";
 
     /// <summary>Splits a model's text into the answer and the follow-up suggestions marked at its end.</summary>
     public static (string Answer, IReadOnlyList<string> Suggestions) SplitSuggestions(string text, int maxSuggestions)

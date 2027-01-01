@@ -211,6 +211,26 @@ public class CrossLanguageChatTests
         Assert.Empty(answer.Sources);
     }
 
+    [Fact]
+    public async Task Retries_once_when_a_foreign_faq_reply_is_translated_inline_instead_of_quoted_in_record_language()
+    {
+        var faq = RecordQueriesTests.Knowledge().Faq.Single(f => f.Question == "Is Jordan open to relocating?").Answer;
+        var model = new ScriptedModel(
+            ScriptedModel.Check("Is Jordan open to relocating?", "fr"),
+            ScriptedModel.Say("Jordan préfère le travail hybride dans la région de Seattle."),
+            ScriptedModel.Say(faq),
+            DeliverStatic("Jordan préfère le travail hybride dans la région de Seattle et ne souhaite pas déménager."));
+
+        var answer = await Chat(model).AskAsync(Ask("Est-ce que Jordan est ouvert à la relocalisation ?"));
+
+        Assert.Equal(ChatOutcome.Answered, answer.Outcome);
+        Assert.Equal("Jordan préfère le travail hybride dans la région de Seattle et ne souhaite pas déménager.", answer.Answer);
+        Assert.Equal("fr", answer.Language);
+        Assert.True(answer.Translated);
+        Assert.Equal(ChatReplyKind.Approved, answer.ReplyKind);
+        Assert.Empty(answer.Sources);
+    }
+
     [Theory]
     [InlineData("de-DE", "de-DE", "Ja, Jordan hat Azure SQL verwendet.")]
     [InlineData("zh-Hant-TW", "zh-Hant-TW", "是的，Jordan 使用過 Azure SQL。")]

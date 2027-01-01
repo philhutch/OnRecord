@@ -62,7 +62,7 @@ The images set `ASPNETCORE_HTTP_PORTS=8080`, `Knowledge__Path=/knowledge` and, f
 
 ## The search model
 
-The chat API image holds a small AI model (22 MB) that helps the chat find work described in other words. It runs inside the container and needs no key or network access. It adds about 70 MB of memory and a few seconds to the start; a quarter of a CPU and 512 MB are enough. To turn it off, set `Chat__Search__ModelPath` to an empty value. See [search.md](search.md).
+Both images hold a small AI model (22 MB) at `/search-model` that helps find work described in other words. It runs inside the container and needs no key or network access. When enabled, it adds about 70 MB of memory and a few seconds to startup; a quarter of a CPU and 512 MB are enough. In the chat API image, it is on by default (`Chat__Search__ModelPath=/search-model`); set `Chat__Search__ModelPath` to an empty value to turn it off. In the MCP server image, it is off by default (zero startup or memory cost); set `Mcp__Search__ModelPath=/search-model` to turn on the optional `search_record` tool. See [search.md](search.md).
 
 Building the image downloads the model from Hugging Face and checks its checksum.
 
@@ -70,7 +70,7 @@ Building the image downloads the model from Hugging Face and checks its checksum
 
 With the default SQLite store, mount a volume at `/data`, or the limits and the conversation log go when the container does. A named volume gets the right owner automatically; a folder on the host has to be writable by user id 1654 (`app`). For several instances, or a platform that scales to zero without a persistent disk, use Azure Table Storage or your own store (see [hosting.md](hosting.md#where-limits-and-the-log-are-kept)).
 
-The MCP server calls no model and keeps no data, so it needs no volume and no secrets.
+The MCP server calls no external model and keeps no data, so it needs no volume and no secrets.
 
 ## Probes, cleanup and telemetry
 

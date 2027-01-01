@@ -16,6 +16,7 @@ using OnRecord.Infrastructure.Knowledge;
 namespace OnRecord.McpServer.Tests;
 
 /// <summary>Calls the server through a real MCP client over Streamable HTTP, against the example person.</summary>
+[Collection("MCP telemetry")]
 public sealed class RecordToolsTests : IClassFixture<RecordToolsTests.ExampleServer>, IAsyncLifetime
 {
     private readonly ExampleServer _server;

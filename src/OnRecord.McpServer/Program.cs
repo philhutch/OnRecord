@@ -1,8 +1,11 @@
+using System.Diagnostics;
 using OnRecord.Application.Ports;
 using OnRecord.Application.Queries;
+using OnRecord.Application.Search;
 using OnRecord.Application.Telemetry;
 using OnRecord.Domain.Knowledge;
 using OnRecord.Infrastructure.Knowledge;
+using OnRecord.Infrastructure.LocalSearch;
 using OnRecord.McpServer;
 using OnRecord.ServiceDefaults;
 using ModelContextProtocol.Server;
@@ -32,21 +35,57 @@ builder.Services.AddSingleton<KnowledgeBase>(services =>
     services.GetRequiredService<IKnowledgeStore>().LoadAsync().GetAwaiter().GetResult());
 builder.Services.AddSingleton(services => new RecordQueries(services.GetRequiredService<KnowledgeBase>()));
 builder.Services.AddSingleton<OnRecordMetrics>();
-builder.Services.AddOptions<McpServerOptions>()
-    .Configure<KnowledgeBase>((options, knowledge) => options.ServerInstructions = ServerInstructions.For(knowledge));
 
-builder.Services
+// Optional local AI search (docs/search.md). Off without Mcp:Search:ModelPath (zero runtime memory/startup cost);
+// a configured folder that doesn't load stops the server at startup.
+var searchModelPath = builder.Configuration["Mcp:Search:ModelPath"];
+var hasSearch = !string.IsNullOrWhiteSpace(searchModelPath);
+if (hasSearch)
+{
+    builder.Services.AddSingleton<ITextEmbedder>(services => new MiniLmEmbedder(
+        Path.GetFullPath(searchModelPath!.Trim(), services.GetRequiredService<IHostEnvironment>().ContentRootPath)));
+    builder.Services.AddSingleton(services =>
+    {
+        var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("OnRecord.McpServer.Search");
+        var started = Stopwatch.GetTimestamp();
+        var search = new RecordSearch(
+            services.GetRequiredService<KnowledgeBase>(),
+            services.GetRequiredService<ITextEmbedder>(),
+            ex => logger.LogError(ex, "The local search failed. This call goes on without hints."));
+        logger.LogInformation("Local search is on: {Count} passages read in {Milliseconds} ms.",
+            search.PassageCount, (int)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        return search;
+    });
+}
+
+builder.Services.AddOptions<McpServerOptions>()
+    .Configure<KnowledgeBase>((options, knowledge) => options.ServerInstructions = ServerInstructions.For(knowledge, hasSearch));
+
+var mcpServer = builder.Services
     .AddMcpServer()
     .WithHttpTransport(options => options.Stateless = true)
     .WithTools<RecordTools>(ToolJson.Options);
-builder.Services.PostConfigure<McpServerOptions>(options => RecordTools.ApplySchemaLimits(options, mcpOptions));
+if (hasSearch)
+{
+    mcpServer.WithTools<SearchTools>(ToolJson.Options);
+}
+
+builder.Services.PostConfigure<McpServerOptions>(options =>
+{
+    RecordTools.ApplySchemaLimits(options, mcpOptions);
+    SearchTools.ApplySchemaLimits(options);
+});
 
 var edge = builder.AddEdgeProtection();
 
 var app = builder.Build();
 
-// Load and validate the folder now, so a broken folder stops the server at startup, not mid-conversation.
+// Load and validate the folder (and search model, if configured) now, so a broken setup stops the server at startup.
 _ = app.Services.GetRequiredService<RecordQueries>();
+if (hasSearch)
+{
+    _ = app.Services.GetRequiredService<RecordSearch>();
+}
 
 app.UseEdgeProtection(edge);
 
