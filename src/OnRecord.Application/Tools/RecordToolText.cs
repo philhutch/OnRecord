@@ -56,6 +56,10 @@ public static class RecordToolText
 
     public const string CheckQuestionQuestion = "The question as asked.";
 
+    /// <summary>Sent to the chat model with the reply to small talk that it translated into the record's language.</summary>
+    internal const string SmallTalkNote =
+        "This is the approved reply when the visitor's whole message is small talk: give approvedReply word for word and make no more lookups. If the visitor also asked something, answer that instead.";
+
     public const string SearchRecordDescription =
         "Searches the record by meaning and shared words when a question describes work in other words or in another language, and returns up to 3 hints of where to look. Hints are not evidence: open each suggested project with get_project and check list_experience for a role before answering. The search can miss, so check list_experience before saying something isn't on record.";
 

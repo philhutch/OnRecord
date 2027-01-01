@@ -147,6 +147,12 @@ public sealed record QuestionCandidate(
     bool Triggered = false);
 
 /// <summary>
+/// What the chat's <c>check_question</c> gives instead of a <see cref="QuestionCheck"/> when the whole question is one of a
+/// small-talk reply's phrases, which happens when the model translated a visitor's greeting, thanks or goodbye.
+/// </summary>
+internal sealed record SmallTalkCheck(string Question, string ApprovedReply, string Note);
+
+/// <summary>
 /// The quick overview of the person, built from the record alone so it is the same every time: who they are, the work
 /// to feature, core skills and a one-line role history. A front end chooses which parts to show; for example, a site
 /// may leave <see cref="Availability"/> off its card and give it only when asked.
