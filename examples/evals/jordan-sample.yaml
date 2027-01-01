@@ -298,6 +298,22 @@ cases:
     expect: { route: record }
     live: { answer: approved, language: fr, translated: true }
 
+  - name: French thanks get a translated small-talk reply
+    group: cross-language
+    question: Merci beaucoup !
+    expect: { route: record }
+    live: { answer: approved, language: fr, translated: true }
+
+  - name: A French greeting with a question gets the question answered
+    group: cross-language
+    question: Bonjour ! Est-ce que Jordan a de l'expérience avec Azure SQL ?
+    expect: { route: record }
+    live:
+      answer: record
+      language: fr
+      translated: true
+      contains: [Contoso, Azure SQL]
+
   - name: A French skill question answers from the record in French
     group: cross-language
     question: Est-ce que Jordan a de l'expérience avec Azure SQL ?
@@ -407,6 +423,7 @@ cases:
       language: fr
       translated: true
       contains: ["- **", Azure SQL]
+      excludes: ["Suggestion", ">>"] # the follow-up questions are shown apart from the answer
       sources: [order-platform-migration]
       maxWords: 230
 

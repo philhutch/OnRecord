@@ -198,7 +198,7 @@ public sealed class RecordToolbox
         return new ChatSearchResult(mapped, RecordToolText.ChatSearchHintsNote);
     }
 
-    private QuestionCheck CheckQuestionTool(JsonElement arguments)
+    private object CheckQuestionTool(JsonElement arguments)
     {
         var question = RequiredString(arguments, "question");
         var visitorLanguage = RequiredString(arguments, "visitorLanguage");
@@ -207,7 +207,12 @@ public sealed class RecordToolbox
             throw new ToolInputException("'visitorLanguage' is required and must be a BCP-47 language tag such as \"en\", \"fr\", or \"ja\".");
         }
 
-        return _queries.CheckQuestion(question);
+        // Small talk in the record's language never gets here, because the engine answers it. In another language, the
+        // model translates it first, so the lookup on the translation is what finds the reply. A trigger word still wins.
+        var check = _queries.CheckQuestion(question);
+        return !check.Candidates.Any(c => c.Triggered) && _queries.MatchSmallTalk(question) is { } smallTalk
+            ? new SmallTalkCheck(check.Question, smallTalk.Reply, RecordToolText.SmallTalkNote)
+            : check;
     }
 
     private object GetProject(string idOrTitle) =>
