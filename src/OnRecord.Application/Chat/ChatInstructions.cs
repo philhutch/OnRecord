@@ -102,7 +102,7 @@ public static class ChatInstructions
 
     /// <summary>What the engine sends back when the second look found statements that the lookup results show to be wrong.</summary>
     internal static string CorrectStatements(IEnumerable<string> wrong) =>
-        $"This is an automatic check, not the visitor. That draft was not sent: read beside the lookup results, these statements in it look wrong:\n{string.Join('\n', wrong.Select(w => "- " + w))}\nRead the lookup results again, and call a lookup if you need more. Then answer the visitor's question again, with each fact under its own project, role and employer and with the details the results give. If the question had them mixed up, say so. Keep a statement listed here only if the results really show it. Don't mention this check or the draft.";
+        $"This is an automatic check, not the visitor. That draft was not sent: read beside the lookup results, these statements in it look wrong:\n{string.Join('\n', wrong.Select(w => "- " + w))}\nRead the lookup results again, and call a lookup if you need more. Then give the visitor the whole answer again: put right what is wrong, with each fact under its own project, role and employer, and leave the rest of the draft as it was. If the question had them mixed up, say so. Keep a statement listed here only if the results really show it. Don't mention this check or the draft.";
 
     /// <summary>What the engine sends back when a draft was written in the visitor's language instead of the record's.</summary>
     internal static string DraftInRecordLanguage(string recordLanguage) =>
