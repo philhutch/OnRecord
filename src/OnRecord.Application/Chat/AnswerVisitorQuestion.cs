@@ -461,7 +461,9 @@ public sealed class AnswerVisitorQuestion
                     {
                         var look = await _secondLook.CheckAsync(
                             question, draftAnswer, lookups, usageRequest, round + 1, stats.Model, cancellationToken).ConfigureAwait(false);
-                        if (look.Wrong.Count == 0)
+
+                        // Without a look, the other checks are enough, but not for the next draft after one that was found wrong.
+                        if (look.Wrong.Count == 0 && (look.Done || !sentBackWrong))
                         {
                             stats.SecondLook = !look.Done ? "unavailable" : sentBackWrong ? "corrected" : "passed";
                         }

@@ -176,6 +176,17 @@ public class SecondLookTests
     }
 
     [Fact]
+    public async Task A_corrected_draft_that_nobody_could_check_gets_the_fallback()
+    {
+        _guard.CallsAllowed = 4;
+
+        var (answer, _) = await Ask(Open(), ScriptedModel.Say(Right), ScriptedModel.Say(Report), ScriptedModel.Say(Right));
+
+        Assert.Equal(NotOnRecord, answer.Answer);
+        Assert.Equal("rejected", answer.SecondLook);
+    }
+
+    [Fact]
     public async Task A_call_that_fails_leaves_the_answer_as_it_is()
     {
         var answer = await Chat(new LookModel(_ => throw new HttpRequestException("down"))).AskAsync(new VisitorQuestion(Question, null, "client-1"));
