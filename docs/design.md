@@ -55,7 +55,7 @@ A new colour needs a light value and a dark one. Dark values are written twice i
 - **Width:** content stays within `--onrecord-width` so lines are comfortable to read. The bar spans the window.
 - **Space:** `--onrecord-space` is the standard gap. Smaller gaps are mostly in steps of 4 px. Use space before adding a line or a box.
 - **Corners:** buttons 8 px, blocks and menus `--onrecord-radius`, the overview card and message bubbles 16 px, chips and source links fully round, code and marked words inside a line 4 px. Reuse one of these rather than adding another.
-- **Shadows:** only on something that floats over the page, such as the phone menu.
+- **Shadows:** only on something that floats over the page, such as the phone menu or a dialog.
 
 ## Shared pieces
 
@@ -74,6 +74,8 @@ Use these before making something new.
 | Print button | `.resume-print` | The main action of a reading page. |
 | Quiet block | `.resume-project`, `.onrecord-highlights li` | One item in a list of work. |
 | Source link | `.onrecord-source` | Where an answer came from. Small and muted, because it supports the answer. |
+| Dialog | `.onrecord-dialog` | Something a few visitors want, without leaving the page, such as "Connect via MCP". A `<dialog>` with its title and Close in view while the rest scrolls. |
+| Text to copy | `.onrecord-copy` | An address, a command or settings, with a text button under it that names what it copies. It wraps rather than scrolls, so all of it can be read on a phone. |
 | Result rows | `.onrecord-match-rows` | A list to scan line by line, such as the requirements of a job posting. Thin dividers instead of a box around each line, its action at the end, and what supports it underneath, small and muted. |
 | Marked words | `mark` in `.onrecord-match` | The words of a line that are on record. Tinted and bold, so they don't depend on colour, with hidden text that names them for screen readers. A mark says that a word was found, so use it for nothing else. |
 | Work that AI picked | `.onrecord-related` | Under a line of a result: what AI picked from the record for it. A label in words comes first, always, because AI can be wrong. Work that is only close also has a dashed edge on its links. The sentence is the record's own, in quotation marks and in the text colour, because it is the evidence. |

@@ -497,6 +497,63 @@ body.onrecord-chat-page {
   flex-direction: column;
 }
 
+/* The foot of the page, as connect.html marks it up. Not under a chat or the paste box, where the ask box is the end of the page. */
+.onrecord-footer { padding: 0 20px 12px; text-align: center; }
+.onrecord-app:is([data-state="thread"], [data-job]) .onrecord-footer { display: none; }
+
+/* A dialog over the page. Long ones scroll inside, with the title and Close in view. */
+.onrecord-dialog {
+  box-sizing: border-box;
+  width: min(600px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: 0 20px 20px;
+  border: 1px solid var(--onrecord-border);
+  border-radius: var(--onrecord-radius);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--onrecord-background);
+  color: var(--onrecord-text);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+  text-align: start;
+}
+.onrecord-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+.onrecord-dialog-top {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  background: var(--onrecord-background);
+}
+.onrecord-dialog h2 { margin: 0; font-size: 1.35rem; }
+.onrecord-dialog h3 { margin: 20px 0 8px; font-size: 1.05rem; }
+.onrecord-dialog p { margin: 0 0 8px; }
+.onrecord-dialog ol { margin: 0 0 8px; padding-inline-start: 1.4em; }
+.onrecord-dialog li + li { margin-top: 6px; }
+.onrecord-dialog .onrecord-dialog-help { color: var(--onrecord-muted); font-size: 0.9rem; }
+.onrecord-dialog details { border-top: 1px solid var(--onrecord-border); }
+.onrecord-dialog details:last-of-type { border-bottom: 1px solid var(--onrecord-border); }
+.onrecord-dialog summary { padding: 10px 0; font-weight: 600; cursor: pointer; }
+.onrecord-dialog code { font-family: var(--onrecord-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); font-size: 0.9em; }
+
+/* Text to copy, with its button and what came of it. */
+.onrecord-copy { margin-bottom: 8px; }
+.onrecord-copy [hidden] { display: none; }
+/* Lines the button's words up with the text over it. */
+.onrecord-copy .onrecord-text-button { margin-inline-start: -8px; }
+.onrecord-copy pre {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--onrecord-radius);
+  background: var(--onrecord-surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.onrecord-copy-status { font-size: 0.9rem; color: var(--onrecord-muted); }
+
 .onrecord-app[data-state="landing"] .onrecord-main { justify-content: center; }
 
 .onrecord-intro { text-align: center; padding: 32px 0 24px; }
@@ -829,6 +886,7 @@ body.onrecord-chat-page {
   .onrecord-source:focus-visible { border-color: Highlight; }
   .onrecord-message[data-from="visitor"],
   .onrecord-highlights li,
+  .onrecord-copy pre,
   .resume-project { border: 1px solid CanvasText; }
 }
 
@@ -928,6 +986,7 @@ body.onrecord-chat-page {
   @page { margin: 16mm; }
   body.resume-page { font-size: 10.5pt; }
   .onrecord-bar,
+  .onrecord-footer,
   .resume-print,
   .resume-actions { display: none; }
   .resume { max-width: none; padding: 0; }

@@ -157,6 +157,85 @@ public sealed class StaticSiteBuilderTests : IDisposable
         Assert.Contains("It stays in this browser, with the result, until you close this tab.", page);
     }
 
+    [Fact]
+    public async Task Without_an_mcp_address_no_page_mentions_mcp()
+    {
+        var templates = Path.Combine(_scratch, "templates");
+        Directory.CreateDirectory(Path.Combine(templates, "pages"));
+        await File.WriteAllTextAsync(Path.Combine(templates, "pages", "about.html"), "<main>About</main>{{connect}}");
+
+        await new StaticSiteBuilder(Example, Out, templates).BuildAsync();
+
+        foreach (var page in new[] { "index.html", "resume/index.html", "about/index.html" })
+        {
+            var html = await File.ReadAllTextAsync(Path.Combine(Out, page));
+            Assert.DoesNotContain("<dialog", html);
+            Assert.DoesNotContain("data-connect-open", html);
+        }
+    }
+
+    [Fact]
+    public async Task The_mcp_guide_is_on_every_page_with_the_sites_address()
+    {
+        var templates = Path.Combine(_scratch, "templates");
+        Directory.CreateDirectory(Path.Combine(templates, "pages"));
+        await File.WriteAllTextAsync(Path.Combine(templates, "pages", "about.html"), "<main>About</main>{{connect}}");
+
+        await new StaticSiteBuilder(Example, Out, templates, new SiteSettings { McpUrl = "https://mcp.example.com:8443/mcp" }).BuildAsync();
+
+        foreach (var page in new[] { "index.html", "resume/index.html", "about/index.html" })
+        {
+            var html = await File.ReadAllTextAsync(Path.Combine(Out, page));
+            Assert.Contains("Ask about Jordan Sample from your own AI tool.", html);
+            Assert.Contains("<code data-copy-text>https://mcp.example.com:8443/mcp</code>", html);
+            Assert.Contains("--transport http mcp-example-com-8443 https://mcp.example.com:8443/mcp</code>", html);
+            Assert.DoesNotContain("{{", html);
+            Assert.DoesNotContain("style=", html);
+
+            // What a visitor copies for a settings file is valid JSON.
+            var start = html.IndexOf("<code data-copy-text>{", StringComparison.Ordinal) + "<code data-copy-text>".Length;
+            using var json = JsonDocument.Parse(html[start..html.IndexOf("</code>", start, StringComparison.Ordinal)]);
+            Assert.Equal(
+                "https://mcp.example.com:8443/mcp",
+                json.RootElement.GetProperty("mcpServers").GetProperty("mcp-example-com-8443").GetProperty("url").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task A_site_can_replace_the_mcp_guide()
+    {
+        var templates = Path.Combine(_scratch, "templates");
+        Directory.CreateDirectory(templates);
+        await File.WriteAllTextAsync(Path.Combine(templates, "connect.html"), "<footer>{{name}}, {{email}}: {{mcpName}} at {{mcpUrl}}</footer>");
+
+        await new StaticSiteBuilder(Example, Out, templates, new SiteSettings { McpUrl = "http://localhost:5080/mcp" }).BuildAsync();
+
+        Assert.Contains(
+            "<footer>Jordan Sample, jordan@example.com: localhost-5080 at http://localhost:5080/mcp</footer>",
+            await File.ReadAllTextAsync(Path.Combine(Out, "index.html")));
+    }
+
+    [Theory]
+    [InlineData("mcp.example.com/mcp")]
+    [InlineData("/mcp")]
+    [InlineData("//mcp.example.com/mcp")]
+    [InlineData("ftp://mcp.example.com/mcp")]
+    [InlineData("https://user@mcp.example.com/mcp")]
+    [InlineData("https://mcp.example.com/mcp?key=1")]
+    [InlineData("https://mcp.example.com/mcp#part")]
+    [InlineData("https://mcp.example.com/mcp;echo")]
+    [InlineData("https://mcp.example.com/$(echo)")]
+    [InlineData("https://mcp.example.com/my mcp")]
+    [InlineData("https://mcp.example.com/mcp\n")]
+    public async Task A_bad_mcp_address_fails_before_anything_is_written(string mcpUrl)
+    {
+        var error = await Assert.ThrowsAsync<SiteBuildException>(
+            () => new StaticSiteBuilder(Example, Out, settings: new SiteSettings { McpUrl = mcpUrl }).BuildAsync());
+
+        Assert.Contains("MCP address", error.Message);
+        Assert.False(Directory.Exists(Out));
+    }
+
     [Theory]
     [InlineData("api.example.com")]
     [InlineData("//api.example.com")]

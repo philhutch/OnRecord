@@ -24,11 +24,13 @@ public sealed class SiteBuilderCommandTests : IDisposable
     {
         var code = await Run(
             "--knowledge", Example, "--out", _scratch,
-            "--api-base", "https://api.example.com", "--chat-days", "3", "--log-days", "30", "--max-question-length", "800", "--max-posting-length", "5000", "--related-work");
+            "--api-base", "https://api.example.com", "--chat-days", "3", "--log-days", "30", "--max-question-length", "800", "--max-posting-length", "5000", "--related-work",
+            "--mcp-url", "https://mcp.example.com/mcp");
 
         Assert.Equal(SiteBuilderCommand.Success, code);
         var page = await File.ReadAllTextAsync(Path.Combine(_scratch, "index.html"));
         Assert.Contains("data-api-base=\"https://api.example.com\" data-chat-days=\"3\" data-related-work=\"on\"", page);
+        Assert.Contains("claude mcp add --scope user --transport http mcp-example-com https://mcp.example.com/mcp</code>", page);
         Assert.Contains("kept for 30 days", page);
         Assert.Contains("maxlength=\"800\"", page);
         Assert.Contains("data-max-length=\"5000\"", page);

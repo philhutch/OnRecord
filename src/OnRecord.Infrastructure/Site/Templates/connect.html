@@ -1,0 +1,70 @@
+<!--
+  OnRecord's default "Connect via MCP" guide: a link at the foot of the page, and the dialog it opens. It is only on the
+  page when the site gives its MCP server's address (the site builder's mcp-url option). Opening and closing work without
+  JavaScript in current browsers; chat.js opens it in older ones and runs the Copy buttons. Placeholders are in docs/static-site.md.
+-->
+<footer class="onrecord-footer">
+  <button type="button" class="onrecord-text-button" commandfor="onrecord-connect" command="show-modal" data-connect-open>Connect via MCP</button>
+  <dialog class="onrecord-dialog" id="onrecord-connect" aria-labelledby="onrecord-connect-title" closedby="any">
+    <div class="onrecord-dialog-top">
+      <h2 id="onrecord-connect-title">Connect via MCP</h2>
+      <form method="dialog"><button type="submit" class="onrecord-header-button" autofocus>Close</button></form>
+    </div>
+    <p>Ask about {{name}} from your own AI tool. This MCP server is read-only and looks things up in the same public record as this site. Your AI tool words the answers, so it can still be wrong.</p>
+
+    <h3>Server address</h3>
+    <div class="onrecord-copy" data-copy>
+      <pre><code data-copy-text>{{mcpUrl}}</code></pre>
+      <button type="button" class="onrecord-text-button" data-copy-button hidden>Copy address</button>
+      <span class="onrecord-copy-status" role="status" data-copy-status></span>
+    </div>
+    <p class="onrecord-dialog-help">It uses Streamable HTTP and needs no sign-in.</p>
+
+    <h3>Set it up</h3>
+    <details>
+      <summary>Claude</summary>
+      <ol>
+        <li>Open <a href="https://claude.ai/customize/connectors">Claude's connectors</a>, select <strong>Add</strong>, then <strong>Add custom connector</strong>.</li>
+        <li>Paste the server address. If Claude asks how to sign in, choose <strong>No sign-in</strong>.</li>
+        <li>Select <strong>Add</strong>. It then works in Claude Desktop too.</li>
+      </ol>
+      <p class="onrecord-dialog-help">On a Team or Enterprise plan, an owner adds it for the organization.</p>
+    </details>
+    <details>
+      <summary>Claude Code</summary>
+      <p>Run this in a terminal:</p>
+      <div class="onrecord-copy" data-copy>
+        <pre><code data-copy-text>claude mcp add --scope user --transport http {{mcpName}} {{mcpUrl}}</code></pre>
+        <button type="button" class="onrecord-text-button" data-copy-button hidden>Copy command</button>
+        <span class="onrecord-copy-status" role="status" data-copy-status></span>
+      </div>
+    </details>
+    <details>
+      <summary>VS Code</summary>
+      <ol>
+        <li>Open the Command Palette and run <strong>MCP: Add Server</strong>.</li>
+        <li>Choose <strong>HTTP</strong> and paste the server address.</li>
+        <li>Give it a name, such as <code>{{mcpName}}</code>, and choose where to save it.</li>
+      </ol>
+    </details>
+    <details>
+      <summary>Cursor (now Grok Build)</summary>
+      <p>Add this to <code>~/.cursor/mcp.json</code>. If the file already lists servers, add only the inner entry.</p>
+      <div class="onrecord-copy" data-copy>
+        <pre><code data-copy-text>{
+  "mcpServers": {
+    "{{mcpName}}": {
+      "url": "{{mcpUrl}}"
+    }
+  }
+}</code></pre>
+        <button type="button" class="onrecord-text-button" data-copy-button hidden>Copy settings</button>
+        <span class="onrecord-copy-status" role="status" data-copy-status></span>
+      </div>
+    </details>
+    <details>
+      <summary>Another tool</summary>
+      <p>Add a remote MCP server with the address above. If it asks for the transport, choose Streamable HTTP, sometimes called HTTP.</p>
+    </details>
+  </dialog>
+</footer>

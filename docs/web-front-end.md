@@ -96,6 +96,29 @@ An optional photo of the person sits next to their name on the landing page, the
 - **Phone header:** the name, "New chat" and a menu button on one row, each at least 44 px tall. The links and the theme toggle are in the menu, because with all of them showing there is too little room for a name. The menu is the browser's own popover, so it needs no script, closes with Escape or a tap outside, and can use the same list of links as the wide row.
 - **New chat** clears the chat at once and offers "Undo" in the status line, rather than asking first: the button is always in reach, so it will be pressed by mistake, and a confirmation would slow down everyone who meant it.
 
+## Connect via MCP
+
+A site that runs the MCP server can show visitors how to use it from their own AI tool ([#36](https://github.com/philhutch/OnRecord/issues/36)). `--mcp-url` turns it on. Without it, the pages don't mention MCP.
+
+![A quiet "Connect via MCP" link under the landing page opens a dialog with the server's address and steps for each AI tool](design/connect-via-mcp/wide.png)
+
+![The same on a phone in the dark theme, with the steps for Claude Code open](design/connect-via-mcp/phone.png)
+
+- **Where:** a text link at the foot of the landing page, the resume and any extra page that has `{{connect}}`. Few visitors know what MCP is, so it stays out of the top bar and the starter chips. During a chat and while the paste box is open it is hidden, because there the ask box is the end of the page.
+- **A dialog,** so the visitor keeps their place. It opens and closes with the browser's own button commands, so it works without JavaScript too. The script opens it in older browsers and runs the Copy buttons.
+- **The address first,** because every tool needs it and many need nothing else. The steps for each tool are folded, since a visitor only wants one of them.
+- **Steps or text to copy, whichever the tool's own documentation recommends.** Claude and VS Code add a server through their own screens, so they get steps. Claude Code gets a command, and Cursor (now Grok Build) a settings file entry. Claude Desktop's `claude_desktop_config.json` is left out: servers on the web are added as connectors instead.
+- **The server's name** in a visitor's settings comes from the address, such as `mcp-example-com`. It is different for each site, so a recruiter can add several, and has only characters that every tool takes.
+- **The address is checked at build time.** It can hold no characters that mean something in a terminal, because visitors paste it into one.
+
+These steps were checked against each tool's documentation on 1 January 2027: [Claude](https://claude.com/docs/connectors/custom/remote-mcp), [Claude Code](https://code.claude.com/docs/en/mcp-quickstart), [VS Code](https://code.visualstudio.com/docs/agent-customization/mcp-servers) and [Cursor](https://docs.grok.com/build/agents-window/mcp.md). They change, so check them again when one stops working.
+
+Before turning it on, make sure a visitor's tool can use the server:
+
+- It has a public `https` address. Claude connects from Anthropic's servers, not from the visitor's computer, so an address on a private network doesn't work there.
+- Behind a proxy, `Mcp:Proxy:TrustedProxies` is set, or all visitors share one rate limit ([hosting.md](hosting.md#behind-a-proxy)).
+- The tools in the guide don't run in a web page, so they need no `Mcp:AllowedOrigins`. An MCP client that does gets `403` until its origin is listed ([hosting.md](hosting.md#cors)).
+
 ## Engine and site split
 
 | In OnRecord (this repo) | In each person's private site repository |

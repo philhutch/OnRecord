@@ -6,7 +6,7 @@ The landing page and chat that the static build step (`OnRecord.SiteBuilder`, [s
 
 **With Aspire (one step):** run `OnRecord.AppHost` (F5 in Visual Studio, or `dotnet run --project src/OnRecord.AppHost`) and open **Site preview** in the dashboard. The `site-preview` resource (`OnRecord.SitePreview`, dev only) builds the site from the same `knowledge-path` at startup with the chat pointed at `chat-api`, and `chat-api` allows the preview's origin. Restart `site-preview` from the dashboard to pick up edits to the knowledge folder. The preview starts without waiting for `chat-api`, so the overview card and resume page work while the dashboard is still asking for the model settings.
 
-`OnRecord.SitePreview` also runs on its own (`dotnet run --project src/OnRecord.SitePreview`, on http://localhost:5090 with the chat at http://localhost:5081). Without Aspire, start the chat API with `Chat__AllowedOrigins__0=http://localhost:5090` so it accepts the preview's calls. Settings: `Knowledge:Path`, `Site:ApiBase`, `Site:ChatDays`, `Site:LogDays`, `Site:MaxQuestionLength`, `Site:MaxPostingLength`, `Site:RelatedWork` (`true` or `false`) and `Site:Templates` (a templates folder). It is never deployed: real sites publish the build output to a static host.
+`OnRecord.SitePreview` also runs on its own (`dotnet run --project src/OnRecord.SitePreview`, on http://localhost:5090 with the chat at http://localhost:5081). Without Aspire, start the chat API with `Chat__AllowedOrigins__0=http://localhost:5090` so it accepts the preview's calls. Settings: `Knowledge:Path`, `Site:ApiBase`, `Site:ChatDays`, `Site:LogDays`, `Site:MaxQuestionLength`, `Site:MaxPostingLength`, `Site:RelatedWork` (`true` or `false`), `Site:McpUrl` and `Site:Templates` (a templates folder). It is never deployed: real sites publish the build output to a static host.
 
 **Without Aspire:**
 
@@ -37,6 +37,7 @@ The overview chip, the resume page, "New chat" and the theme toggle work without
 - **Saved chat:** the messages and conversation id stay in the browser (`localStorage`) for the set number of days after the last answer, then are dropped. With 0 days they are kept in `sessionStorage`, until the tab closes. "New chat" (in the top bar) and "Copy chat" (under the ask box) appear once a chat has started. "New chat" also drops an answer still on its way. The status line then offers "Undo" until it has something newer to say, such as that the next question is on its way, or the page is left. Undo brings back the turns that were complete, with the date they were saved, so it doesn't extend how long the chat is kept. A question or posting that was still waiting goes back in its box. "Copy chat" copies what the visitor sees: parts of the overview card that a site hides with CSS (`display: none`), such as availability, are left out. A result is copied in its groups, with "Matched: C# and .NET." in the place of the marks, and with the labels on what AI picked. Of the posting itself only the first line is copied, because the visitor has the rest.
 - **Light and dark:** follows the device until the visitor uses the toggle; the choice is saved and applied before the page paints (the script is loaded in `<head>` without `defer` for this). Toggling back to the device's own theme forgets the choice, and other open tabs follow.
 - **Contrast themes and text direction:** under Windows contrast themes (`forced-colors`), the filled buttons (send, overview and "Match posting"), the pressed theme toggle (its moon is also filled, and in the menu it has a check mark) and the visitor's bubbles keep a visible border, and the words that matched are underlined. Spacing and separators use logical properties, so a page with `dir="rtl"` mirrors correctly. When `POST /chat` returns a `language` different from the page's own `lang`, the script sets `lang` (and `dir="rtl"` for right-to-left languages) on the rendered answer blocks and translated suggestion chips, and preserves it across reloads.
+- **Connect via MCP:** on a site that gives its MCP server's address, a link at the foot of the landing page and the resume opens a guide to connecting an AI tool ([web-front-end.md](web-front-end.md#connect-via-mcp)). It is hidden during a chat and while the paste box is open.
 - **Without JavaScript:** the overview card is shown as the page, with the header links. Search engines see the same.
 
 ## Settings
@@ -51,6 +52,7 @@ Set when building, so the page needs no separate config file:
 | `--max-question-length <n>` | 1000 | Match the API's `Chat:MaxQuestionLength`. A counter appears near the limit. |
 | `--max-posting-length <n>` | 8000 | Match the API's `Chat:Match:MaxPostingLength`. The paste box always shows a counter. |
 | `--related-work` | off | Add it when the API's `Chat:Match:RelatedWork:Enabled` is on. The notice under the paste box then says that an AI looks for related work. The result needs no setting: it follows what the API sends. |
+| `--mcp-url <url>` | (none) | The public address of your MCP server, such as `https://mcp.example.com/mcp`. Adds the "Connect via MCP" guide to the pages. |
 
 ## Hosting the pages and the API on different origins
 
@@ -109,6 +111,8 @@ Behaviour, markup and look are separate (see "Behaviour separate from look" in [
 | `data-static-overview` | Wraps the overview card | The card (`data-overview`) is copied from here. CSS hides it when the script runs (`:root[data-onrecord-js]`). |
 | `data-new-chat`, `data-copy-chat` | Buttons | Clear the saved chat; copy the chat as text. Shown once a chat has started. |
 | `data-theme-toggle` | A button | Switches light and dark, with `aria-pressed`. Works on the resume page too. The default bar has two, one of them in the menu. |
+| `data-connect-open` | The "Connect via MCP" button in `connect.html` | The browser opens the dialog that `commandfor` names. The script does it in browsers that don't know `commandfor` yet. |
+| `data-copy` | A block with text to copy, in `connect.html` | Its `data-copy-button` copies the text of its `data-copy-text`, and its `data-copy-status` says how that went. The button stays hidden where the browser can't copy. |
 | `data-site-menu` | The links' `popover` element in `header.html` | Closed by the script after a link in it is followed, or when its button (`popovertarget`) is no longer shown. |
 
 The script never sets styles, apart from one animation: the ask box gliding between its two places (`element.animate()`), which a stylesheet can't express. It sets `hidden`, `disabled`, `aria-pressed`, `aria-live` on the thread and the `data-` attributes above, and on `<html>` it sets `data-onrecord-js` and `data-theme`.

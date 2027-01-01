@@ -73,6 +73,8 @@ It listens on `http://localhost:5080/mcp`. Try it with the MCP Inspector (`npx @
 Knowledge__Path=/path/to/knowledge dotnet run --project src/OnRecord.McpServer
 ```
 
+To show your site's visitors how to connect their own AI tool to it, give the site builder the server's public address with `--mcp-url` ([docs/web-front-end.md](docs/web-front-end.md#connect-via-mcp)).
+
 A relative `Knowledge__Path` is resolved from the server project's folder (`src/OnRecord.McpServer`), not from the shell's working directory; use an absolute path when running from elsewhere.
 
 Settings (in `appsettings.json`, or environment variables such as `Mcp__RateLimits__PerClientPerMinute`):

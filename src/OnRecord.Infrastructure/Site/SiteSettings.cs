@@ -29,6 +29,19 @@ public sealed record SiteSettings
     /// </summary>
     public bool RelatedWork { get; init; }
 
+    /// <summary>
+    /// The public address of the site's MCP server, such as <c>https://mcp.example.com/mcp</c>, for the "Connect via MCP"
+    /// guide. Empty means the pages don't mention MCP.
+    /// </summary>
+    public string McpUrl { get; init; } = "";
+
+    /// <summary>
+    /// The name the guide suggests for the server: its host and any port, with hyphens for everything but letters and digits.
+    /// Some MCP clients take nothing else in a name, and the host is different for each site.
+    /// </summary>
+    internal string McpName =>
+        string.Concat(new Uri(McpUrl).Authority.Select(c => char.IsAsciiLetterOrDigit(c) ? c : '-')).Trim('-');
+
     /// <summary>Throws <see cref="SiteBuildException"/> when a setting can't work.</summary>
     public void Validate()
     {
@@ -45,6 +58,13 @@ public sealed record SiteSettings
         if (ApiBase.StartsWith("//", StringComparison.Ordinal))
         {
             throw new SiteBuildException($"The API base '{ApiBase}' must include the scheme (https://).");
+        }
+
+        if (McpUrl.Length > 0 && !IsMcpUrl(McpUrl))
+        {
+            throw new SiteBuildException(
+                $"The MCP address '{McpUrl}' must be a full http(s) address, such as https://mcp.example.com/mcp, without a user name, query or fragment. "
+                + "It can hold only letters, digits and - . _ ~ % : /, because visitors paste it into a terminal and settings files.");
         }
 
         if (ChatDays is < 0 or > 365)
@@ -67,4 +87,9 @@ public sealed record SiteSettings
             throw new SiteBuildException("The maximum posting length must be from 1 to 100000.");
         }
     }
+    private static bool IsMcpUrl(string url) =>
+        url.All(c => char.IsAsciiLetterOrDigit(c) || "-._~%:/".Contains(c))
+        && Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        && uri.Scheme is "https" or "http"
+        && uri.Host.Length > 0;
 }
