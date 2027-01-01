@@ -609,6 +609,8 @@ body.onrecord-chat-page {
 .onrecord-message h4[data-answer-heading] { font-size: var(--onrecord-answer-subheading-size, 1rem); }
 .onrecord-message .onrecord-visually-hidden + [data-answer-heading] { margin-top: 0; }
 .onrecord-message [data-answer-list] { margin: 0 0 10px; padding-inline-start: 1.4em; }
+/* The paragraph before a list is often the last one in the answer, which has no margin of its own. */
+.onrecord-message > p + [data-answer-list] { margin-top: 8px; }
 .onrecord-message [data-answer-list] li { padding-inline-start: 0.2em; }
 .onrecord-message [data-answer-list] li + li { margin-top: 6px; }
 .onrecord-message [data-answer-list] li::marker { color: var(--onrecord-muted); }

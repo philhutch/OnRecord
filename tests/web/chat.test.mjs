@@ -585,6 +585,22 @@ describe("answer Markdown", () => {
     assert.equal(await element.evaluate(() => window.hacked), undefined);
     await context.close();
   });
+
+  test("a list keeps its distance from the sentence before it", async () => {
+    const list = "- **Orders:** Moved to Azure SQL.\n- **Reports:** Stayed in the old database.";
+    const texts = [
+      "Jordan moved two parts.\n\n" + list,
+      "Jordan moved two parts.\n" + list,
+      "Jordan moved two parts.\n\n" + list + "\n\nBoth took five months.",
+    ];
+    for (const text of texts) {
+      const { context, element } = await render(text);
+      const gap = await element.locator("[data-answer-list]").evaluate((items) =>
+        items.getBoundingClientRect().top - items.previousElementSibling.getBoundingClientRect().bottom);
+      assert.equal(Math.round(gap), 8, JSON.stringify(text));
+      await context.close();
+    }
+  });
 });
 
 describe("contrast themes and right to left", () => {
