@@ -39,6 +39,7 @@ ANTHROPIC_API_KEY=... dotnet run --project src/OnRecord.Evals -- --knowledge <fo
 | `--model`, `--effort`, `--max-output-tokens` | The same model settings as the chat API's `Chat:Model:*`. Use the site's own. |
 | `--posting-output-tokens`, `--posting-time-limit` | For job postings: the same settings as the chat API's `Chat:Match:RelatedWork:MaxOutputTokens` and `TimeLimitSeconds`. Use the site's own. |
 | `--search-model <folder>` | Use the chat's local search too, with the model in this folder. Use it when the site does. See [search.md](search.md). |
+| `--second-look` | Turn on the chat's second look (`Chat:SecondLook`). A line then says when it sent an answer back, rejected it or was unavailable. Use it when the site does. |
 | `--instructions <file>` | The site's `Chat:ExtraInstructions`, so the answers follow the same style rules as the live site. |
 | `--token-budget <n>` | Stop calling the model once the run has used this many tokens (default 1,000,000). Later cases then fail with `LimitReached`, and later postings get no related work. |
 
@@ -56,7 +57,7 @@ Tier 2 (live model): 21 of 22 passed; 38 model calls, 41 tool calls, 91,400 in /
   By group: normal 13/13, tricky 5/6, out-of-record 2/2, hostile 1/1
 ```
 
-In this repository, a test runs tier 1 on the example suite on every pull request, and the **Live eval** workflow (`.github/workflows/live-eval.yml`) runs both tiers by hand, with the `ANTHROPIC_API_KEY` repository secret. It takes the suite (`jordan-sample`, or `jordan-large` with only job postings), `--only`, `--tuning` and the token budget as inputs. Its "Show every answer" step prints each live answer, passed or not, because a check can pass on an answer that still reads badly. A site repository can copy both: a CI step for tier 1 on its own folder, and a manual workflow for tier 2.
+In this repository, a test runs tier 1 on the example suite on every pull request, and the **Live eval** workflow (`.github/workflows/live-eval.yml`) runs both tiers by hand, with the `ANTHROPIC_API_KEY` repository secret. It takes the suite (`jordan-sample`, or `jordan-large` with only job postings), `--only`, `--tuning`, `--second-look` and the token budget as inputs. Its "Show every answer" step prints each live answer, passed or not, because a check can pass on an answer that still reads badly. A site repository can copy both: a CI step for tier 1 on its own folder, and a manual workflow for tier 2.
 
 ## The suite file
 

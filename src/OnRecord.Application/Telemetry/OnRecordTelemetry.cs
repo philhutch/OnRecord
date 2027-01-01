@@ -75,7 +75,8 @@ public static class OnRecordTelemetry
         long inputTokens,
         long outputTokens,
         string? fallbackReason = null,
-        int searchHints = 0)
+        int searchHints = 0,
+        string? secondLook = null)
     {
         if (activity is not null)
         {
@@ -89,6 +90,11 @@ public static class OnRecordTelemetry
             if (!string.IsNullOrEmpty(fallbackReason))
             {
                 activity.SetTag("onrecord.chat.fallback", fallbackReason);
+            }
+
+            if (secondLook is not null)
+            {
+                activity.SetTag("onrecord.chat.second_look", secondLook);
             }
         }
 

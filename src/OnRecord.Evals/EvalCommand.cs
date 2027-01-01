@@ -56,6 +56,7 @@ internal static class EvalCommand
           --posting-time-limit <s>   Tier 2: seconds for one job posting. Default: 20, as the chat API.
           --search-model <folder>    Tier 2: also use the chat's local search, with the model in this folder.
                                      See docs/search.md.
+          --second-look              Tier 2: turn on the chat's second look, as Chat:SecondLook does.
           --tuning                   Tier 2: run each posting once, without the ones that are held back. For work
                                      on the prompt.
           --instructions <file>      Tier 2: your Chat:ExtraInstructions, so the eval uses your site's wording rules.
@@ -73,7 +74,7 @@ internal static class EvalCommand
         CancellationToken cancellationToken = default)
     {
         string? knowledgePath = null, suitePath = null, only = null, jsonPath = null, model = null, effort = null, instructionsPath = null, searchModelPath = null;
-        var (live, tuning) = (false, false);
+        var (live, tuning, secondLook) = (false, false, false);
         var maxOutputTokens = new AnthropicChatModelOptions().MaxOutputTokens;
         var matchOptions = new JobMatchOptions();
         var tokenBudget = DefaultTokenBudget;
@@ -99,6 +100,9 @@ internal static class EvalCommand
                     break;
                 case "--live":
                     live = true;
+                    break;
+                case "--second-look":
+                    secondLook = true;
                     break;
                 case "--tuning":
                     tuning = true;
@@ -161,9 +165,9 @@ internal static class EvalCommand
             return await UsageErrorAsync(error, "--live needs --model, such as --model claude-opus-5-5.");
         }
 
-        if (!live && ((model ?? effort ?? instructionsPath ?? searchModelPath) is not null || liveLimitsGiven || tuning))
+        if (!live && ((model ?? effort ?? instructionsPath ?? searchModelPath) is not null || liveLimitsGiven || tuning || secondLook))
         {
-            return await UsageErrorAsync(error, "--model, --effort, --search-model, --tuning, --instructions, --max-output-tokens, --posting-output-tokens, --posting-time-limit and --token-budget only apply with --live.");
+            return await UsageErrorAsync(error, "--model, --effort, --search-model, --second-look, --tuning, --instructions, --max-output-tokens, --posting-output-tokens, --posting-time-limit and --token-budget only apply with --live.");
         }
 
         model = model?.Trim();
@@ -260,7 +264,7 @@ internal static class EvalCommand
                 // A budget for this run alone: it doesn't reset at midnight, and nothing is kept after the run ends.
                 var guard = new RunTokenBudget(tokenBudget);
                 var log = new InMemoryConversationLog(TimeSpan.FromDays(1));
-                var options = new ChatOptions { ExtraInstructions = instructions };
+                var options = new ChatOptions { ExtraInstructions = instructions, SecondLook = secondLook };
                 var cases = LiveEvaluator.LiveCases(suite).Count();
                 if (cases > 0 || suite.Postings.Count == 0)
                 {
@@ -354,6 +358,7 @@ internal static class EvalCommand
             failures = r.Failures,
             answer = r.Answer,
             usage = Usage(r.Usage),
+            secondLook = r.SecondLook,
         };
 
         static object PostingShape(EvalPostingResult r) => new

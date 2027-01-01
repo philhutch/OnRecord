@@ -27,7 +27,10 @@ on:
         description: Use the local search, as the container image does
         type: boolean
         default: true
-
+      second-look:
+        description: Turn on the second look at each answer (Chat:SecondLook)
+        type: boolean
+        default: false
       tuning:
         description: Run each job posting once, without the ones that are held back
         type: boolean
@@ -56,6 +59,7 @@ jobs:
           ONLY: ${{ inputs.only }}
           TOKEN_BUDGET: ${{ inputs.token-budget }}
           SEARCH: ${{ inputs.search }}
+          SECOND_LOOK: ${{ inputs.second-look }}
         run: |
           knowledge="examples/$SUITE"
           if [ ! -d "$knowledge" ]; then knowledge="examples/evals/$SUITE"; fi
@@ -64,6 +68,7 @@ jobs:
                 --live --model "$MODEL" --token-budget "$TOKEN_BUDGET" --json "$RUNNER_TEMP/eval.json")
           if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
           if [ "$TUNING" = true ]; then args+=(--tuning); fi
+          if [ "$SECOND_LOOK" = true ]; then args+=(--second-look); fi
           if [ "$SEARCH" = true ]; then args+=(--search-model "$RUNNER_TEMP/search-model"); fi
           # Keep the eval's exit code (a failed case is 1), but write the summary either way.
           set -o pipefail

@@ -21,6 +21,12 @@ public sealed class ChatOptions
     /// <summary>Most sources (resume roles and projects) returned with an answer. 0 turns sources off.</summary>
     public int MaxSources { get; set; } = 4;
 
+    /// <summary>
+    /// Whether a separate model call reads each answer from the record beside the lookup results before it is shown, and holds back work
+    /// credited to the wrong project or employer and details the results contradict. It makes those answers one or two seconds slower.
+    /// </summary>
+    public bool SecondLook { get; set; }
+
     /// <summary>The owner's own style rules, added after the engine's rules (for example, how long answers should be).</summary>
     public string? ExtraInstructions { get; set; }
 

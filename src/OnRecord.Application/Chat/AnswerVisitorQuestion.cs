@@ -74,6 +74,9 @@ public sealed record ChatAnswer(
     /// <summary>True when an isolated translation call produced <see cref="Answer"/>.</summary>
     internal bool Translated { get; init; }
 
+    /// <summary>What the second look did: passed, sent_back, corrected, rejected or unavailable. Null when there was none.</summary>
+    internal string? SecondLook { get; init; }
+
     /// <summary>True when the translator flagged that a draft was not written in the record's language.</summary>
     internal bool DraftWrongLanguage { get; init; }
 }
@@ -98,6 +101,7 @@ public sealed class AnswerVisitorQuestion
     private readonly string _normalizedUnknown;
     private readonly string _recordLanguage;
     private readonly AnswerTranslator _translator;
+    private readonly SecondLook? _secondLook;
     private readonly KnowledgeBase _knowledge;
     private readonly HashSet<string> _smallTalkReplies;
     private readonly HashSet<string> _faqReplies;
@@ -133,6 +137,7 @@ public sealed class AnswerVisitorQuestion
         _gates = gates ?? new ConversationGates();
         _recordLanguage = LanguageTags.TryNormalize(knowledge.Profile.Language, out var lang) ? lang : LanguageTags.Default;
         _translator = new AnswerTranslator(_model, knowledge);
+        _secondLook = options.SecondLook ? new SecondLook(_model, knowledge.Profile.Name, _time) : null;
         _instructions = ChatInstructions.For(knowledge, options.ExtraInstructions, options.MaxSuggestions, hasSearch: _toolbox.HasSearch);
         _unknownAnswer = knowledge.Policy.UnknownAnswer;
         _normalizedUnknown = Normalize(_unknownAnswer);
@@ -199,7 +204,8 @@ public sealed class AnswerVisitorQuestion
             stats.Model.InputTokens,
             stats.Model.OutputTokens,
             stats.FallbackReason,
-            stats.SearchHints);
+            stats.SearchHints,
+            stats.SecondLook);
 
     private async Task<ChatAnswer> AskSerializedAsync(
         VisitorQuestion question, string text, AskStats stats, CancellationToken cancellationToken)
@@ -281,7 +287,7 @@ public sealed class AnswerVisitorQuestion
             : new ChatMessage(ChatRole.User, [new TextContent(text), new TextContent(note.Text)]));
 
         var sources = new AnswerSources(_knowledge, _wording);
-        var loop = await RunToolLoopAsync(usageRequest, messages, new EvidenceCheck(_toolbox, _wording, _unknownAnswer, _recordLanguage, text), sources, note, stats, cancellationToken).ConfigureAwait(false);
+        var loop = await RunToolLoopAsync(usageRequest, text, messages, new EvidenceCheck(_toolbox, _wording, _unknownAnswer, _recordLanguage, text), sources, note, stats, cancellationToken).ConfigureAwait(false);
         if (loop.BudgetSpent)
         {
             stats.FallbackReason = "budget_spent";
@@ -331,6 +337,7 @@ public sealed class AnswerVisitorQuestion
             RecordDraft = loop.Translated ? loop.DraftAnswer : null,
             Translated = loop.Translated,
             DraftWrongLanguage = loop.DraftWrongLanguage,
+            SecondLook = stats.SecondLook,
         };
     }
 
@@ -359,6 +366,7 @@ public sealed class AnswerVisitorQuestion
         public readonly ModelUse Model = new();
         public int ToolCalls;
         public string? FallbackReason;
+        public string? SecondLook;
         public int SearchHints;
     }
 
@@ -376,11 +384,13 @@ public sealed class AnswerVisitorQuestion
         bool DraftWrongLanguage = false);
 
     private async Task<LoopResult> RunToolLoopAsync(
-        UsageRequest usageRequest, List<ChatMessage> messages, EvidenceCheck evidence, AnswerSources sources, HintNote note, AskStats stats, CancellationToken cancellationToken)
+        UsageRequest usageRequest, string question, List<ChatMessage> messages, EvidenceCheck evidence, AnswerSources sources, HintNote note, AskStats stats, CancellationToken cancellationToken)
     {
         var toolsCalled = new List<string>();
         var sentBack = false;
         var sentBackLanguage = false;
+        var sentBackWrong = false;
+        var lookups = new List<string>();
         for (var round = 0; ; round++)
         {
             var request = new ChatRequest(_instructions, messages, _toolbox.Tools);
@@ -447,6 +457,31 @@ public sealed class AnswerVisitorQuestion
                     }
 
                     var replyKind = ClassifyReply(body);
+                    if (_secondLook is not null && replyKind == ChatReplyKind.Record)
+                    {
+                        var look = await _secondLook.CheckAsync(
+                            question, draftAnswer, lookups, usageRequest, round + 1, stats.Model, cancellationToken).ConfigureAwait(false);
+                        if (look.Wrong.Count == 0)
+                        {
+                            stats.SecondLook = !look.Done ? "unavailable" : sentBackWrong ? "corrected" : "passed";
+                        }
+                        else if (!sentBackWrong && round + 1 < _options.MaxToolRounds)
+                        {
+                            // As above, the visitor never sees this draft, and the model gets one chance to put it right.
+                            sentBackWrong = true;
+                            stats.SecondLook = "sent_back";
+                            messages.Add(new ChatMessage(ChatRole.Assistant, reply.Content));
+                            messages.Add(ChatMessage.User(ChatInstructions.CorrectStatements(look.Wrong)));
+                            continue;
+                        }
+                        else
+                        {
+                            stats.SecondLook = "rejected";
+                            stats.FallbackReason = "second_look";
+                            return await FallbackUnknownAsync(targetLanguage, toolsCalled, usageRequest, stats, cancellationToken).ConfigureAwait(false);
+                        }
+                    }
+
                     var needsTranslation = targetLanguage is not null
                         && !LanguageTags.SameLanguageAndScript(targetLanguage, _recordLanguage);
                     if (!needsTranslation)
@@ -512,6 +547,11 @@ public sealed class AnswerVisitorQuestion
                 stats.ToolCalls++;
                 var (result, value) = _toolbox.Execute(note.Resolve(call), note);
                 evidence.Add(call, result, value);
+                if (_secondLook is not null && !result.IsError && call.Name != RecordToolText.SearchRecord)
+                {
+                    lookups.Add($"{call.Name}: {result.Result}");
+                }
+
                 sources.Add(value);
                 results.Add(result);
             }

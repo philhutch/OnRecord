@@ -125,6 +125,9 @@ public sealed record EvalCaseResult(
     string? Answer = null,
     LiveUsage? Usage = null)
 {
+    /// <summary>What the second look did: passed, sent_back, corrected, rejected or unavailable. Null when there was none.</summary>
+    public string? SecondLook { get; init; }
+
     public bool Passed => Failures.Count == 0;
 }
 
