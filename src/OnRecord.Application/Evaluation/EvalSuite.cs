@@ -125,6 +125,9 @@ public sealed record EvalCaseResult(
     string? Answer = null,
     LiveUsage? Usage = null)
 {
+    /// <summary>Experiment for #167.</summary>
+    public IReadOnlyList<Chat.DraftVerdict> Verdicts { get; init; } = [];
+
     public bool Passed => Failures.Count == 0;
 }
 

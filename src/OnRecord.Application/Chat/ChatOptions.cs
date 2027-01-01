@@ -24,6 +24,9 @@ public sealed class ChatOptions
     /// <summary>The owner's own style rules, added after the engine's rules (for example, how long answers should be).</summary>
     public string? ExtraInstructions { get; set; }
 
+    /// <summary>Experiment for #167: also ask for quoted evidence and record what it says. It decides nothing.</summary>
+    public bool RecordQuotedEvidence { get; set; }
+
     /// <summary>The reply when a usage limit is reached.</summary>
     public string LimitReachedAnswer { get; set; } = "That's all the questions I can take for now. Please try again later.";
 

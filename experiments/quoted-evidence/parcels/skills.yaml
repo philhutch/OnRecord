@@ -1,0 +1,54 @@
+# Each skill lists the projects that show it, and each of those projects lists the
+# skill back in its front matter. A skill with no evidence is allowed but reads
+# weaker; the MCP server reports it as "listed, no project on record".
+# An alias is another name for the same thing. Something else, however close, is a
+# skill of its own: T-SQL here is not an alias of SQL Server. Nor is "entity
+# framework" one of Entity Framework Core, because it also matches Entity Framework 6.
+skills:
+  - name: C#
+    category: Languages
+    aliases: [csharp, "c sharp"]
+    evidence: [order-platform-migration, tenant-authorization, reporting-api, invoice-rendering, parcel-reconciliation]
+  - name: .NET
+    category: Platform
+    aliases: [dotnet]
+    evidence: [order-platform-migration, tenant-authorization, reporting-api]
+  - name: Azure SQL
+    category: Data
+    aliases: [sql azure]
+    evidence: [order-platform-migration]
+  - name: SQL Server
+    category: Data
+    aliases: [mssql]
+    evidence: [reporting-api]
+  - name: Entity Framework Core
+    category: Data
+    aliases: [ef core]
+    evidence: [order-platform-migration]
+  - name: Clean Architecture
+    category: Architecture
+    evidence: [order-platform-migration]
+  - name: OAuth 2.0 / OpenID Connect
+    category: Security
+    aliases: [oauth, openid connect, oidc]
+    evidence: [tenant-authorization]
+  - name: Technical leadership
+    category: Leadership
+    aliases: [technical lead, tech lead, team lead]
+    evidence: [order-platform-migration]
+  - name: Domain-driven design
+    category: Architecture
+    aliases: [ddd]
+    evidence: [order-platform-migration]
+  - name: T-SQL
+    category: Languages
+    aliases: [transact-sql]
+    evidence: [reporting-api]
+  - name: REST APIs
+    category: Architecture
+    aliases: [rest api, restful]
+    matchCase: [REST]
+    evidence: [reporting-api]
+  - name: Kubernetes
+    category: Platform
+    note: Used occasionally; no project on record.

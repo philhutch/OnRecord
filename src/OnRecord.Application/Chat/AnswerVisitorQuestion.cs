@@ -74,6 +74,9 @@ public sealed record ChatAnswer(
     /// <summary>True when an isolated translation call produced <see cref="Answer"/>.</summary>
     internal bool Translated { get; init; }
 
+    /// <summary>Experiment for #167: both checks' verdicts on every draft of this turn.</summary>
+    internal IReadOnlyList<DraftVerdict> Verdicts { get; init; } = [];
+
     /// <summary>True when the translator flagged that a draft was not written in the record's language.</summary>
     internal bool DraftWrongLanguage { get; init; }
 }
@@ -137,6 +140,10 @@ public sealed class AnswerVisitorQuestion
         _unknownAnswer = knowledge.Policy.UnknownAnswer;
         _normalizedUnknown = Normalize(_unknownAnswer);
         _wording = new RecordWording(knowledge);
+        if (options.RecordQuotedEvidence)
+        {
+            _instructions += "\n" + QuotedEvidence.Instructions(knowledge.Profile.Name);
+        }
 
         // Replies the owner wrote word for word. One of these can go out even when no lookup matched the question,
         // for example a declined topic asked about in words its keywords don't cover, or small talk in another language.
@@ -331,6 +338,7 @@ public sealed class AnswerVisitorQuestion
             RecordDraft = loop.Translated ? loop.DraftAnswer : null,
             Translated = loop.Translated,
             DraftWrongLanguage = loop.DraftWrongLanguage,
+            Verdicts = stats.Verdicts,
         };
     }
 
@@ -359,6 +367,7 @@ public sealed class AnswerVisitorQuestion
         public readonly ModelUse Model = new();
         public int ToolCalls;
         public string? FallbackReason;
+        public readonly List<DraftVerdict> Verdicts = [];
         public int SearchHints;
     }
 
@@ -381,6 +390,7 @@ public sealed class AnswerVisitorQuestion
         var toolsCalled = new List<string>();
         var sentBack = false;
         var sentBackLanguage = false;
+        var quotes = new QuotedEvidence(_knowledge, _wording);
         for (var round = 0; ; round++)
         {
             var request = new ChatRequest(_instructions, messages, _toolbox.Tools);
@@ -406,12 +416,19 @@ public sealed class AnswerVisitorQuestion
                 case ChatStopReason.ToolCalls when calls.Count > 0:
                     break;
                 default:
+                    var (text, quoted) = QuotedEvidence.Split(reply.Text);
+
                     // Only an answer backed by the record goes to the visitor; otherwise the policy's fallback.
-                    var (draftAnswer, draftSuggestions) = ChatInstructions.SplitSuggestions(reply.Text, _options.MaxSuggestions);
+                    var (draftAnswer, draftSuggestions) = ChatInstructions.SplitSuggestions(text, _options.MaxSuggestions);
                     var targetLanguage = evidence.VisitorLanguage;
                     var body = Normalize(draftAnswer);
                     EvidenceCheck.Problem? problem = null;
                     var accepted = body.Length > 0 && (evidence.Accepts(body, out problem) || _approvedReplies.Contains(body));
+                    if (ClassifyReply(body) == ChatReplyKind.Record)
+                    {
+                        stats.Verdicts.Add(quotes.Check(draftAnswer, quoted, accepted, problem?.Note));
+                    }
+
                     if (!accepted && problem is not null && !sentBack && round + problem.Rounds < _options.MaxToolRounds)
                     {
                         // The answer describes a project that is on record but that no lookup returned, or credits a
@@ -512,6 +529,11 @@ public sealed class AnswerVisitorQuestion
                 stats.ToolCalls++;
                 var (result, value) = _toolbox.Execute(note.Resolve(call), note);
                 evidence.Add(call, result, value);
+                if (!result.IsError && value is not null && call.Name != RecordToolText.SearchRecord && call.Name != RecordToolText.CheckQuestion)
+                {
+                    quotes.Add(value);
+                }
+
                 sources.Add(value);
                 results.Add(result);
             }

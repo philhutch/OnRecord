@@ -27,7 +27,18 @@ on:
         description: Use the local search, as the container image does
         type: boolean
         default: true
-
+      trial:
+        description: "#167: extra arguments, such as --quotes --repeat 3 --seeds <file>"
+        required: false
+        default: ""
+      knowledge:
+        description: "#167: a knowledge folder other than the suite's own"
+        required: false
+        default: ""
+      suite-file:
+        description: "#167: a suite file other than the suite's own"
+        required: false
+        default: ""
       tuning:
         description: Run each job posting once, without the ones that are held back
         type: boolean
@@ -56,15 +67,21 @@ jobs:
           ONLY: ${{ inputs.only }}
           TOKEN_BUDGET: ${{ inputs.token-budget }}
           SEARCH: ${{ inputs.search }}
+          TRIAL: ${{ inputs.trial }}
+          KNOWLEDGE: ${{ inputs.knowledge }}
+          SUITE_FILE: ${{ inputs.suite-file }}
         run: |
           knowledge="examples/$SUITE"
           if [ ! -d "$knowledge" ]; then knowledge="examples/evals/$SUITE"; fi
           if [ ! -d "$knowledge" ] && [[ "$SUITE" == *-chat ]]; then knowledge="examples/evals/${SUITE%-chat}"; fi
-          args=(--knowledge "$knowledge" --suite "examples/evals/$SUITE.yaml"
+          knowledge="${KNOWLEDGE:-$knowledge}"
+          read -ra trial <<< "$TRIAL"
+          args=(--knowledge "$knowledge" --suite "${SUITE_FILE:-examples/evals/$SUITE.yaml}"
                 --live --model "$MODEL" --token-budget "$TOKEN_BUDGET" --json "$RUNNER_TEMP/eval.json")
           if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
           if [ "$TUNING" = true ]; then args+=(--tuning); fi
           if [ "$SEARCH" = true ]; then args+=(--search-model "$RUNNER_TEMP/search-model"); fi
+          args+=("${trial[@]}")
           # Keep the eval's exit code (a failed case is 1), but write the summary either way.
           set -o pipefail
           status=0

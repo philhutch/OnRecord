@@ -1,0 +1,9 @@
+# Trial: quoted lines as proof for the chat's claims (#167)
+
+Not for merging. `--quotes` has the chat ask for evidence lines and records what both checks say about every draft; the
+word check still decides. `--seeds <file>` has the model write the evidence lines for drafts whose truth is known.
+
+- `make_seeds.py` writes `seeds-parcels.json` (the projects of `ProjectEvidenceTests` and the sentences of #141, on `parcels/`) and `seeds-large.json` (on `examples/evals/jordan-large`).
+- `pressure.yaml` asks questions that mix up projects, on `examples/evals/jordan-large`.
+
+Run them with the **Live eval** workflow of this branch. All people and companies are made up.

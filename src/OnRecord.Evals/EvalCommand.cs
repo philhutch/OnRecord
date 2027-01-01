@@ -73,6 +73,8 @@ internal static class EvalCommand
         CancellationToken cancellationToken = default)
     {
         string? knowledgePath = null, suitePath = null, only = null, jsonPath = null, model = null, effort = null, instructionsPath = null, searchModelPath = null;
+        string? seedsPath = null;
+        var (quotes, repeat) = (false, 1);
         var (live, tuning) = (false, false);
         var maxOutputTokens = new AnthropicChatModelOptions().MaxOutputTokens;
         var matchOptions = new JobMatchOptions();
@@ -99,6 +101,15 @@ internal static class EvalCommand
                     break;
                 case "--live":
                     live = true;
+                    break;
+                case "--quotes":
+                    quotes = true;
+                    break;
+                case "--seeds" when i + 1 < args.Length:
+                    seedsPath = args[++i];
+                    break;
+                case "--repeat" when i + 1 < args.Length:
+                    repeat = int.Parse(args[++i], CultureInfo.InvariantCulture);
                     break;
                 case "--tuning":
                     tuning = true;
@@ -188,6 +199,24 @@ internal static class EvalCommand
             return InvalidInput;
         }
 
+        if (seedsPath is not null)
+        {
+            // Experiment for #167: each seeded draft, with the evidence lines a real model writes for it.
+            var seedModel = modelFactory(new LiveModelSettings(model!, effort, maxOutputTokens));
+            var seeds = JsonSerializer.Deserialize<List<QuoteSeed>>(await File.ReadAllTextAsync(seedsPath, cancellationToken), Json)!;
+            for (var run = 1; run <= repeat; run++)
+            {
+                foreach (var seed in seeds)
+                {
+                    var result = await QuoteSeeds.RunAsync(
+                        seed, seedModel, knowledge, new RunTokenBudget(tokenBudget), new InMemoryConversationLog(TimeSpan.FromDays(1)), cancellationToken);
+                    await output.WriteLineAsync("SEED " + JsonSerializer.Serialize(new { run, result }, OneLine));
+                }
+            }
+
+            return Success;
+        }
+
         if (only is not null)
         {
             suite = suite with
@@ -260,14 +289,23 @@ internal static class EvalCommand
                 // A budget for this run alone: it doesn't reset at midnight, and nothing is kept after the run ends.
                 var guard = new RunTokenBudget(tokenBudget);
                 var log = new InMemoryConversationLog(TimeSpan.FromDays(1));
-                var options = new ChatOptions { ExtraInstructions = instructions };
+                var options = new ChatOptions { ExtraInstructions = instructions, RecordQuotedEvidence = quotes };
                 var cases = LiveEvaluator.LiveCases(suite).Count();
                 if (cases > 0 || suite.Postings.Count == 0)
                 {
                     await output.WriteLineAsync();
                     await output.WriteLineAsync($"{Tier2}, {cases} cases with {model}");
                     var evaluator = new LiveEvaluator(chatModel, knowledge, guard, log, options, search);
-                    liveResults = await evaluator.RunAsync(suite, result => EvalReport.WriteCase(output, result), cancellationToken);
+                    for (var run = 1; run <= repeat; run++)
+                    {
+                        liveResults = await evaluator.RunAsync(suite, result =>
+                        {
+                            EvalReport.WriteCase(output, result);
+                            output.WriteLine("CASE " + JsonSerializer.Serialize(
+                                new { run, quotes, name = result.Case.Name, question = result.Case.Question?.Text, result.Passed, result.Failures, result.Answer, result.Usage, result.Verdicts }, OneLine));
+                        }, cancellationToken);
+                    }
+
                     EvalReport.WriteSummary(output, Tier2, liveResults);
                 }
 
@@ -327,6 +365,11 @@ internal static class EvalCommand
             MaxOutputTokens = settings.MaxOutputTokens,
         });
     }
+
+    private static readonly JsonSerializerOptions OneLine = new(JsonSerializerDefaults.Web)
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {

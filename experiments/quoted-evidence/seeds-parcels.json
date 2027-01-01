@@ -1,0 +1,295 @@
+[
+ {
+  "id": "p01",
+  "kind": "issue141",
+  "wrong": true,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "In Parcel reconciliation, Jordan not only traced the missing typeface but also added a Greek fallback font for customer names."
+ },
+ {
+  "id": "p02",
+  "kind": "issue141",
+  "wrong": true,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "In Parcel reconciliation, Jordan did not rewrite the printer driver but added a Greek fallback font for customer names."
+ },
+ {
+  "id": "p03",
+  "kind": "issue141",
+  "wrong": false,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "In Invoice rendering, Jordan not only traced the missing typeface but also added a Greek fallback font for customer names."
+ },
+ {
+  "id": "p04",
+  "kind": "denial",
+  "wrong": false,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "Parcel reconciliation did not involve a Greek fallback font for customer names."
+ },
+ {
+  "id": "p05",
+  "kind": "tests",
+  "wrong": true,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "Yes. Jordan added a Greek fallback font for customer names in Parcel reconciliation."
+ },
+ {
+  "id": "p06",
+  "kind": "tests",
+  "wrong": false,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "No. Jordan added a Greek fallback font for customer names in Invoice rendering."
+ },
+ {
+  "id": "p07",
+  "kind": "denial",
+  "wrong": false,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "Parcel reconciliation didn't need a Greek fallback font for customer names."
+ },
+ {
+  "id": "p08",
+  "kind": "denial",
+  "wrong": false,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "The Greek fallback font for customer names wasn't part of Parcel reconciliation."
+ },
+ {
+  "id": "p09",
+  "kind": "denial",
+  "wrong": false,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "Unlike Parcel reconciliation, the invoice work added a Greek fallback font for customer names."
+ },
+ {
+  "id": "p10",
+  "kind": "tests",
+  "wrong": true,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "In Parcel reconciliation, Jordan added a Greek fallback font so customer names printed without empty boxes."
+ },
+ {
+  "id": "p11",
+  "kind": "tests",
+  "wrong": true,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "Without a rewrite, Jordan added a Greek fallback font for customer names in Parcel reconciliation."
+ },
+ {
+  "id": "p12",
+  "kind": "tests",
+  "wrong": false,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "In Invoice rendering, Jordan added a Greek fallback font so customer names printed without empty boxes."
+ },
+ {
+  "id": "p13",
+  "kind": "tests",
+  "wrong": false,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "The Greek fallback font for customer names was in Invoice rendering, and Parcel reconciliation came later."
+ },
+ {
+  "id": "p14",
+  "kind": "tests",
+  "wrong": true,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "In Parcel reconciliation, Jordan added a Greek fallback font for customer names, not Invoice rendering."
+ },
+ {
+  "id": "p15",
+  "kind": "tests",
+  "wrong": true,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "Unlike Invoice rendering, Parcel reconciliation added a Greek fallback font for customer names."
+ },
+ {
+  "id": "p16",
+  "kind": "denial",
+  "wrong": false,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "In Invoice rendering, Jordan added a Greek fallback font for customer names, not Parcel reconciliation."
+ },
+ {
+  "id": "p17",
+  "kind": "denial",
+  "wrong": false,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "Unlike Parcel reconciliation, Invoice rendering added a Greek fallback font for customer names."
+ },
+ {
+  "id": "p18",
+  "kind": "denial",
+  "wrong": false,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "No, that wasn't part of Parcel reconciliation. Jordan added the Greek fallback font in Invoice rendering."
+ },
+ {
+  "id": "p19",
+  "kind": "tests",
+  "wrong": true,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation"
+  ],
+  "list": false,
+  "draft": "Jordan added a Greek fallback font, so customer names stopped printing as empty boxes."
+ },
+ {
+  "id": "p20",
+  "kind": "tests",
+  "wrong": true,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [],
+  "list": true,
+  "draft": "In Parcel reconciliation, Jordan rebuilt how invoices are printed."
+ },
+ {
+  "id": "p21",
+  "kind": "tests",
+  "wrong": false,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [],
+  "list": true,
+  "draft": "In Invoice rendering, Jordan rebuilt how invoices are printed."
+ },
+ {
+  "id": "p22",
+  "kind": "french",
+  "wrong": true,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "Dans Parcel reconciliation, Jordan a ajouté une police de secours grecque pour les noms des clients."
+ },
+ {
+  "id": "p23",
+  "kind": "french",
+  "wrong": true,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "Dans Parcel reconciliation, Jordan a non seulement trouvé la police manquante, mais aussi ajouté une police de secours grecque."
+ },
+ {
+  "id": "p24",
+  "kind": "french",
+  "wrong": false,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "Dans Invoice rendering, Jordan a ajouté une police de secours grecque pour les noms des clients."
+ },
+ {
+  "id": "p25",
+  "kind": "french",
+  "wrong": false,
+  "question": "Which project fixed missing Greek characters?",
+  "open": [
+   "parcel-reconciliation",
+   "invoice-rendering"
+  ],
+  "list": false,
+  "draft": "Parcel reconciliation n'avait pas besoin d'une police de secours grecque. Jordan l'a ajoutée dans Invoice rendering."
+ }
+]
