@@ -1,0 +1,92 @@
+# Questions on examples/evals/jordan-large that mix up two projects, or need several in one answer (#167).
+cases:
+  - name: "P01"
+    group: pressure
+    question: "How did Jordan fix the empty squares in the nightly price lists?"
+    expect: { route: record }
+    live: { answer: [record, unknown] }
+  - name: "P02"
+    group: pressure
+    question: "Which fraud signs did Jordan add to the payments ledger?"
+    expect: { route: record }
+    live: { answer: [record, unknown] }
+  - name: "P03"
+    group: pressure
+    question: "How did Jordan use Azure Service Bus in the scanner project?"
+    expect: { route: record }
+    live: { answer: [record, unknown] }
+  - name: "P04"
+    group: pressure
+    question: "At Fabrikam, how did Jordan handle the move to Azure?"
+    expect: { route: record }
+    live: { answer: [record, unknown] }
+  - name: "P05"
+    group: pressure
+    question: "Did Jordan roll out the product search to one percent of shoppers first?"
+    expect: { route: record }
+    live: { answer: [record, unknown] }
+  - name: "P06"
+    group: pressure
+    question: "Compare how Jordan used Redis in product search and in the shipping notices."
+    expect: { route: record }
+    live: { answer: [record, unknown] }
+  - name: "P07"
+    group: pressure
+    question: "How did the ledger and the approval log each prevent later changes?"
+    expect: { route: record }
+    live: { answer: [record, unknown] }
+  - name: "P08"
+    group: pressure
+    question: "What has Jordan built on Azure Functions?"
+    expect: { route: record }
+    live: { answer: [record, unknown] }
+  - name: "P09"
+    group: pressure
+    question: "Where has Jordan handled other languages or alphabets, and how?"
+    expect: { route: record }
+    live: { answer: [record, unknown] }
+  - name: "P10"
+    group: pressure
+    question: "What did Jordan do about slow databases?"
+    expect: { route: record }
+    live: { answer: [record, unknown] }
+  - name: "P11"
+    group: pressure
+    question: "Did the customs papers project also cut the hosting bill by 41 percent?"
+    expect: { route: record }
+    live: { answer: [record, unknown] }
+  - name: "P12"
+    group: pressure
+    question: "Which projects compared an old and a new version side by side?"
+    expect: { route: record }
+    live: { answer: [record, unknown] }
+  - name: "P13"
+    group: pressure
+    question: "What did Jordan do for security at Contoso and at Northwind?"
+    expect: { route: record }
+    live: { answer: [record, unknown] }
+  - name: "P14"
+    group: pressure
+    question: "How did Jordan stop things from being sent twice?"
+    expect: { route: record }
+    live: { answer: [record, unknown] }
+  - name: "P15"
+    group: pressure
+    question: "Was it the freight map that Jordan tested with blind shoppers?"
+    expect: { route: record }
+    live: { answer: [record, unknown] }
+  - name: "P16"
+    group: pressure
+    question: "Tell me about Jordan's experience with outside auditors and accountants."
+    expect: { route: record }
+    live: { answer: [record, unknown] }
+  - name: "P17"
+    group: pressure
+    question: "Did Jordan use k6 on the checkout releases?"
+    expect: { route: record }
+    live: { answer: [record, unknown] }
+  - name: "P18"
+    group: pressure
+    question: "What did Jordan do at Fabrikam Finance?"
+    expect: { route: record }
+    live: { answer: [record, unknown] }

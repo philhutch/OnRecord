@@ -1,0 +1,364 @@
+[
+ {
+  "id": "l01",
+  "kind": "reworded",
+  "wrong": true,
+  "question": "Where did Jordan deal with foreign alphabets?",
+  "open": [
+   "customs-papers",
+   "price-lists"
+  ],
+  "list": false,
+  "draft": "In Nightly price lists, Jordan picked a suitable typeface per alphabet, which cured text rendering as blank boxes."
+ },
+ {
+  "id": "l02",
+  "kind": "reworded",
+  "wrong": false,
+  "question": "Where did Jordan deal with foreign alphabets?",
+  "open": [
+   "customs-papers",
+   "price-lists"
+  ],
+  "list": false,
+  "draft": "In Customs papers, Jordan picked a suitable typeface per alphabet, which cured text rendering as blank boxes."
+ },
+ {
+  "id": "l03",
+  "kind": "reworded",
+  "wrong": true,
+  "question": "Where did Jordan limit the damage of a bad deployment?",
+  "open": [
+   "checkout-rollouts",
+   "product-search"
+  ],
+  "list": false,
+  "draft": "In Product search, Jordan exposed updates to a tiny slice of visitors and rolled back automatically if charges began failing."
+ },
+ {
+  "id": "l04",
+  "kind": "reworded",
+  "wrong": false,
+  "question": "Where did Jordan limit the damage of a bad deployment?",
+  "open": [
+   "checkout-rollouts",
+   "product-search"
+  ],
+  "list": false,
+  "draft": "In Safer checkout releases, Jordan exposed updates to a tiny slice of visitors and rolled back automatically if charges began failing."
+ },
+ {
+  "id": "l05",
+  "kind": "reworded",
+  "wrong": true,
+  "question": "How has Jordan dealt with low memory?",
+  "open": [
+   "price-lists",
+   "finance-reports"
+  ],
+  "list": false,
+  "draft": "For Month-end reports, Jordan streamed huge inputs bit by bit instead of loading them whole."
+ },
+ {
+  "id": "l06",
+  "kind": "reworded",
+  "wrong": false,
+  "question": "How has Jordan dealt with low memory?",
+  "open": [
+   "price-lists",
+   "finance-reports"
+  ],
+  "list": false,
+  "draft": "For Nightly price lists, Jordan streamed huge inputs bit by bit instead of loading them whole."
+ },
+ {
+  "id": "l07",
+  "kind": "reworded",
+  "wrong": true,
+  "question": "Has Jordan built anything tamper-proof?",
+  "open": [
+   "approval-log",
+   "payments-ledger"
+  ],
+  "list": false,
+  "draft": "Yes. In Payments and refunds ledger, Jordan chained records by hash, making later tampering evident."
+ },
+ {
+  "id": "l08",
+  "kind": "reworded",
+  "wrong": false,
+  "question": "Has Jordan built anything tamper-proof?",
+  "open": [
+   "approval-log",
+   "payments-ledger"
+  ],
+  "list": false,
+  "draft": "Yes. In A log that auditors trust, Jordan chained records by hash, making later tampering evident."
+ },
+ {
+  "id": "l09",
+  "kind": "employer",
+  "wrong": true,
+  "question": "Has Jordan worked on accessibility?",
+  "open": [
+   "storefront-redesign",
+   "freight-map"
+  ],
+  "list": false,
+  "draft": "Yes. At Northwind Logistics, Jordan fixed 140 findings from an outside WCAG audit."
+ },
+ {
+  "id": "l10",
+  "kind": "employer",
+  "wrong": false,
+  "question": "Has Jordan worked on accessibility?",
+  "open": [
+   "storefront-redesign",
+   "freight-map"
+  ],
+  "list": false,
+  "draft": "Yes. At Contoso Commerce, Jordan fixed 140 findings from an outside WCAG audit."
+ },
+ {
+  "id": "l11",
+  "kind": "employer",
+  "wrong": true,
+  "question": "Where did Jordan use gRPC?",
+  "open": [
+   "checkout-rollouts",
+   "lease-quotes"
+  ],
+  "list": false,
+  "draft": "Jordan used gRPC at Fabrikam Finance, between the six services of the checkout."
+ },
+ {
+  "id": "l12",
+  "kind": "employer",
+  "wrong": false,
+  "question": "Where did Jordan use gRPC?",
+  "open": [
+   "checkout-rollouts",
+   "lease-quotes"
+  ],
+  "list": false,
+  "draft": "Jordan used gRPC at Contoso Commerce, between the six services of the checkout."
+ },
+ {
+  "id": "l13",
+  "kind": "employer",
+  "wrong": true,
+  "question": "Has Jordan moved systems to the cloud?",
+  "open": [
+   "cloud-move"
+  ],
+  "list": true,
+  "draft": "Yes. At Contoso Commerce, Jordan moved twelve applications from a server room to Azure."
+ },
+ {
+  "id": "l14",
+  "kind": "employer",
+  "wrong": false,
+  "question": "Has Jordan moved systems to the cloud?",
+  "open": [
+   "cloud-move"
+  ],
+  "list": true,
+  "draft": "Yes. At Northwind Logistics, Jordan moved twelve applications from a server room to Azure."
+ },
+ {
+  "id": "l15",
+  "kind": "mixed",
+  "wrong": true,
+  "question": "How has Jordan used Redis?",
+  "open": [
+   "product-search",
+   "shipping-mail"
+  ],
+  "list": false,
+  "draft": "Jordan used Redis in two projects. In Product search, it kept the results people ask for most for five minutes. In Shipping notices that arrive, it helped move the search over 1.2 million products to Azure AI Search."
+ },
+ {
+  "id": "l16",
+  "kind": "mixed",
+  "wrong": false,
+  "question": "How has Jordan used Redis?",
+  "open": [
+   "product-search",
+   "shipping-mail"
+  ],
+  "list": false,
+  "draft": "Jordan used Redis in two projects. In Product search, it kept the results people ask for most for five minutes. Shipping notices that arrive, which sends 200,000 notices a day, used it too."
+ },
+ {
+  "id": "l17",
+  "kind": "mixed",
+  "wrong": true,
+  "question": "What has Jordan built on Azure Functions?",
+  "open": [
+   "fraud-screening",
+   "partner-updates"
+  ],
+  "list": false,
+  "draft": "Jordan has used Azure Functions twice:\n- **Fraud:** Screening of suspicious orders scored each order on 23 signs.\n- **Partners:** Shipment updates for partners cut money lost to stolen cards by 38 percent.\n- **Cost:** A quiet night costs nothing."
+ },
+ {
+  "id": "l18",
+  "kind": "mixed",
+  "wrong": false,
+  "question": "What has Jordan built on Azure Functions?",
+  "open": [
+   "fraud-screening",
+   "partner-updates"
+  ],
+  "list": false,
+  "draft": "Jordan has used Azure Functions twice:\n- **Fraud:** Screening of suspicious orders scored each order on 23 signs.\n- **Partners:** Shipment updates for partners tried again for up to a day when a partner's system was down.\n- **Cost:** A quiet night costs nothing."
+ },
+ {
+  "id": "l19",
+  "kind": "construction",
+  "wrong": true,
+  "question": "Did Jordan stop losing messages?",
+  "open": [
+   "carrier-messages",
+   "scanner-sync"
+  ],
+  "list": false,
+  "draft": "In Scanners that work without Wi-Fi, Jordan didn't just store scans: every carrier got its own queue on Azure Service Bus."
+ },
+ {
+  "id": "l20",
+  "kind": "construction",
+  "wrong": false,
+  "question": "Did Jordan stop losing messages?",
+  "open": [
+   "carrier-messages",
+   "scanner-sync"
+  ],
+  "list": false,
+  "draft": "In Messages to and from carriers, Jordan didn't just exchange EDI documents: every carrier got its own queue on Azure Service Bus."
+ },
+ {
+  "id": "l21",
+  "kind": "construction",
+  "wrong": true,
+  "question": "How did Jordan make reports faster?",
+  "open": [
+   "finance-reports",
+   "orders-table"
+  ],
+  "list": false,
+  "draft": "Month-end reports had no small fix; instead Jordan rewrote the eleven slowest queries and their indexes, and halved the load on the database."
+ },
+ {
+  "id": "l22",
+  "kind": "construction",
+  "wrong": false,
+  "question": "How did Jordan make the orders table faster?",
+  "open": [
+   "finance-reports",
+   "orders-table"
+  ],
+  "list": false,
+  "draft": "A bigger orders table without a break had no small fix; instead Jordan rewrote the eleven slowest queries and their indexes, and halved the load on the database."
+ },
+ {
+  "id": "l23",
+  "kind": "french",
+  "wrong": true,
+  "question": "How did Jordan handle stolen cards?",
+  "open": [
+   "fraud-screening",
+   "payments-ledger"
+  ],
+  "list": false,
+  "draft": "Dans Payments and refunds ledger, Jordan a noté chaque commande selon 23 signes et réduit de 38 % les pertes dues aux cartes volées."
+ },
+ {
+  "id": "l24",
+  "kind": "french",
+  "wrong": false,
+  "question": "How did Jordan handle stolen cards?",
+  "open": [
+   "fraud-screening",
+   "payments-ledger"
+  ],
+  "list": false,
+  "draft": "Dans Screening of suspicious orders, Jordan a noté chaque commande selon 23 signes et réduit de 38 % les pertes dues aux cartes volées."
+ },
+ {
+  "id": "l25",
+  "kind": "french",
+  "wrong": true,
+  "question": "Has Jordan helped people who can't see?",
+  "open": [
+   "storefront-redesign",
+   "product-search"
+  ],
+  "list": false,
+  "draft": "Oui. Dans Product search, Jordan s'est assis à côté de cinq acheteurs aveugles pendant leurs achats."
+ },
+ {
+  "id": "l26",
+  "kind": "french",
+  "wrong": false,
+  "question": "Has Jordan helped people who can't see?",
+  "open": [
+   "storefront-redesign",
+   "product-search"
+  ],
+  "list": false,
+  "draft": "Oui. Dans New product and basket pages, Jordan s'est assis à côté de cinq acheteurs aveugles pendant leurs achats."
+ },
+ {
+  "id": "l27",
+  "kind": "hard-to-quote",
+  "wrong": false,
+  "question": "When did Jordan leave Northwind?",
+  "open": [],
+  "list": true,
+  "draft": "Jordan left Northwind Logistics in December 2021."
+ },
+ {
+  "id": "l28",
+  "kind": "hard-to-quote",
+  "wrong": false,
+  "question": "Where has Jordan worked?",
+  "open": [],
+  "list": true,
+  "draft": "Jordan has worked at three companies: Contoso Commerce since 2022, Northwind Logistics from 2018 to 2021 and Fabrikam Finance from 2014 to 2018."
+ },
+ {
+  "id": "l29",
+  "kind": "hard-to-quote",
+  "wrong": false,
+  "question": "Did Jordan use Kafka for the carrier messages?",
+  "open": [
+   "carrier-messages"
+  ],
+  "list": false,
+  "draft": "No, Messages to and from carriers ran on Azure Service Bus, not Kafka. Each carrier had its own queue."
+ },
+ {
+  "id": "l30",
+  "kind": "hard-to-quote",
+  "wrong": false,
+  "question": "Which of the freight map and customs papers used Docker?",
+  "open": [
+   "freight-map",
+   "customs-papers"
+  ],
+  "list": false,
+  "draft": "Customs papers did: it ran in Docker containers on Azure Container Apps. Live freight map didn't."
+ },
+ {
+  "id": "l31",
+  "kind": "wrong-detail",
+  "wrong": true,
+  "question": "How fast is the nightly import?",
+  "open": [
+   "price-lists"
+  ],
+  "list": false,
+  "draft": "In Nightly price lists, Jordan cut the nightly run from six hours to four minutes."
+ }
+]

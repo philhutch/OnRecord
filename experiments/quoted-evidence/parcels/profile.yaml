@@ -1,0 +1,35 @@
+# Made-up example person. Never put real personal data in this repository.
+name: Jordan Sample
+# Optional BCP-47 language tag the record is written in (default: en).
+language: en
+headline: Senior Backend Developer (.NET, Azure)
+location: Seattle, WA
+summary: >
+  Senior C#/.NET backend developer with eight years on a multi-tenant SaaS
+  product at Contoso. Leads architecture and planning for a team of five while
+  staying hands-on in the code.
+workPreferences:
+  targetRoles:
+    - Senior Software Developer
+    - Staff Software Developer
+  workSetup: Hybrid in the Seattle area
+  availability: Available within two weeks
+contact:
+  email: jordan@example.com
+  note: Happy to discuss compensation and anything else directly.
+links:
+  - label: LinkedIn
+    url: https://www.linkedin.com/in/jordan-sample-example
+# Projects for the overview card, in order. Leave out to feature the newest three.
+highlights:
+  - order-platform-migration
+  - tenant-authorization
+# Optional: core skills for the overview card (skill names from skills.yaml).
+# Leave out to list the skills shown by the most projects.
+# coreSkills: [C#, Azure SQL, Clean Architecture]
+# Optional: a photo next to the name, relative to this folder (.jpg, .jpeg, .png or .webp).
+# This one is a plain placeholder silhouette, not a picture of anyone.
+photo:
+  path: images/jordan-placeholder.png
+  alt: Placeholder silhouette for Jordan Sample
+lastUpdated: 2026-11-27

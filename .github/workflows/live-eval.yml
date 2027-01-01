@@ -27,6 +27,18 @@ on:
         description: Use the local search, as the container image does
         type: boolean
         default: true
+      trial:
+        description: extra arguments
+        required: false
+        default: ""
+      knowledge:
+        description: a knowledge folder
+        required: false
+        default: ""
+      suite-file:
+        description: a suite file
+        required: false
+        default: ""
       second-look:
         description: Turn on the second look at each answer (Chat:SecondLook)
         type: boolean
@@ -59,17 +71,23 @@ jobs:
           ONLY: ${{ inputs.only }}
           TOKEN_BUDGET: ${{ inputs.token-budget }}
           SEARCH: ${{ inputs.search }}
+          TRIAL: ${{ inputs.trial }}
+          KNOWLEDGE: ${{ inputs.knowledge }}
+          SUITE_FILE: ${{ inputs.suite-file }}
           SECOND_LOOK: ${{ inputs.second-look }}
         run: |
           knowledge="examples/$SUITE"
           if [ ! -d "$knowledge" ]; then knowledge="examples/evals/$SUITE"; fi
           if [ ! -d "$knowledge" ] && [[ "$SUITE" == *-chat ]]; then knowledge="examples/evals/${SUITE%-chat}"; fi
-          args=(--knowledge "$knowledge" --suite "examples/evals/$SUITE.yaml"
+          knowledge="${KNOWLEDGE:-$knowledge}"
+          read -ra trial <<< "$TRIAL"
+          args=(--knowledge "$knowledge" --suite "${SUITE_FILE:-examples/evals/$SUITE.yaml}"
                 --live --model "$MODEL" --token-budget "$TOKEN_BUDGET" --json "$RUNNER_TEMP/eval.json")
           if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
           if [ "$TUNING" = true ]; then args+=(--tuning); fi
           if [ "$SECOND_LOOK" = true ]; then args+=(--second-look); fi
           if [ "$SEARCH" = true ]; then args+=(--search-model "$RUNNER_TEMP/search-model"); fi
+          args+=("${trial[@]}")
           # Keep the eval's exit code (a failed case is 1), but write the summary either way.
           set -o pipefail
           status=0

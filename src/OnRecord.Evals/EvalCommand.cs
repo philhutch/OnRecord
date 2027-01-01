@@ -74,6 +74,8 @@ internal static class EvalCommand
         CancellationToken cancellationToken = default)
     {
         string? knowledgePath = null, suitePath = null, only = null, jsonPath = null, model = null, effort = null, instructionsPath = null, searchModelPath = null;
+        string? seedsPath = null, breakKind = null;
+        var repeat = 1;
         var (live, tuning, secondLook) = (false, false, false);
         var maxOutputTokens = new AnthropicChatModelOptions().MaxOutputTokens;
         var matchOptions = new JobMatchOptions();
@@ -103,6 +105,15 @@ internal static class EvalCommand
                     break;
                 case "--second-look":
                     secondLook = true;
+                    break;
+                case "--seeds" when i + 1 < args.Length:
+                    seedsPath = args[++i];
+                    break;
+                case "--break" when i + 1 < args.Length:
+                    breakKind = args[++i];
+                    break;
+                case "--repeat" when i + 1 < args.Length:
+                    repeat = int.Parse(args[++i], CultureInfo.InvariantCulture);
                     break;
                 case "--tuning":
                     tuning = true;
@@ -192,6 +203,23 @@ internal static class EvalCommand
             return InvalidInput;
         }
 
+        if (seedsPath is not null)
+        {
+            var seedModel = modelFactory(new LiveModelSettings(model!, effort, maxOutputTokens));
+            var seeds = JsonSerializer.Deserialize<List<QuoteSeed>>(await File.ReadAllTextAsync(seedsPath, cancellationToken), Json)!;
+            foreach (var batch in Enumerable.Repeat(seeds, repeat).SelectMany(s => s).Chunk(8))
+            {
+                foreach (var result in await Task.WhenAll(batch.Select(seed => SeedRunner.RunAsync(
+                    seed, seedModel, knowledge, new RunTokenBudget(tokenBudget), new InMemoryConversationLog(TimeSpan.FromDays(1)),
+                    new ChatOptions { SecondLook = secondLook }, cancellationToken))))
+                {
+                    await output.WriteLineAsync("SEED " + JsonSerializer.Serialize(result, OneLine));
+                }
+            }
+
+            return Success;
+        }
+
         if (only is not null)
         {
             suite = suite with
@@ -270,8 +298,19 @@ internal static class EvalCommand
                 {
                     await output.WriteLineAsync();
                     await output.WriteLineAsync($"{Tier2}, {cases} cases with {model}");
-                    var evaluator = new LiveEvaluator(chatModel, knowledge, guard, log, options, search);
-                    liveResults = await evaluator.RunAsync(suite, result => EvalReport.WriteCase(output, result), cancellationToken);
+                    var breaking = new BreakingModel(chatModel, knowledge, breakKind);
+                    var evaluator = new LiveEvaluator(breaking, knowledge, guard, log, options, search);
+                    for (var run = 0; run < repeat; run++)
+                    {
+                        liveResults = await evaluator.RunAsync(suite, result =>
+                        {
+                            EvalReport.WriteCase(output, result);
+                            output.WriteLine("CASE " + JsonSerializer.Serialize(new { breakKind, secondLook, name = result.Case.Name, question = result.Case.Question?.Text, result.Passed, result.Failures, result.Answer, result.Usage, look = result.SecondLook, breaking.Original, breaking.BrokenDraft, breaking.BrokenKind, breaking.Trail }, OneLine));
+                            breaking.Reset();
+                            breaking.Trail.Clear();
+                        }, cancellationToken);
+                    }
+
                     EvalReport.WriteSummary(output, Tier2, liveResults);
                 }
 
@@ -331,6 +370,11 @@ internal static class EvalCommand
             MaxOutputTokens = settings.MaxOutputTokens,
         });
     }
+
+    private static readonly JsonSerializerOptions OneLine = new(JsonSerializerDefaults.Web)
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
