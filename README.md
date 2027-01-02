@@ -218,7 +218,7 @@ The link `source`, the status codes, the request rate limits and the human check
 
 ## Containers
 
-`src/OnRecord.ChatApi/Dockerfile` and `src/OnRecord.McpServer/Dockerfile` build images on the official .NET 10 ASP.NET runtime image, running as a non-root user. `compose.yaml` runs both with the example person:
+`src/OnRecord.ChatApi/Dockerfile`, `src/OnRecord.McpServer/Dockerfile` and `src/OnRecord.ChatLog/Dockerfile` build images on the official .NET 10 ASP.NET runtime image, running as a non-root user. `compose.yaml` runs the chat API and the MCP server with the example person:
 
 ```
 CHAT_MODEL=claude-opus-5-5 ANTHROPIC_API_KEY=<your key> docker compose up --build
@@ -228,7 +228,7 @@ See [docs/containers.md](docs/containers.md) for the knowledge folder, settings 
 
 ## Releases
 
-Each [release](https://github.com/philhutch/OnRecord/releases) is built once and attaches everything a site needs to deploy it without compiling OnRecord: the self-contained `onrecord-site` and `onrecord-eval` tools for Linux x64, both images on GitHub Container Registry, and a `release-manifest.json` with the commit, checksums, image digests and any migration notes. Pin an exact version from your site's repository. See [docs/releases.md](docs/releases.md) for versioning, the manifest and how to upgrade.
+Each [release](https://github.com/philhutch/OnRecord/releases) is built once and attaches everything a site needs to deploy it without compiling OnRecord: the self-contained `onrecord-site` and `onrecord-eval` tools for Linux x64, the images on GitHub Container Registry, and a `release-manifest.json` with the commit, checksums, image digests and any migration notes. Pin an exact version from your site's repository. See [docs/releases.md](docs/releases.md) for versioning, the manifest and how to upgrade.
 
 ## Local orchestration & observability (.NET Aspire, optional)
 
