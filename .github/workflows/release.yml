@@ -6,7 +6,7 @@ name: Prepare release
 # Run it by hand from main (Actions > Prepare release > Run workflow). It:
 #   1. builds the self-contained onrecord-site and onrecord-eval tools (Linux x64) and tests them on the example person;
 #   2. checks the version, the tag and the pull requests' labels and Migration sections, before changing anything;
-#   3. pushes the chat API and MCP server images to GitHub Container Registry, tagged with the version;
+#   3. pushes the chat API, MCP server and chat log page images to GitHub Container Registry, tagged with the version;
 #   4. writes release-manifest.json (commit, checksums, image digests, migration notes), refreshes the draft notes up
 #      to this commit, pins the draft to it and uploads the tools;
 #   5. downloads the tools again and pulls the images anonymously, checks them against the manifest, and only then
@@ -172,7 +172,7 @@ jobs:
           echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           owner="${REPO_OWNER,,}"
           images=()
-          for app in chat-api:OnRecord.ChatApi mcp-server:OnRecord.McpServer; do
+          for app in chat-api:OnRecord.ChatApi mcp-server:OnRecord.McpServer chat-log:OnRecord.ChatLog; do
             name="${app%%:*}" project="${app#*:}"
             ref="ghcr.io/$owner/onrecord-$name:v$VERSION"
             # Try a single manifest so GHCR can read the source label directly from the image config.

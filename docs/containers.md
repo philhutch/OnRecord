@@ -1,20 +1,22 @@
 # Container images
 
-The chat API and the MCP server each have a Dockerfile, so anyone can run OnRecord on their own infrastructure: a single server with Docker, Kubernetes, or any container platform. Both images build on the official .NET 10 ASP.NET runtime image and run as its non-root `app` user.
+The chat API, the MCP server and the [chat log page](chat-log-page.md) each have a Dockerfile, so anyone can run OnRecord on their own infrastructure: a single server with Docker, Kubernetes, or any container platform. The images build on the official .NET 10 ASP.NET runtime image and run as its non-root `app` user.
 
 | Image | Dockerfile | Listens on | Needs |
 | --- | --- | --- | --- |
 | Chat API | `src/OnRecord.ChatApi/Dockerfile` | 8080 | A knowledge folder at `/knowledge`, a model id and key, and a volume at `/data` for the default SQLite store |
 | MCP server | `src/OnRecord.McpServer/Dockerfile` | 8080 | A knowledge folder at `/knowledge` |
+| Chat log page (optional) | `src/OnRecord.ChatLog/Dockerfile` | 8080 | [A sign-in and the accounts that may read the log](chat-log-page.md#sign-in), and the chat API's own volume at `/data` or its Table Storage settings |
 
-Each [release](releases.md) publishes both images to GitHub Container Registry, built once and tagged with the version (`ghcr.io/philhutch/onrecord-chat-api:vX.Y.Z` and `ghcr.io/philhutch/onrecord-mcp-server:vX.Y.Z`); the release manifest gives their digests. To build them yourself, from the repository root:
+Each [release](releases.md) publishes the images to GitHub Container Registry, built once and tagged with the version (`ghcr.io/philhutch/onrecord-chat-api:vX.Y.Z`, `onrecord-mcp-server` and `onrecord-chat-log`); the release manifest gives their digests. To build them yourself, from the repository root:
 
 ```
 docker build -f src/OnRecord.ChatApi/Dockerfile -t onrecord-chat-api .
 docker build -f src/OnRecord.McpServer/Dockerfile -t onrecord-mcp-server .
+docker build -f src/OnRecord.ChatLog/Dockerfile -t onrecord-chat-log .
 ```
 
-## Running both locally with the example person
+## Running the chat API and MCP server locally with the example person
 
 `compose.yaml` builds both images and mounts `examples/jordan-sample`:
 
@@ -32,7 +34,7 @@ The images run in the Production environment, so the human check is on: `POST /c
 
 ## The knowledge folder
 
-The images hold no knowledge folder and nothing about any person. Give them one in either way:
+The images hold no knowledge folder and nothing about any person. The chat log page doesn't need one. Give the other two theirs in either way:
 
 - **Mount it** at run time (as `compose.yaml` does): `-v /path/to/knowledge:/knowledge:ro`.
 - **Copy it in** with your site's own Dockerfile, built by your site's workflow:
@@ -56,13 +58,14 @@ Every setting in the README and [hosting.md](hosting.md) can be set as an enviro
 | Model sign-in without a key | `Chat__Model__Auth=workload-identity` and the `Chat__Model__WorkloadIdentity__*` ids (not secrets); see [Model authentication](hosting.md#model-authentication) |
 | Visitor key secret | `Chat__ClientKeySecret` |
 | Human-check secret | `Chat__HumanCheck__Secret` (falls back to the visitor key secret) |
+| Chat log page's sign-in, for a provider that needs a secret | `ChatLog__SignIn__ClientSecret` |
 | Table Storage | `Chat__Store__AzureTables__ConnectionString`, or a managed identity with `Chat__Store__AzureTables__ServiceUri` |
 
-The images set `ASPNETCORE_HTTP_PORTS=8080`, `Knowledge__Path=/knowledge` and, for the chat API, `Chat__Store__Sqlite__Path=/data/onrecord.db` and `Chat__Search__ModelPath=/search-model`.
+The images set `ASPNETCORE_HTTP_PORTS=8080`. The chat API and MCP server also set `Knowledge__Path=/knowledge`, the chat API and chat log page set `Chat__Store__Sqlite__Path=/data/onrecord.db`, and the chat API sets `Chat__Search__ModelPath=/search-model`.
 
 ## The search model
 
-Both images hold a small AI model (22 MB) at `/search-model` that helps find work described in other words. It runs inside the container and needs no key or network access. When enabled, it adds about 70 MB of memory and a few seconds to startup; a quarter of a CPU and 512 MB are enough. In the chat API image, it is on by default (`Chat__Search__ModelPath=/search-model`); set `Chat__Search__ModelPath` to an empty value to turn it off. In the MCP server image, it is off by default (zero startup or memory cost); set `Mcp__Search__ModelPath=/search-model` to turn on the optional `search_record` tool. See [search.md](search.md).
+The chat API and MCP server images hold a small AI model (22 MB) at `/search-model` that helps find work described in other words. It runs inside the container and needs no key or network access. When enabled, it adds about 70 MB of memory and a few seconds to startup; a quarter of a CPU and 512 MB are enough. In the chat API image, it is on by default (`Chat__Search__ModelPath=/search-model`); set `Chat__Search__ModelPath` to an empty value to turn it off. In the MCP server image, it is off by default (zero startup or memory cost); set `Mcp__Search__ModelPath=/search-model` to turn on the optional `search_record` tool. See [search.md](search.md).
 
 Building the image downloads the model from Hugging Face and checks its checksum.
 
@@ -72,6 +75,8 @@ With the default SQLite store, mount a volume at `/data`, or the limits and the 
 
 The MCP server calls no external model and keeps no data, so it needs no volume and no secrets.
 
+The chat log page keeps no data either. With SQLite, mount the chat API's volume in it too, on the same machine and not as read-only: the page never changes the log, but SQLite needs to write its own small helper files beside it.
+
 ## Probes, cleanup and telemetry
 
 - **Probes:** `GET /health` (ready: every check passes) and `GET /alive` (live). The images have no `HEALTHCHECK` instruction, because container platforms run their own HTTP probes; point them at these paths.
@@ -80,8 +85,8 @@ The MCP server calls no external model and keeps no data, so it needs no volume 
 
 ## One chat API instance
 
-Run one chat API instance unless you have read "Several instances" in [hosting.md](hosting.md#several-instances): the one-question-at-a-time rule for each conversation is kept inside one process. The MCP server is stateless and can run as many instances as you like.
+Run one chat API instance unless you have read "Several instances" in [hosting.md](hosting.md#several-instances): the one-question-at-a-time rule for each conversation is kept inside one process. The MCP server is stateless and can run as many instances as you like. Run one instance of the chat log page, because a sign-in is only known to the instance that made it.
 
 ## Behind a proxy
 
-Most container platforms put an ingress proxy in front of the container. Set `Chat__Proxy__TrustedProxies__0` for the chat API and `Mcp__Proxy__TrustedProxies__0` for the MCP server (and `ForwardLimit` if needed) as in [hosting.md](hosting.md#behind-a-proxy), or every visitor shares one limit.
+Most container platforms put an ingress proxy in front of the container. Set `Chat__Proxy__TrustedProxies__0` for the chat API and `Mcp__Proxy__TrustedProxies__0` for the MCP server (and `ForwardLimit` if needed) as in [hosting.md](hosting.md#behind-a-proxy), or every visitor shares one limit. The chat log page needs no such setting.
