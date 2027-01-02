@@ -29,7 +29,7 @@ dotnet test OnRecord.slnx                      # build and run the tests
 dotnet run --project src/OnRecord.McpServer    # MCP server on http://localhost:5080/mcp, no API key needed
 ```
 
-The chat API needs a model API key; see [Chat API](#chat-api), or [Containers](#containers) to run both hosts with Docker. To use your own facts, see [Your own knowledge](#your-own-knowledge).
+The chat API needs a model API key; see [Chat API](#chat-api), or [Containers](#containers) to run both hosts with Docker. To use your own facts, follow [Write your knowledge folder](docs/writing-your-knowledge-folder.md). It starts with privacy, because everything in the folder can reach the public.
 
 ## How it fits together
 
@@ -246,7 +246,9 @@ dotnet run --project src/OnRecord.AppHost
 
 ## Your own knowledge
 
-See [docs/knowledge-format.md](docs/knowledge-format.md) and the made-up example in [examples/jordan-sample](examples/jordan-sample). Keep your real knowledge folder in a separate, private repository; this one stays free of personal data.
+**Privacy first: treat every word in your knowledge folder as public**, and leave out anything you wouldn't print on your website, about you or anyone else. Keep the folder in a separate, private repository. This one stays free of personal data.
+
+[Write your knowledge folder](docs/writing-your-knowledge-folder.md) takes you through it step by step: what to leave out, gathering facts, writing the files, and checking them before you publish. The reference for every field is [docs/knowledge-format.md](docs/knowledge-format.md), and [examples/jordan-sample](examples/jordan-sample) is a complete, made-up example.
 
 ## Checking your knowledge folder
 
