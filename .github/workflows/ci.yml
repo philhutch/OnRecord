@@ -32,7 +32,7 @@ jobs:
         run: scripts/privacy-check.sh --all
 
   web-front-end:
-    # Browser tests for chat.js and onrecord.css (tests/web), against a fake chat API.
+    # Browser tests for chat.js, onrecord.css and the chat log page (tests/web), against a fake API.
     runs-on: ubuntu-latest
     defaults:
       run:

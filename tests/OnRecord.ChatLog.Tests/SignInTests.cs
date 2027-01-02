@@ -77,7 +77,11 @@ public sealed class SignInTests
         await app.ChatAsync(null, new ConversationTurn(app.Time.Now.AddDays(-91), "Too old", "A", []));
         using var browser = await app.SignedInAsync();
 
-        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/")).StatusCode);
+        foreach (var (file, type) in new[] { ("/", "text/html"), ("/chat-log.js", "text/javascript"), ("/chat-log.css", "text/css"), ("/onrecord.css", "text/css") })
+        {
+            Assert.Equal((file, type), (file, (await browser.GetAsync(file)).EnsureSuccessStatusCode().Content.Headers.ContentType?.MediaType));
+        }
+
         var list = JsonDocument.Parse(await browser.GetStringAsync("/api/chats")).RootElement;
 
         Assert.Equal("Jordan Sample", list.GetProperty("reader").GetString());

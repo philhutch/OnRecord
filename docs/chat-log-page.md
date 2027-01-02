@@ -8,7 +8,7 @@ A small private web page where the owner of a site reads what visitors asked the
 
 ![Phone: the list, a chat, and the same chat in the dark theme](design/chat-log/phone.png)
 
-Every chat in the pictures is made up. Source: [`chat-log.html`](design/chat-log/chat-log.html), which uses the real stylesheet. The sign-in page belongs to the sign-in provider, so it isn't shown.
+These show the real page with made-up chats. The sign-in page belongs to the sign-in provider, so it isn't shown.
 
 ## What it does
 
