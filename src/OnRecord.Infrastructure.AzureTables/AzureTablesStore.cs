@@ -52,9 +52,13 @@ public sealed class AzureTablesStore
             throw new ArgumentException("Set Chat:Store:AzureTables:ConnectionString, or Chat:Store:AzureTables:ServiceUri to use a managed identity.", nameof(options));
         }
 
+        Endpoint = service.Uri;
         Usage = service.GetTableClient(options.TablePrefix + "Usage");
         Conversations = service.GetTableClient(options.TablePrefix + "Conversations");
     }
+
+    /// <summary>The table service that the settings point at. On this computer only for the storage emulator (Azurite).</summary>
+    public Uri Endpoint { get; }
 
     internal TableClient Usage { get; }
 

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- The private page where the owner of a site reads the chat log (docs/chat-log-page.md). -->
+  <PropertyGroup>
+    <UserSecretsId>5a0c6f0e-8f5b-4d53-9d0f-1f6f2f0e7c41</UserSecretsId>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
+    <!-- Checks the provider's tokens. Named here to lift the version that the handler brings in (8.19.2), which depends on a
+         Microsoft.Bcl.Cryptography with a known vulnerability (GHSA-jhxf-6qff-p2jg). Remove it once the handler's own is newer. -->
+    <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\OnRecord.Infrastructure\OnRecord.Infrastructure.csproj" />
+    <ProjectReference Include="..\OnRecord.Infrastructure.AzureIdentity\OnRecord.Infrastructure.AzureIdentity.csproj" />
+    <ProjectReference Include="..\OnRecord.Infrastructure.AzureTables\OnRecord.Infrastructure.AzureTables.csproj" />
+    <ProjectReference Include="..\OnRecord.ServiceDefaults\OnRecord.ServiceDefaults.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Served by endpoints (PageFiles.cs), not as static files, so they need the sign-in like every other address. -->
+    <EmbeddedResource Include="Page/*" LogicalName="OnRecord.ChatLog.Page.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

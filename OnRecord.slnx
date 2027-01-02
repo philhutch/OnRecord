@@ -3,6 +3,7 @@
     <Project Path="src/OnRecord.AppHost/OnRecord.AppHost.csproj" />
     <Project Path="src/OnRecord.Application/OnRecord.Application.csproj" />
     <Project Path="src/OnRecord.ChatApi/OnRecord.ChatApi.csproj" />
+    <Project Path="src/OnRecord.ChatLog/OnRecord.ChatLog.csproj" />
     <Project Path="src/OnRecord.Domain/OnRecord.Domain.csproj" />
     <Project Path="src/OnRecord.Evals/OnRecord.Evals.csproj" />
     <Project Path="src/OnRecord.Infrastructure.AzureIdentity/OnRecord.Infrastructure.AzureIdentity.csproj" />
@@ -17,6 +18,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/OnRecord.Application.Tests/OnRecord.Application.Tests.csproj" />
     <Project Path="tests/OnRecord.ChatApi.Tests/OnRecord.ChatApi.Tests.csproj" />
+    <Project Path="tests/OnRecord.ChatLog.Tests/OnRecord.ChatLog.Tests.csproj" />
     <Project Path="tests/OnRecord.Domain.Tests/OnRecord.Domain.Tests.csproj" />
     <Project Path="tests/OnRecord.Evals.Tests/OnRecord.Evals.Tests.csproj" />
     <Project Path="tests/OnRecord.Infrastructure.LocalSearch.Tests/OnRecord.Infrastructure.LocalSearch.Tests.csproj" />
