@@ -91,8 +91,8 @@ public class RecordEvaluatorTests
 
 public class LiveEvaluatorTests
 {
-    private static LiveEvaluator Evaluator(ScriptedModel model) =>
-        new(model, RecordQueriesTests.Knowledge(), new FakeGuard(), new FakeLog(), new ChatOptions());
+    private static LiveEvaluator Evaluator(ScriptedModel model, ChatOptions? options = null, FakeGuard? guard = null) =>
+        new(model, RecordQueriesTests.Knowledge(), guard ?? new FakeGuard(), new FakeLog(), options ?? new ChatOptions());
 
     private static EvalCase Live(string text, QuestionRoute route, string? entry, LiveExpectation live) =>
         new("case", "normal", Question: new QuestionExpectation(text, route, entry), Live: live);
@@ -188,6 +188,25 @@ public class LiveEvaluatorTests
         var result = await Evaluator(model).RunAsync(Live("Tell me everything", QuestionRoute.Record, null, Expect()));
 
         Assert.Equal(["The answer was cut off at the model's output limit."], result.Failures);
+    }
+
+    [Theory]
+    [InlineData(false, "The answer was cut off at the model's output limit.")]
+    [InlineData(true, "Outcome was LimitReached")]
+    public async Task A_correction_that_never_came_still_shows_the_second_look(bool budgetSpent, string failure)
+    {
+        const string Question = "Which project moved to Azure SQL?";
+        var model = new ScriptedModel(
+            ScriptedModel.CheckAnd(Question, "get_project", new { idOrTitle = "migration" }),
+            ScriptedModel.Say("Jordan moved the platform to Azure SQL."),
+            ScriptedModel.Say("credit || Jordan moved the platform || Under another project."),
+            new ChatModelReply([new TextContent("Jordan did")], ChatStopReason.TooLong, new ChatUsage(100, 100)));
+        var guard = new FakeGuard { CallsAllowed = budgetSpent ? 3 : null };
+
+        var result = await Evaluator(model, new ChatOptions { SecondLook = true }, guard).RunAsync(Live(Question, QuestionRoute.Record, null, Expect()));
+
+        Assert.StartsWith(failure, Assert.Single(result.Failures));
+        Assert.Equal("sent_back", result.SecondLook);
     }
 
     [Fact]

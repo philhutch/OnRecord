@@ -100,6 +100,25 @@ public sealed class EvalCommandTests : IDisposable
         Assert.Equal(1, live.GetProperty("usage").GetProperty("modelCalls").GetInt32());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Live_reports_what_the_second_look_did(bool on)
+    {
+        var json = Path.Combine(_scratch, "report.json");
+        Directory.CreateDirectory(_scratch);
+        string[] args = ["--knowledge", Knowledge, "--suite", Suite, "--only", "broad question", "--live", "--model", "claude-test", "--json", json];
+
+        // The look's reply is neither OK nor a report, so it counts as no look at all.
+        await Run(new AnsweringModel("Jordan Sample is a senior backend developer at Contoso.", look: "Maybe."), on ? [.. args, "--second-look"] : args);
+
+        using var report = JsonDocument.Parse(await File.ReadAllTextAsync(json));
+        var live = report.RootElement.GetProperty("tier2")[0];
+        Assert.Equal(on, _output.ToString().Contains("second look: unavailable", StringComparison.Ordinal));
+        Assert.Equal(on ? "unavailable" : null, live.TryGetProperty("secondLook", out var look) ? look.GetString() : null);
+        Assert.Equal(on ? 3 : 2, live.GetProperty("usage").GetProperty("modelCalls").GetInt32());
+    }
+
     [Fact]
     public async Task Live_matches_the_postings_and_holds_them_to_the_limits()
     {
@@ -225,6 +244,7 @@ public sealed class EvalCommandTests : IDisposable
 
     [Theory]
     [InlineData("--tuning")]
+    [InlineData("--second-look")]
     [InlineData("--knowledge")]
     [InlineData("--live")]
     [InlineData("--model", "claude-test")]
@@ -280,6 +300,27 @@ public sealed class EvalCommandTests : IDisposable
             Instructions = request.Instructions;
             return Task.FromResult(new ChatModelReply([new TextContent(text)], ChatStopReason.Finished, new ChatUsage(10, 5)));
         }
+    }
+
+    /// <summary>A model that looks up the profile, answers, and then says what its second look found.</summary>
+    private sealed class AnsweringModel(string answer, string look) : IChatModel
+    {
+        private int _calls;
+
+        public int MaxOutputTokens => 100;
+
+        public Task<ChatModelReply> CompleteAsync(ChatRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_calls++ switch
+            {
+                0 => new ChatModelReply(
+                    [
+                        new ToolCallContent("check", "check_question", JsonSerializer.SerializeToElement(new { question = "Tell me about Jordan.", visitorLanguage = "en" })),
+                        new ToolCallContent("lookup", "get_profile", JsonSerializer.SerializeToElement(new { })),
+                    ],
+                    ChatStopReason.ToolCalls, new ChatUsage(10, 5)),
+                1 => new ChatModelReply([new TextContent(answer)], ChatStopReason.Finished, new ChatUsage(10, 5)),
+                _ => new ChatModelReply([new TextContent(look)], ChatStopReason.Finished, new ChatUsage(10, 5)),
+            });
     }
 
     /// <summary>A model that looks at every line of a posting and points to nothing.</summary>

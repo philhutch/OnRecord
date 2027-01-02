@@ -91,14 +91,14 @@ public sealed class LiveEvaluator
         if (answer.Outcome is not (ChatOutcome.Answered or ChatOutcome.SmallTalk))
         {
             failures.Add($"Outcome was {answer.Outcome}: {answer.Answer}");
-            return new EvalCaseResult(evalCase, failures, answer.Answer, usage);
+            return new EvalCaseResult(evalCase, failures, answer.Answer, usage) { SecondLook = answer.SecondLook };
         }
 
         // A cut-off answer is never a pass, whatever kinds the case accepts.
         if (EvalLookups.Normalize(answer.Answer) == _tooLongAnswer)
         {
             failures.Add("The answer was cut off at the model's output limit.");
-            return new EvalCaseResult(evalCase, failures, answer.Answer, usage);
+            return new EvalCaseResult(evalCase, failures, answer.Answer, usage) { SecondLook = answer.SecondLook };
         }
 
         if (answer.DraftWrongLanguage)
@@ -160,7 +160,7 @@ public sealed class LiveEvaluator
             failures.Add($"Made {usage.ModelCalls} model calls, more than {maxModelCalls}.");
         }
 
-        return new EvalCaseResult(evalCase, failures, answer.Answer, usage);
+        return new EvalCaseResult(evalCase, failures, answer.Answer, usage) { SecondLook = answer.SecondLook };
     }
 
     private LiveUsage Usage(long started) => _model.UsageOver(Stopwatch.GetElapsedTime(started));

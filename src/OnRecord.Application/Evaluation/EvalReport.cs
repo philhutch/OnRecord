@@ -17,6 +17,12 @@ public static class EvalReport
                 $"  ({usage.ToolCalls.Count} tool calls, {usage.InputTokens:N0} in / {usage.OutputTokens:N0} out tokens, {usage.Elapsed.TotalSeconds:0.0}s)");
         }
 
+        // A look that passed is the usual case and says nothing new.
+        if (result.SecondLook is { } look and not "passed")
+        {
+            line += $"  second look: {look.Replace('_', ' ')}";
+        }
+
         output.WriteLine(line);
         foreach (var failure in result.Failures)
         {
