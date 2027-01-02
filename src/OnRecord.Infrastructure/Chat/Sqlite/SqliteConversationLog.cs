@@ -47,24 +47,17 @@ public sealed class SqliteConversationLog : IConversationLog, IStoreMaintenance
             }
 
             startedTicks = headRow.GetInt64(0);
-            source = !headRow.IsDBNull(1) && SourceTag.TryParse(headRow.GetString(1), out var tag) ? tag : null;
+            source = SqliteConversationRows.Source(headRow, 1);
         }
 
         await using var read = connection.CreateCommand();
-        read.CommandText = "SELECT at, question, answer, tools, history_note FROM conversation_turns WHERE conversation_id = $id ORDER BY turn";
+        read.CommandText = $"SELECT {string.Join(", ", SqliteConversationRows.TurnColumns)} FROM conversation_turns WHERE conversation_id = $id ORDER BY turn";
         read.Parameters.AddWithValue("$id", id.Value);
         var turns = new List<ConversationTurn>();
         await using var rows = await read.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await rows.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            turns.Add(new ConversationTurn(
-                new DateTimeOffset(rows.GetInt64(0), TimeSpan.Zero),
-                rows.GetString(1),
-                rows.GetString(2),
-                JsonSerializer.Deserialize<List<string>>(rows.GetString(3)) ?? [])
-            {
-                HistoryNote = rows.IsDBNull(4) ? null : rows.GetString(4),
-            });
+            turns.Add(SqliteConversationRows.Turn(rows, 0));
         }
 
         return new Conversation(id, new DateTimeOffset(startedTicks, TimeSpan.Zero), turns) { Source = source };
@@ -91,8 +84,8 @@ public sealed class SqliteConversationLog : IConversationLog, IStoreMaintenance
         await using var insert = connection.CreateCommand();
         insert.Transaction = transaction;
         insert.CommandText = """
-            INSERT INTO conversation_turns (conversation_id, turn, at, question, answer, tools, history_note)
-            VALUES ($id, (SELECT COALESCE(MAX(turn), 0) + 1 FROM conversation_turns WHERE conversation_id = $id), $at, $question, $answer, $tools, $note)
+            INSERT INTO conversation_turns (conversation_id, turn, at, question, answer, tools, history_note, reply_kind)
+            VALUES ($id, (SELECT COALESCE(MAX(turn), 0) + 1 FROM conversation_turns WHERE conversation_id = $id), $at, $question, $answer, $tools, $note, $kind)
             """;
         insert.Parameters.AddWithValue("$id", id.Value);
         insert.Parameters.AddWithValue("$at", turn.At.UtcTicks);
@@ -100,6 +93,7 @@ public sealed class SqliteConversationLog : IConversationLog, IStoreMaintenance
         insert.Parameters.AddWithValue("$answer", turn.Answer);
         insert.Parameters.AddWithValue("$tools", JsonSerializer.Serialize(turn.ToolsCalled));
         insert.Parameters.AddWithValue("$note", turn.HistoryNote is { } note ? note : DBNull.Value);
+        insert.Parameters.AddWithValue("$kind", StoredReplyKind.Write(turn.ReplyKind) is { } kind ? kind : DBNull.Value);
         await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }

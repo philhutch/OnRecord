@@ -42,6 +42,7 @@ public sealed class SqliteChatStore
             answer TEXT NOT NULL,
             tools TEXT NOT NULL,
             history_note TEXT,
+            reply_kind TEXT,
             PRIMARY KEY (conversation_id, turn)
         );
         """;
@@ -104,6 +105,7 @@ public sealed class SqliteChatStore
     {
         AddTextColumn(connection, "conversations", "source");
         AddTextColumn(connection, "conversation_turns", "history_note");
+        AddTextColumn(connection, "conversation_turns", "reply_kind");
     }
 
     private static void AddTextColumn(SqliteConnection connection, string table, string column)

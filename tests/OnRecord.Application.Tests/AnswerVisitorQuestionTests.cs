@@ -80,6 +80,7 @@ public class AnswerVisitorQuestionTests
         Assert.Equal(message.Trim(), turn.Question);
         Assert.Equal(expected, turn.Answer);
         Assert.Empty(turn.ToolsCalled);
+        Assert.Equal(ChatReplyKind.SmallTalk, turn.ReplyKind);
     }
 
     [Fact]
@@ -138,6 +139,7 @@ public class AnswerVisitorQuestionTests
         var turn = Assert.Single(_log.Conversations[answer.ConversationId!.Value].Turns);
         Assert.Equal(Question, turn.Question);
         Assert.Equal(answer.Answer, turn.Answer);
+        Assert.Equal(ChatReplyKind.Approved, turn.ReplyKind);
     }
 
     [Fact]
@@ -328,7 +330,8 @@ public class AnswerVisitorQuestionTests
         var answer = await Chat(model).AskAsync(Ask("Where does Jordan work?"));
 
         Assert.Equal("Not on record.", answer.Answer);
-        Assert.Equal("Not on record.", Assert.Single(_log.Conversations.Values.Single().Turns).Answer);
+        var turn = Assert.Single(_log.Conversations.Values.Single().Turns);
+        Assert.Equal(("Not on record.", ChatReplyKind.Unknown), (turn.Answer, turn.ReplyKind));
     }
 
     [Fact]
@@ -439,7 +442,8 @@ public class AnswerVisitorQuestionTests
 
         Assert.Equal(ChatOutcome.Answered, answer.Outcome);
         Assert.Equal(_options.TooLongAnswer, answer.Answer);
-        Assert.Equal(_options.TooLongAnswer, _log.Conversations.Values.Single().Turns.Single().Answer);
+        var turn = _log.Conversations.Values.Single().Turns.Single();
+        Assert.Equal((_options.TooLongAnswer, ChatReplyKind.Unknown), (turn.Answer, turn.ReplyKind));
     }
 
     [Fact]
