@@ -2,6 +2,8 @@
 
 A person's knowledge lives in one folder. OnRecord reads only this folder, so anything not in it can never reach a visitor or an AI tool. `examples/jordan-sample/` is a complete, made-up example.
 
+**Everything in the folder can reach the public**, so read [what never goes in it](#what-never-goes-in-this-folder) first. This page is the reference. To write your own folder step by step, follow [Write your knowledge folder](writing-your-knowledge-folder.md).
+
 ```
 profile.yaml        who you are, what you want, how to reach you
 experience.yaml     roles (newest first) and education
@@ -27,7 +29,7 @@ All files are UTF-8. Dates are `YYYY-MM` (year and month), except `profile.lastU
 | `lastUpdated` | yes | Returned with answers so stale facts are visible. |
 | `highlights` | no | Project ids to feature on the overview, in order. Left out, the overview features the three newest projects. |
 | `coreSkills` | no | Skill names (not aliases) to list as core skills on the overview, in order. Left out, it lists the eight skills shown by the most projects, ties in file order, leaving out skills with no project. |
-| `photo.path`, `photo.alt` | no | A photo shown next to the name. `path` is relative to the knowledge folder (for example `images/jordan.jpg`), must be a `.jpg`, `.jpeg`, `.png` or `.webp` file in the folder, and can't start with `/` or contain `..`. `alt` is required with a path. Leave `photo` out for no photo. |
+| `photo.path`, `photo.alt` | no | A photo shown next to the name. `path` is relative to the knowledge folder (for example `images/jordan.jpg`), must be a `.jpg`, `.jpeg`, `.png` or `.webp` file in the folder, and can't start with `/` or contain `..`. `alt` is required with a path. The file is published exactly as it is, including any place, date or device stored inside it, so remove those details first. Leave `photo` out for no photo. |
 
 ### The overview
 
@@ -140,4 +142,4 @@ Requirements and questions are matched against skill names and aliases as whole 
 
 ## What never goes in this folder
 
-Assume everything here will be shown to the public, because a chatbot can be tricked into repeating its context. Leave out: salary figures, family details, names of colleagues or clients, internal ticket or pull request numbers, confidential technical details, and anything you would not print on your website.
+Assume everything here will be shown to the public, because a chatbot can be tricked into repeating its context. Leave out: salary figures, family details, names of colleagues or clients, internal ticket or pull request numbers, confidential technical details, and anything you would not print on your website. [Privacy first](writing-your-knowledge-folder.md#1-privacy-first) has the full list and what is easy to miss.
