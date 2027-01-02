@@ -22,6 +22,7 @@ public sealed class HostTests
     [InlineData("ChatLog:SignIn:Authority", "https://login.microsoftonline.com", "one Microsoft Entra tenant")]
     [InlineData("ChatLog:SignIn:Authority", "https://login.microsoftonline.com/common/v2.0", "one Microsoft Entra tenant")]
     [InlineData("ChatLog:SignIn:Authority", "https://login.microsoftonline.com/Organizations/v2.0", "one Microsoft Entra tenant")]
+    [InlineData("ChatLog:SignIn:Authority", "https://login.microsoftonline.com//common/v2.0", "one Microsoft Entra tenant")]
     [InlineData("ChatLog:SignIn:ClientId", " ", "Set ChatLog:SignIn:ClientId")]
     [InlineData("ChatLog:SignIn:AllowedUsers:0", "", "at least one account id")]
     [InlineData("ChatLog:SignIn:AllowedUsers:0", "jordan@example.com", "can't hold email addresses")]
