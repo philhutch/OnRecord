@@ -171,6 +171,37 @@ public class ConversationReaderTests
     }
 
     [Fact]
+    public async Task Sqlite_access_that_is_refused_is_an_error_and_never_an_empty_log()
+    {
+        if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess)
+        {
+            return; // Needs Unix file permissions, which an administrator isn't held to. Runs in CI.
+        }
+
+        // In a folder of its own, because the other tests share one.
+        var folder = Path.Combine(Path.GetTempPath(), "onrecord-tests", Guid.NewGuid().ToString("N"));
+        var place = new DurableStores.Location("sqlite", Path.Combine(folder, "onrecord.db"));
+        await place.Log(Retention, _time).AppendAsync(ConversationId.New(), new ConversationTurn(_time.Now, "Q", "A", []));
+        SqliteConnection.ClearAllPools();
+        var folderMode = File.GetUnixFileMode(folder);
+
+        // The folder can't be entered, so whether the file is there can't be known.
+        File.SetUnixFileMode(folder, UnixFileMode.None);
+        try
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => place.Reader().ListAsync(_time.Now));
+        }
+        finally
+        {
+            File.SetUnixFileMode(folder, folderMode);
+        }
+
+        // The file is there, but can't be read.
+        File.SetUnixFileMode(place.Where, UnixFileMode.None);
+        await Assert.ThrowsAsync<SqliteException>(() => place.Reader().ListAsync(_time.Now));
+    }
+
+    [Fact]
     public async Task Sqlite_reads_a_file_from_an_older_version_without_changing_it()
     {
         var place = DurableStores.NewLocation("sqlite");

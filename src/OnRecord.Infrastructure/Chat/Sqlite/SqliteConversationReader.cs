@@ -32,7 +32,7 @@ public sealed class SqliteConversationReader : IConversationReader
 
     public async Task<IReadOnlyList<Conversation>> ListAsync(DateTimeOffset startedSince, CancellationToken cancellationToken = default)
     {
-        if (!File.Exists(_path))
+        if (!DatabaseExists())
         {
             return [];
         }
@@ -80,6 +80,23 @@ public sealed class SqliteConversationReader : IConversationReader
         }
 
         return conversations;
+    }
+
+    /// <summary>
+    /// Whether the chat API has made its file yet. <see cref="File.Exists(string)"/> also says no when the folder refuses
+    /// access, which would make a missing permission look like an empty log. This throws instead.
+    /// </summary>
+    private bool DatabaseExists()
+    {
+        try
+        {
+            _ = File.GetAttributes(_path);
+            return true;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return false;
+        }
     }
 
     private static async Task<HashSet<(string Table, string Name)>> ColumnsAsync(SqliteConnection connection, CancellationToken cancellationToken)
