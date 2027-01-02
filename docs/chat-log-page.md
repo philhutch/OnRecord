@@ -43,7 +43,7 @@ It is a separate app, not part of the chat API, so the public API holds no sign-
 
 - **One test for both sides.** Every store runs the same test: write chats with the chat API's log, read them with the page's reader, and compare. A change to the log format that the page can't read then fails OnRecord's own build. Azure Table Storage is tested against Azurite, as it is today.
 - **Same release.** The page and the chat API come from one OnRecord release, so a site that pins a version always gets a matching pair.
-- **Reading needs no write access.** Today `TableConversationLog` creates its tables before every first use, even to read, which a read-only identity isn't allowed to do. The reader never creates or changes anything. A table or file that doesn't exist yet is an empty list.
+- **Reading needs no write access.** Today `TableConversationLog` creates its tables before every first use, even to read, which a read-only identity isn't allowed to do. The reader never creates or changes anything. A table or file that doesn't exist yet is an empty list. A store that refuses access is an error that the page shows, so a missing permission never looks like an empty log.
 - **`ReplyKind` makes Unanswered reliable.** Comparing each answer with the policy's `unknownAnswer` would miss translated replies, replies with a masked email address, and older wording. A stored kind needs no text comparison, and the page needs no knowledge folder. Chats logged before the upgrade have no kind, so that filter can't find them. They still show in the list until they expire.
 - The in-memory store can't be read from another process, so the page doesn't support it.
 
