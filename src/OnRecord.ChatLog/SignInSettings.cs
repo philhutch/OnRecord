@@ -76,7 +76,7 @@ public sealed class SignInSettings
         }
 
         // These Microsoft addresses sign in accounts from every organization, and the ids in them are only unique in one.
-        var tenant = address.Segments.ElementAtOrDefault(1)?.Trim('/').ToLowerInvariant();
+        var tenant = address.Segments.Select(segment => segment.Trim('/').ToLowerInvariant()).FirstOrDefault(segment => segment.Length > 0);
         if (address.Host.Contains("login.microsoftonline.", StringComparison.OrdinalIgnoreCase)
             && tenant is null or "common" or "organizations" or "consumers")
         {
