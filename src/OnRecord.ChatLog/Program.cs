@@ -33,7 +33,7 @@ app.UseAuthorization();
 
 // Every address needs a listed account (SignIn.cs), also one added here later. Only the two health checks don't.
 app.MapDefaultEndpoints();
-app.MapPage();
+await app.MapPageAsync();
 app.MapChats(log);
 app.MapSignOut();
 

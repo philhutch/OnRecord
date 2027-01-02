@@ -1,0 +1,81 @@
+/* Layout of the chat log page only. Colours, buttons, chips and messages come from onrecord.css. */
+@view-transition { navigation: none; } /* There is no second page to fade to. */
+.onrecord-bar .log-name { margin: 0; font-size: 1rem; }
+.log-who { min-width: 0; margin-inline-start: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--onrecord-muted); font-size: 0.9rem; }
+.onrecord-bar .log-out { flex: none; color: inherit; text-decoration: none; }
+
+/* One part at a time, which scrolls with the page: phones and short windows. */
+.log-app [hidden] { display: none; }
+[data-view="list"] .log-chat,
+[data-view="chat"] .log-side { display: none; }
+
+.log-tools { padding: 16px 20px 12px; border-bottom: 1px solid var(--onrecord-border); }
+.log-search {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--onrecord-input-border);
+  border-radius: var(--onrecord-radius);
+  background: var(--onrecord-background);
+  color: inherit;
+  font: inherit;
+}
+.log-search::placeholder { color: var(--onrecord-muted); opacity: 1; }
+.log-tools .onrecord-chips { gap: 6px; }
+.log-tools .onrecord-chip { padding: 8px 12px; font-size: 0.88rem; font-weight: 400; overflow-wrap: anywhere; }
+.log-tools .onrecord-chip:hover { border-color: var(--onrecord-accent); }
+.log-tools .onrecord-chip[aria-pressed="true"] { padding: 7px 11px; border: 2px solid var(--onrecord-accent); font-weight: 650; }
+
+.log-count,
+.log-small,
+.log-note { margin: 0; color: var(--onrecord-muted); font-size: 0.88rem; }
+.log-count { margin-top: 12px; }
+.log-note { padding: 20px 20px 0; font-size: 1rem; }
+.log-note:empty { display: none; }
+.log-note[data-kind="error"] { color: var(--onrecord-error); }
+.log-again { margin-inline-start: 12px; }
+
+.log-list { list-style: none; margin: 0; padding: 0; }
+.log-list li { border-bottom: 1px solid var(--onrecord-border); content-visibility: auto; contain-intrinsic-size: auto 72px; }
+.log-list .log-item { display: block; padding: 12px 20px 12px 17px; border-inline-start: 3px solid transparent; color: inherit; text-decoration: none; }
+.log-list .log-item:hover { background: var(--onrecord-surface); }
+.log-list .log-item:focus-visible { outline-offset: -3px; }
+.log-first { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.log-item .log-small { display: block; }
+
+.log-chat { padding: 8px 20px 20px; }
+.log-chat > * { max-width: var(--onrecord-width); }
+.log-chat h2 { margin: 0; font-size: 1.25rem; }
+/* Only the script focuses the heading, so that a screen reader starts at the chat. */
+.log-chat h2:focus-visible { outline: none; }
+.log-chat .log-small { margin-top: 4px; }
+.log-chat .onrecord-message p { white-space: pre-wrap; }
+.log-chat .log-unanswered { color: var(--onrecord-text); font-weight: 650; }
+.log-chat .log-back { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: -8px; }
+
+/* Side by side, each scrolling on its own. */
+@media (min-width: 701px) and (min-height: 481px) {
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; }
+  .onrecord-bar { flex: none; }
+  .log-app { flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(300px, 36vw, 420px) minmax(0, 1fr); }
+  [data-view] .log-side { min-height: 0; display: flex; flex-direction: column; border-inline-end: 1px solid var(--onrecord-border); }
+  [data-view] .log-chat:not([hidden]) { display: block; overflow: auto; padding: 24px 32px; }
+  .log-again { align-self: flex-start; }
+  .log-list { overflow: auto; }
+  .log-list .log-item[aria-current] { border-inline-start-color: var(--onrecord-accent); background: var(--onrecord-surface); }
+  .log-chat .log-back { display: none; }
+}
+
+@media (max-width: 480px) {
+  .log-who { display: none; }
+  .onrecord-bar .log-out { margin-inline-start: auto; }
+}
+
+/* Contrast themes drop backgrounds, and give every border a colour. */
+@media (forced-colors: active) {
+  .log-list .log-item { border-inline-start-color: Canvas; }
+  .log-list .log-item[aria-current] { border-inline-start-color: Highlight; }
+  .log-tools .onrecord-chip[aria-pressed="true"] { border-color: Highlight; }
+}

@@ -5,10 +5,39 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Chat log</title>
+<link rel="stylesheet" href="/onrecord.css">
+<link rel="stylesheet" href="/chat-log.css">
+<script type="module" src="/chat-log.js"></script>
 </head>
-<body>
-<h1>Chat log</h1>
-<p>You're signed in. The list of chats comes next (#191).</p>
-<p><a href="/sign-out">Sign out</a></p>
+<body class="onrecord-chat-page" data-view="list">
+<!-- The script finds elements by their data- attributes, never by class. -->
+<header class="onrecord-bar">
+  <h1 class="log-name">Chat log</h1>
+  <span class="log-who" data-reader></span>
+  <a class="onrecord-header-button log-out" href="/sign-out">Sign out</a>
+</header>
+<div class="log-app">
+  <section class="log-side" aria-label="Chats" data-side>
+    <div class="log-tools" data-tools hidden>
+      <input class="log-search" type="search" placeholder="Search questions and answers" aria-label="Search questions and answers" autocomplete="off" spellcheck="false" data-search>
+      <div class="onrecord-chips" role="group" aria-label="Show" data-filters>
+        <button type="button" class="onrecord-chip" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" class="onrecord-chip" data-filter="unanswered" aria-pressed="false">Unanswered</button>
+        <button type="button" class="onrecord-chip" data-filter="postings" aria-pressed="false">Job postings</button>
+      </div>
+      <p class="log-count" role="status" data-count></p>
+    </div>
+    <p class="log-note" role="status" data-note>Loading the chats…</p>
+    <button type="button" class="onrecord-text-button log-again" data-again hidden>Try again</button>
+    <ul class="log-list" data-list></ul>
+    <noscript><p class="log-note">This page needs JavaScript.</p></noscript>
+  </section>
+  <main class="log-chat" data-chat hidden>
+    <a class="onrecord-text-button log-back" href="#" data-back><span aria-hidden="true">&#8592;</span> All chats</a>
+    <h2 tabindex="-1" data-when></h2>
+    <p class="log-small" data-about></p>
+    <div class="onrecord-thread" data-turns></div>
+  </main>
+</div>
 </body>
 </html>
