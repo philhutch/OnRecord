@@ -118,7 +118,8 @@ const more = (label, text) => element("details", {}, element("summary", { text: 
 
 function showChat() {
   const id = location.hash.slice(1);
-  const asked = chats.find((chat) => chat.id === id);
+  // A search or a filter that leaves out the open chat hides it here too, until the list has it again.
+  const asked = chats.find((chat) => chat.id === id && matches(chat));
   document.body.dataset.view = asked ? "chat" : "list";
 
   // A wide window has room for a chat beside the list, so it starts with the newest one.

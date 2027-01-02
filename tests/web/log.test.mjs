@@ -66,6 +66,26 @@ describe("the list", () => {
 });
 
 describe("a chat", () => {
+  test("leaves with its place in the list when a search or a filter leaves it out, and comes back with it", async () => {
+    const { context, page } = await openLog(browser, reply(sample), wide);
+    await page.click(items + ":has-text('Has Jordan led a team')");
+    const opened = /^Thursday, December 31, 2026 at 4:31\sPM$/;
+    await page.waitForFunction(() => /^Thursday/.test(document.querySelector("[data-when]").textContent));
+    assert.match(await text(page, "[data-when]"), opened);
+
+    await page.fill("[data-search]", "nothing like this");
+    assert.equal(await page.locator("[data-chat]").isVisible(), false);
+    await page.fill("[data-search]", "");
+    assert.match(await text(page, "[data-when]"), opened);
+
+    await page.getByRole("button", { name: "Job postings" }).click();
+    assert.match(await text(page, "[data-when]"), /^Friday, January 1 at 8:15\sAM$/);
+    assert.match(await page.locator(items + "[aria-current=true]").textContent(), /^Job posting/);
+    await page.getByRole("button", { name: "newsletter" }).click();
+    assert.match(await text(page, "[data-when]"), opened);
+    await context.close();
+  });
+
   test("shows every question and answer, the lookups, and what was unanswered", async () => {
     const { context, page } = await openLog(browser, reply(sample), wide);
     await page.waitForSelector(items);
