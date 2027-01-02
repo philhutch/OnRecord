@@ -56,7 +56,7 @@ It deletes what has expired and exits.
 
 ### What the stores hold about visitors
 
-The conversation log holds the question and answer text (emails and phone numbers masked), the tools called and the times. A job posting is kept the same way, with its result as the answer and the names of the skills it matched. All of it is under a random conversation id, together with the link source tag when the chat started from a tagged link (see below). It holds no address, no client key, no referrer and no user agent.
+The conversation log holds the question and answer text (emails and phone numbers masked), the tools called, the kind of answer (from the record, approved, declined, small talk or not on record) and the times. A job posting is kept the same way, with its result as the answer and the names of the skills it matched. All of it is under a random conversation id, together with the link source tag when the chat started from a tagged link (see below). It holds no address, no client key, no referrer and no user agent.
 
 The limit store holds, for up to an hour after a visitor's last question or job posting, an opaque key for that visitor and the times of both. The key is an HMAC of their address. Set `Chat:ClientKeySecret` (at least 32 random characters, kept in a secret store) so the key stays the same across restarts and instances; otherwise a new secret is made each time the server starts, and per-visitor limits start over with it. The daily budget is not affected either way.
 

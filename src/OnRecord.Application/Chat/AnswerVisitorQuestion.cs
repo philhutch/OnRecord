@@ -41,12 +41,25 @@ public sealed record VisitorQuestion(string Text, ConversationId? ConversationId
     public string? Source { get; init; }
 }
 
+/// <summary>
+/// What kind of answer a question got. The conversation log keeps it by name, so a renamed value is no longer
+/// recognized in chats that are already stored.
+/// </summary>
 public enum ChatReplyKind
 {
+    /// <summary>Worded from the record.</summary>
     Record,
+
+    /// <summary>An approved answer, word for word.</summary>
     Approved,
+
+    /// <summary>The reply for a declined topic.</summary>
     Declined,
+
+    /// <summary>The reply to a greeting, thanks or goodbye.</summary>
     SmallTalk,
+
+    /// <summary>No answer: the "not on record" reply, or the one for an answer that was cut off.</summary>
     Unknown,
 }
 
@@ -236,7 +249,10 @@ public sealed class AnswerVisitorQuestion
         {
             var triggeredAnswer = triggered.Entry.Answer.Trim();
             var triggeredTurn = new ConversationTurn(
-                _time.GetUtcNow(), TranscriptRedactor.Redact(text), TranscriptRedactor.Redact(triggeredAnswer), []);
+                _time.GetUtcNow(), TranscriptRedactor.Redact(text), TranscriptRedactor.Redact(triggeredAnswer), [])
+            {
+                ReplyKind = ChatReplyKind.Approved,
+            };
             await _log.AppendAsync(id, triggeredTurn, source, cancellationToken).ConfigureAwait(false);
             return new ChatAnswer(ChatOutcome.Answered, id, triggeredAnswer, [])
             {
@@ -251,7 +267,10 @@ public sealed class AnswerVisitorQuestion
         if (_toolbox.MatchSmallTalk(text) is { } smallTalk)
         {
             var smallTalkTurn = new ConversationTurn(
-                _time.GetUtcNow(), TranscriptRedactor.Redact(text), TranscriptRedactor.Redact(smallTalk.Reply), []);
+                _time.GetUtcNow(), TranscriptRedactor.Redact(text), TranscriptRedactor.Redact(smallTalk.Reply), [])
+            {
+                ReplyKind = ChatReplyKind.SmallTalk,
+            };
             await _log.AppendAsync(id, smallTalkTurn, source, cancellationToken).ConfigureAwait(false);
             return new ChatAnswer(ChatOutcome.SmallTalk, id, smallTalk.Reply, [])
             {
@@ -328,6 +347,7 @@ public sealed class AnswerVisitorQuestion
             _time.GetUtcNow(), TranscriptRedactor.Redact(text), TranscriptRedactor.Redact(loop.Answer), loop.ToolsCalled)
         {
             HistoryNote = historyNote,
+            ReplyKind = loop.ReplyKind,
         };
         await _log.AppendAsync(id, turnToLog, source, cancellationToken).ConfigureAwait(false);
         return new ChatAnswer(isSmallTalk ? ChatOutcome.SmallTalk : ChatOutcome.Answered, id, loop.Answer, suggestions)

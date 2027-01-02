@@ -153,6 +153,7 @@ public class MatchJobPostingTests
         Assert.Equal(["Contoso makes boxes.", "Forty people work here."], result.Skipped);
         var turn = LoggedTurn(result);
         Assert.Equal((text, result.Answer, null), (turn.Question, turn.Answer, turn.HistoryNote));
+        Assert.Equal((true, null), (turn.IsJobPosting, turn.ReplyKind));
         Assert.Single(_guard.Checked);
     }
 

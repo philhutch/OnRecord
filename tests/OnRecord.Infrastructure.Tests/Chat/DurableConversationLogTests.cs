@@ -189,11 +189,13 @@ public class DurableConversationLogTests
         var log = new SqliteConversationLog(new SqliteChatStore(path), Retention, _time);
         SourceTag.TryParse("newsletter", out var newsletter);
         var fresh = ConversationId.New();
-        await log.AppendAsync(fresh, new ConversationTurn(_time.Now, "Q", "A", []) { HistoryNote = "C#." }, newsletter);
+        await log.AppendAsync(fresh, new ConversationTurn(_time.Now, "Q", "A", []) { HistoryNote = "C#.", ReplyKind = ChatReplyKind.Record }, newsletter);
 
         Assert.Null((await log.GetAsync(old))!.Source);
         var kept = (await log.GetAsync(old))!.Turns.Single();
         Assert.Equal(("Q", null), (kept.Question, kept.HistoryNote));
+        Assert.Null(kept.ReplyKind);
+        Assert.Equal(ChatReplyKind.Record, (await log.GetAsync(fresh))!.Turns.Single().ReplyKind);
         Assert.Equal(newsletter, (await log.GetAsync(fresh))!.Source);
         Assert.Equal("C#.", (await log.GetAsync(fresh))!.Turns.Single().HistoryNote);
     }

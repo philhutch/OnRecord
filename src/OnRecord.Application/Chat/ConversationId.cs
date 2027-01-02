@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using OnRecord.Application.JobMatch;
 
 namespace OnRecord.Application.Chat;
 
@@ -39,6 +40,17 @@ public sealed record ConversationTurn(DateTimeOffset At, string Question, string
     /// stay grounded in the record's language. Null otherwise.
     /// </summary>
     public string? HistoryNote { get; init; }
+
+    /// <summary>
+    /// What kind of answer this was. Null for a job posting, and for a turn logged before the log kept it.
+    /// </summary>
+    public ChatReplyKind? ReplyKind { get; init; }
+
+    /// <summary>True when the turn is a job posting and what is on record for it, not a question.</summary>
+    public bool IsJobPosting => ToolsCalled.Contains(MatchTurn.ToolName);
+
+    /// <summary>The answer in the record's language when <see cref="Answer"/> is a translation of it, or null.</summary>
+    public string? RecordDraft => IsJobPosting ? null : HistoryNote;
 }
 
 public sealed record Conversation(ConversationId Id, DateTimeOffset StartedAt, IReadOnlyList<ConversationTurn> Turns)

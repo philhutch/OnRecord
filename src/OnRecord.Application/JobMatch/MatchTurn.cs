@@ -28,7 +28,7 @@ internal static class MatchTurn
     /// from a store that doesn't keep notes, so that the posting's text can never go in its place.
     /// </summary>
     public static ConversationTurn? ForHistory(ConversationTurn turn) =>
-        !turn.ToolsCalled.Contains(ToolName)
+        !turn.IsJobPosting
             ? string.IsNullOrWhiteSpace(turn.HistoryNote) ? turn : turn with { Answer = turn.HistoryNote }
         : string.IsNullOrWhiteSpace(turn.HistoryNote) ? null
         : turn with { Question = QuestionInHistory, Answer = turn.HistoryNote };

@@ -206,6 +206,11 @@ public class CrossLanguageChatTests
         Assert.Equal((ChatOutcome.Answered, "fr", ChatReplyKind.Approved), (relocate.Outcome, relocate.Language, relocate.ReplyKind));
         Assert.Equal("Jordan préfère le travail hybride dans la région de Seattle.", relocate.Answer);
         Assert.Empty(relocate.Sources);
+
+        // The log keeps the kind too, so the owner can find unanswered questions in any language.
+        Assert.Equal(
+            [ChatReplyKind.Unknown, ChatReplyKind.Declined, ChatReplyKind.Approved],
+            new[] { cobol, salary, relocate }.Select(a => _log.Conversations[a.ConversationId!.Value].Turns.Single().ReplyKind));
     }
 
     [Fact]
@@ -406,6 +411,7 @@ public class CrossLanguageChatTests
         var firstTurn = _log.Conversations[first.ConversationId!.Value].Turns[0];
         Assert.Equal(French1, firstTurn.Answer);
         Assert.Equal(Draft1, firstTurn.HistoryNote);
+        Assert.Equal((Draft1, ChatReplyKind.Record), (firstTurn.RecordDraft, firstTurn.ReplyKind));
 
         // Turn 2's history sends the English draft to the model, not the translated French answer.
         var turn2Messages = model.Requests[3].Messages;

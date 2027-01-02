@@ -45,24 +45,8 @@ public sealed class TableConversationLog : IConversationLog, IStoreMaintenance
             return null;
         }
 
-        var startedAt = rows[0].GetDateTimeOffset("StartedAt") ?? rows[0].GetDateTimeOffset("At")!.Value;
-        if (startedAt < _time.GetUtcNow() - _retention)
-        {
-            return null;
-        }
-
-        var turns = rows.Select(row => new ConversationTurn(
-            row.GetDateTimeOffset("At")!.Value,
-            row.GetString("Question") ?? "",
-            row.GetString("Answer") ?? "",
-            JsonSerializer.Deserialize<List<string>>(row.GetString("Tools") ?? "[]") ?? [])
-        {
-            HistoryNote = row.GetString("HistoryNote"),
-        }).ToList();
-        return new Conversation(id, startedAt, turns)
-        {
-            Source = SourceTag.TryParse(rows[0].GetString("Source"), out var source) ? source : null,
-        };
+        var conversation = TableConversationRows.Conversation(id, rows);
+        return conversation.StartedAt < _time.GetUtcNow() - _retention ? null : conversation;
     }
 
     public Task AppendAsync(ConversationId id, ConversationTurn turn, CancellationToken cancellationToken = default) =>
@@ -87,6 +71,11 @@ public sealed class TableConversationLog : IConversationLog, IStoreMaintenance
             if (turn.HistoryNote is { } note)
             {
                 entity["HistoryNote"] = Cut(note);
+            }
+
+            if (StoredReplyKind.Write(turn.ReplyKind) is { } kind)
+            {
+                entity["ReplyKind"] = kind;
             }
 
             if (existing.Count == 0 && source is { } tag)
@@ -132,8 +121,7 @@ public sealed class TableConversationLog : IConversationLog, IStoreMaintenance
             rows.Add(row);
         }
 
-        // Row keys are zero-padded turn numbers, and the service returns them in order; sort anyway to be safe.
-        rows.Sort((a, b) => string.CompareOrdinal(a.RowKey, b.RowKey));
+        TableConversationRows.Sort(rows);
         return rows;
     }
 

@@ -1,6 +1,6 @@
 # Chat log page design
 
-Status: **proposed. Nothing here is built.** Tracking issue: [#187](https://github.com/philhutch/OnRecord/issues/187).
+Status: **approved, and being built.** Tracking issue: [#187](https://github.com/philhutch/OnRecord/issues/187).
 
 A small private web page where the owner of a site reads what visitors asked the chat. The chat API already keeps that log ([hosting.md](hosting.md#where-limits-and-the-log-are-kept)), but today the only way to read it is to look at raw rows in the store. The examples use the made-up person in `examples/jordan-sample/`.
 
