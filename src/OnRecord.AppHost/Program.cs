@@ -1,5 +1,5 @@
 // Optional dev-time orchestrator for local F5 / dotnet run.
-// Neither OnRecord.ChatApi nor OnRecord.McpServer depends on this project at runtime or in production.
+// No other project depends on this one at runtime or in production.
 var builder = DistributedApplication.CreateBuilder(args);
 
 var knowledgePath = builder.AddParameter("knowledge-path")
@@ -68,5 +68,11 @@ if (!string.IsNullOrWhiteSpace(siteTemplates))
 
 // The browser calls chat-api from the preview's origin, so allow it there (CORS), as a real site would.
 chatApi.WithEnvironment("Chat__AllowedOrigins__0", sitePreview.GetEndpoint("http"));
+
+// The owner's private page for reading the chat log. Its Development settings read the file that chat-api writes, and sign
+// in a made-up local user with no password, so it needs no setup and doesn't wait for chat-api.
+builder.AddDotnetProject("chat-log", "../OnRecord.ChatLog/OnRecord.ChatLog.csproj")
+    .WithHttpHealthCheck("/health")
+    .WithUrlForEndpoint("http", url => url.DisplayText = "Chat log");
 
 builder.Build().Run();

@@ -128,17 +128,18 @@ public static class Extensions
     /// <summary>
     /// Maps plain-text readiness (<c>/health</c>) and liveness (<c>/alive</c>) probes for container orchestrators
     /// and the local Aspire dashboard. Neither endpoint returns internal diagnostic details or appears in OpenAPI.
+    /// In a host with a sign-in they answer without one, as a probe can't sign in.
     /// </summary>
     public static WebApplication MapDefaultEndpoints(this WebApplication app)
     {
         // All registered checks must pass for the host to be considered ready to serve traffic.
-        app.MapHealthChecks(HealthEndpointPath).ExcludeFromDescription();
+        app.MapHealthChecks(HealthEndpointPath).AllowAnonymous().ExcludeFromDescription();
 
         // Only checks tagged "live" must pass for the process to be considered alive.
         app.MapHealthChecks(AlivenessEndpointPath, new HealthCheckOptions
         {
             Predicate = registration => registration.Tags.Contains("live"),
-        }).ExcludeFromDescription();
+        }).AllowAnonymous().ExcludeFromDescription();
 
         return app;
     }

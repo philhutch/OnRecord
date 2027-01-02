@@ -60,10 +60,13 @@ Any OpenID Connect provider, through ASP.NET Core's own handler, so there is no 
 | `ChatLog:SignIn:AllowedUsers` | The accounts that may read the log, by the provider's permanent id for each. |
 | `ChatLog:SignIn:UserClaim` | The claim that holds that id: `sub` (the default) or `oid`, the object id in Microsoft Entra. |
 
+At the provider, allow the redirect addresses `https://<the page's address>/signin-oidc` and, for signing out, `https://<the page's address>/signout-callback-oidc`.
+
 - **Everyone else is refused by default.** Every address needs a listed account unless the code exempts it. Only the health checks are exempt, and they say nothing about the log.
 - **No setting, no page.** The app won't start without a provider, a client id and at least one allowed account.
 - **Email addresses can't be used in the list.** They can change hands, and not every provider checks them.
-- The page redirects to the provider. `GET /api/chats` answers 401 instead, and the page then reloads itself, so an expired sign-in recovers cleanly.
+- The page redirects to the provider. Every other address answers 401 instead, such as `GET /api/chats`, and the page then reloads itself, so an expired sign-in recovers cleanly.
+- Someone who signs in with an account that isn't listed gets a page that says so, with a link to use another account.
 - A sign-in lasts eight hours, or until the app restarts.
 
 Two examples:
@@ -80,9 +83,9 @@ Two examples:
   - the environment is Development, which the released image never is by default;
   - the app listens only on this computer, and answers only to `localhost`;
   - the log is a SQLite file or the local storage emulator (Azurite). Real visitors' chats in the cloud always need a real sign-in.
-- **To try a real provider locally,** put the `ChatLog:SignIn` settings in the project's User Secrets, which win over the Development settings, and add the local address to the provider's allowed redirects.
+- **To try a real provider locally,** put the `ChatLog:SignIn` settings in the project's User Secrets, which win over the Development settings. Include `Provider` set to `oidc`, and add `http://localhost:5082/signin-oidc` to the provider's allowed redirects.
 
-It also runs on its own with `dotnet run --project src/OnRecord.ChatLog`, with the same settings.
+It also runs on its own with `dotnet run --project src/OnRecord.ChatLog`, on http://localhost:5082 and with the same settings.
 
 ## How it stays private
 
