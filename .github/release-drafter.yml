@@ -39,4 +39,4 @@ template: |
 footer: |
 
   ---
-  Every release attaches `release-manifest.json` (commit, checksums, image digests and any migration notes), the self-contained `onrecord-site` and `onrecord-eval` tools for Linux x64, and the chat API and MCP server images on GitHub Container Registry. How to pin and upgrade: [docs/releases.md](https://github.com/$OWNER/$REPOSITORY/blob/main/docs/releases.md).
+  Every release attaches `release-manifest.json` (commit, checksums, image digests and any migration notes), the self-contained `onrecord-site` and `onrecord-eval` tools for Linux x64, and the chat API, MCP server and chat log images on GitHub Container Registry. How to pin and upgrade: [docs/releases.md](https://github.com/$OWNER/$REPOSITORY/blob/main/docs/releases.md).

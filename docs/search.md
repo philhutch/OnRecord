@@ -38,7 +38,7 @@ It only changes the order. Every project is there because it shows a skill that 
 
 `Chat:Search:ModelPath` (chat API) and `Mcp:Search:ModelPath` (MCP server) point to the folder that holds the model. Without the setting, the search is off. The chat, job match and MCP lookups still work.
 
-- **Container images:** both images hold the model at `/search-model`. In the chat API image, search is on by default (`Chat__Search__ModelPath=/search-model`); set it to an empty value to turn it off. In the MCP server image, search is off by default (zero startup or memory cost); set `Mcp__Search__ModelPath=/search-model` to turn on `search_record`.
+- **Container images:** the chat API and MCP server images hold the model at `/search-model`. In the chat API image, search is on by default (`Chat__Search__ModelPath=/search-model`); set it to an empty value to turn it off. In the MCP server image, search is off by default (zero startup or memory cost); set `Mcp__Search__ModelPath=/search-model` to turn on `search_record`.
 - **Running from source:** the search is off in both hosts. To turn it on, get the model (22 MB) and point the setting at it:
 
   ```

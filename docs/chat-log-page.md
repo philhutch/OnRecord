@@ -1,12 +1,12 @@
 # Chat log page design
 
-Status: **approved, and being built.** Tracking issue: [#187](https://github.com/philhutch/OnRecord/issues/187).
+Status: **built.** Tracking issue: [#187](https://github.com/philhutch/OnRecord/issues/187).
 
-A small private web page where the owner of a site reads what visitors asked the chat. The chat API already keeps that log ([hosting.md](hosting.md#where-limits-and-the-log-are-kept)), but today the only way to read it is to look at raw rows in the store. The examples use the made-up person in `examples/jordan-sample/`.
+A small private web page where the owner of a site reads what visitors asked the chat. The chat API already keeps that log ([hosting.md](hosting.md#where-limits-and-the-log-are-kept)), but without this page the only way to read it is to look at raw rows in the store. The examples use the made-up person in `examples/jordan-sample/`.
 
 ![Wide: the list of chats on the left, the open chat on the right](design/chat-log/wide.png)
 
-![Phone: the list, a chat, and the same chat in the dark theme](design/chat-log/phone.png)
+![Phone: the list, a chat, and a job posting in the dark theme](design/chat-log/phone.png)
 
 These show the real page with made-up chats. The sign-in page belongs to the sign-in provider, so it isn't shown.
 
@@ -34,11 +34,11 @@ It is a separate app, not part of the chat API, so the public API holds no sign-
 
 ### Sharing the chat API's log code
 
-| Piece | Layer | Change |
+| Piece | Layer | What it is |
 | --- | --- | --- |
-| `IConversationReader` | Application | New port: list the conversations that started since a given time. `IConversationLog` can only fetch one conversation by its id. |
-| `TableConversationReader`, `SqliteConversationReader` | Infrastructure | New, in the same projects as the two log classes. Each shares one function with its log class that turns stored rows into a `Conversation`, so the column names are written once. |
-| `ConversationTurn.ReplyKind` | Application | New and optional: whether the answer came from the record, an approved answer, a declined topic or small talk, or wasn't on record. The chat already works this out and then drops it. |
+| `IConversationReader` | Application | A port that lists the conversations that started since a given time. `IConversationLog` can only fetch one conversation by its id. |
+| `TableConversationReader`, `SqliteConversationReader` | Infrastructure | In the same projects as the two log classes. Each shares one function with its log class that turns stored rows into a `Conversation`, so the column names are written once. |
+| `ConversationTurn.ReplyKind` | Application | Optional: whether the answer came from the record, an approved answer, a declined topic or small talk, or wasn't on record. The chat works this out for every answer, and the log keeps it. |
 | `OnRecord.ChatLog` | Host | The sign-in, the page and `GET /api/chats`. |
 
 - **One test for both sides.** Every store runs the same test: write chats with the chat API's log, read them with the page's reader, and compare. A change to the log format that the page can't read then fails OnRecord's own build. Azure Table Storage is tested against Azurite, as it is today.
@@ -123,16 +123,9 @@ The first version sends the whole log to the page at once. That suits thousands 
 | A local sign-in with strict limits | F5 works with nothing to set up, as for the other apps. | A sign-in server in a container, which needs Docker; or a real provider, which needs an account before the first run. |
 | A server that reads the log | The browser never holds a storage key. | A static page that reads the store from the browser. Nothing to run, but a bug in the page could leak access to the storage. |
 
-## Steps
+## Still to prove
 
-1. **The reader:** the port, both stores, `ReplyKind` and the shared test.
-2. **The app:** sign-in, page, local sign-in and the AppHost entry. Checked on a phone and a wide window, in both themes, with made-up chats.
-3. **The image:** Dockerfile, a container check in CI, the release workflow, and the docs that list the hosts and images (README, its layers diagram, hosting, containers and releases).
-
-To prove on the way:
-
-- The managed-identity sign-in, which needs a real tenant. If it doesn't work there, a client secret does the same job.
-- That SQLite can be read while the chat API is running and after it has stopped.
+The sign-in with a managed identity needs a real Microsoft Entra tenant, so the tests only cover it up to the token. If it doesn't work there, a client secret does the same job.
 
 ## Sources
 

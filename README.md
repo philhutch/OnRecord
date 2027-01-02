@@ -47,7 +47,7 @@ The chat API needs a model API key; see [Chat API](#chat-api), or [Containers](#
 | `OnRecord.ChatApi` | Host. Answers visitors' questions at `POST /chat`, and matches a pasted job posting at `POST /match`. |
 | `OnRecord.SiteBuilder` | Host. A command line that builds the static site from a knowledge folder: the chat-first landing page with the reference chat front end, the resume page and the overview card (`SiteRenderer` and `StaticSiteBuilder` in Infrastructure). See [docs/static-site.md](docs/static-site.md) and [docs/chat-front-end.md](docs/chat-front-end.md). |
 | `OnRecord.Evals` | Host. A command line that checks a knowledge folder against a suite of normal, tricky and hostile questions and job postings (`RecordEvaluator`, `LiveEvaluator` and `PostingEvaluator` in Application). See [Checking your knowledge folder](#checking-your-knowledge-folder). |
-| `OnRecord.ChatLog` | The private page where the owner of a site reads the chat log, behind a sign-in ([docs/chat-log-page.md](docs/chat-log-page.md)). Being built: it isn't in a release yet. |
+| `OnRecord.ChatLog` | The private page where the owner of a site reads the chat log, behind a sign-in ([docs/chat-log-page.md](docs/chat-log-page.md)). Optional. |
 | `OnRecord.SitePreview` | Dev-only host. Builds the static site at startup and serves it, for a local preview with the chat pointed at a running chat API. Never deployed. |
 | `OnRecord.ServiceDefaults` | Shared host wiring: vendor-neutral OpenTelemetry (OTLP by default, opt-in Azure Monitor), `/health` and `/alive` probes, and resilient HTTP client defaults. |
 | `OnRecord.AppHost` | Optional dev-time .NET Aspire orchestrator. Launches `OnRecord.ChatApi`, `OnRecord.McpServer`, `OnRecord.ChatLog`, the `OnRecord.SitePreview` site preview and the Aspire dashboard together on F5 or `dotnet run`. |
@@ -218,7 +218,7 @@ The link `source`, the status codes, the request rate limits and the human check
 
 ## Containers
 
-`src/OnRecord.ChatApi/Dockerfile` and `src/OnRecord.McpServer/Dockerfile` build images on the official .NET 10 ASP.NET runtime image, running as a non-root user. `compose.yaml` runs both with the example person:
+`src/OnRecord.ChatApi/Dockerfile`, `src/OnRecord.McpServer/Dockerfile` and `src/OnRecord.ChatLog/Dockerfile` build images on the official .NET 10 ASP.NET runtime image, running as a non-root user. `compose.yaml` runs the chat API and the MCP server with the example person:
 
 ```
 CHAT_MODEL=claude-opus-5-5 ANTHROPIC_API_KEY=<your key> docker compose up --build
@@ -228,7 +228,7 @@ See [docs/containers.md](docs/containers.md) for the knowledge folder, settings 
 
 ## Releases
 
-Each [release](https://github.com/philhutch/OnRecord/releases) is built once and attaches everything a site needs to deploy it without compiling OnRecord: the self-contained `onrecord-site` and `onrecord-eval` tools for Linux x64, both images on GitHub Container Registry, and a `release-manifest.json` with the commit, checksums, image digests and any migration notes. Pin an exact version from your site's repository. See [docs/releases.md](docs/releases.md) for versioning, the manifest and how to upgrade.
+Each [release](https://github.com/philhutch/OnRecord/releases) is built once and attaches everything a site needs to deploy it without compiling OnRecord: the self-contained `onrecord-site` and `onrecord-eval` tools for Linux x64, the images on GitHub Container Registry, and a `release-manifest.json` with the commit, checksums, image digests and any migration notes. Pin an exact version from your site's repository. See [docs/releases.md](docs/releases.md) for versioning, the manifest and how to upgrade.
 
 ## Local orchestration & observability (.NET Aspire, optional)
 
