@@ -295,6 +295,7 @@ public sealed class AnswerVisitorQuestion
             {
                 Language = LanguageTags.Default,
                 ReplyKind = ChatReplyKind.Unknown,
+                SecondLook = stats.SecondLook,
             };
         }
 

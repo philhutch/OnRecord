@@ -57,7 +57,9 @@ internal sealed class SecondLook(MeteredModel model, string name, TimeProvider t
             // The next question has other lookups, so a cached copy would never be read.
             var request = new ChatRequest(Instructions(name), [ChatMessage.User(text)], []) { Cache = false };
             // A call that was stopped still settles its reservation, in its own time.
-            answered = await model.CallAsync(usageRequest, request, round, ownUse, either.Token).WaitAsync(either.Token).ConfigureAwait(false);
+            var calling = model.CallAsync(usageRequest, request, round, ownUse, either.Token);
+            _ = FinishAsync(calling);
+            answered = await calling.WaitAsync(either.Token).ConfigureAwait(false);
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -84,6 +86,22 @@ internal sealed class SecondLook(MeteredModel model, string name, TimeProvider t
         }
 
         return Read(answered.Reply);
+    }
+
+    /// <summary>Sees a call through to its settling, so that nothing it throws after the wait for it ended goes unobserved.</summary>
+    private static async Task FinishAsync(Task<MeteredReply?> calling)
+    {
+        try
+        {
+            if (await calling.ConfigureAwait(false) is { } answered)
+            {
+                await answered.Settling.ConfigureAwait(false);
+            }
+        }
+        catch (Exception)
+        {
+            // Whoever still waits for the call gets the same exception.
+        }
     }
 
     internal static SecondLookResult Read(ChatModelReply reply)

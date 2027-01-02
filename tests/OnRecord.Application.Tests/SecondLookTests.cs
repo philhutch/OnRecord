@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using OnRecord.Application.Chat;
 using OnRecord.Application.Ports;
 using OnRecord.Application.Queries;
@@ -237,6 +239,68 @@ public class SecondLookTests
 
         Assert.Equal(Right, answer.Answer);
         Assert.Equal("unavailable", answer.SecondLook);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task What_fails_after_the_wait_ended_is_still_observed(bool stopped)
+    {
+        var unobserved = new ConcurrentQueue<Exception>();
+        void Note(object? sender, UnobservedTaskExceptionEventArgs e) => unobserved.Enqueue(e.Exception);
+        TaskScheduler.UnobservedTaskException += Note;
+        try
+        {
+            await LateFailure(stopped);
+            for (var i = 0; i < 3; i++)
+            {
+                await Task.Delay(20);
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+        }
+        finally
+        {
+            TaskScheduler.UnobservedTaskException -= Note;
+        }
+
+        Assert.DoesNotContain(unobserved, e => e.ToString().Contains("late store failure", StringComparison.Ordinal));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private async Task LateFailure(bool stopped)
+    {
+        var time = new ManualTime();
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var settling = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _guard.WhenSettling = n =>
+        {
+            if (n != 3)
+            {
+                return Task.CompletedTask;
+            }
+
+            waiting.TrySetResult();
+            return settling.Task;
+        };
+        var model = new LookModel(async stop =>
+        {
+            if (stopped)
+            {
+                waiting.TrySetResult();
+                await Task.Delay(Timeout.Infinite, stop);
+            }
+
+            return ScriptedModel.Say("OK");
+        });
+
+        var asked = Chat(model, time).AskAsync(new VisitorQuestion(Question, null, "client-1"));
+        await waiting.Task;
+        time.Advance(SecondLook.TimeLimit);
+        Assert.Equal(Right, (await asked.WaitAsync(TimeSpan.FromSeconds(10))).Answer);
+        await _guard.Settled(3);
+        settling.SetException(new IOException("late store failure"));
+        _guard.WhenSettling = null;
     }
 
     [Theory]
